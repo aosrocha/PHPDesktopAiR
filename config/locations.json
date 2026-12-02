@@ -1,0 +1,37 @@
+{
+    "locations": [
+        {
+            "id": "docs",
+            "name": "Documentos",
+            "type": "local",
+            "path": "../data/docs",
+            "access": "RW",
+            "shared": true,
+            "userID": 0,
+            "limitKB": 5120,
+            "ownerUserID": null
+        },
+        {
+            "id": "projetos",
+            "name": "Projetos",
+            "type": "local",
+            "path": "../data/projetos",
+            "access": "RW",
+            "shared": false,
+            "userID": 1,
+            "limitKB": 0,
+            "ownerUserID": null
+        },
+        {
+            "id": "upload",
+            "name": "Uploads",
+            "type": "local",
+            "path": "../data/uploads",
+            "access": "RW",
+            "shared": false,
+            "userID": 0,
+            "limitKB": 10240,
+            "ownerUserID": null
+        }
+    ]
+}

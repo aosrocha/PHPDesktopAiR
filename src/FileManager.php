@@ -1,0 +1,534 @@
+<?php
+/**
+ * FileManager.php
+ * Núcleo do gerenciador de arquivos com raiz VIRTUAL.
+ *
+ * Fontes de locais (pastas montadas na raiz virtual):
+ *   1) JSON em ../config/locations.json
+ *   2) Banco de dados (SQLite via PDO) - tabela `locations`
+ * Os dois são mesclados; entradas com o mesmo `id` no JSON têm prioridade sobre o BD.
+ *
+ * Fase 1: apenas tipo 'local'. Estrutura preparada para webdav/gdrive/etc.
+ */
+declare(strict_types=1);
+
+require_once __DIR__ . '/FileLocation.php';
+
+class FileManagerException extends RuntimeException
+{
+}
+
+class FileManager
+{
+    private static ?PDO $pdo = null;
+
+    /** @var FileLocation[]|null cache de locais indexados por id */
+    private ?array $locations = null;
+
+    private string $configDir;
+    private string $configJson;
+    private string $dbFile;
+
+    public function __construct(?string $configDir = null, ?string $dbFile = null)
+    {
+        $this->configDir  = realpath($configDir ?? dirname(__DIR__) . '/config') ?: dirname(__DIR__) . '/config';
+        $this->configJson = $this->configDir . '/locations.json';
+        $this->dbFile     = $dbFile ?? $this->configDir . '/filemanager.sqlite';
+        $this->initDb();
+    }
+
+    // ------------------------------------------------------------------
+    // Banco de dados
+    // ------------------------------------------------------------------
+
+    private function db(): PDO
+    {
+        if (self::$pdo === null) {
+            $dir = dirname($this->dbFile);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            self::$pdo = new PDO('sqlite:' . $this->dbFile, null, null, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            self::$pdo->exec('PRAGMA journal_mode=WAL');
+        }
+        return self::$pdo;
+    }
+
+    private function initDb(): void
+    {
+        $this->db()->exec(<<<SQL
+        CREATE TABLE IF NOT EXISTS locations (
+            id           TEXT PRIMARY KEY,
+            name         TEXT NOT NULL,
+            type         TEXT NOT NULL DEFAULT 'local',
+            path         TEXT NOT NULL,
+            access       TEXT NOT NULL DEFAULT 'RO',
+            shared       INTEGER NOT NULL DEFAULT 0,
+            userID       INTEGER,
+            limitKB      INTEGER,
+            ownerUserID  INTEGER,
+            created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        SQL);
+    }
+
+    // ------------------------------------------------------------------
+    // Carregamento / mesclagem das fontes (JSON + BD)
+    // ------------------------------------------------------------------
+
+    /**
+     * Retorna todos os locais, mesclando JSON (../config/locations.json) e banco.
+     * JSON tem prioridade em caso de mesmo id.
+     * @return FileLocation[] indexados por id
+     */
+    public function getLocations(bool $refresh = false): array
+    {
+        if ($this->locations !== null && !$refresh) {
+            return $this->locations;
+        }
+
+        $merged = [];
+
+        // 1) Fonte: banco de dados
+        try {
+            $stmt = $this->db()->query('SELECT * FROM locations ORDER BY name');
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $loc = $this->locationFromRow($row);
+                if ($loc->id !== '') $merged[$loc->id] = $loc;
+            }
+        } catch (Throwable $e) {
+            // BD indisponível: segue só com JSON
+        }
+
+        // 2) Fonte: JSON (sobrescreve ids iguais do BD)
+        foreach ($this->loadJsonLocations() as $loc) {
+            $merged[$loc->id] = $loc;
+        }
+
+        uasort($merged, fn(FileLocation $a, FileLocation $b) => strcasecmp($a->name, $b->name));
+        return $this->locations = $merged;
+    }
+
+    /** @return FileLocation[] */
+    private function loadJsonLocations(): array
+    {
+        $out = [];
+        if (!is_file($this->configJson)) {
+            return $out;
+        }
+        $data = json_decode((string)file_get_contents($this->configJson), true);
+        if (!is_array($data)) {
+            throw new FileManagerException('locations.json inválido: JSON malformado.');
+        }
+        $list = $data['locations'] ?? $data; // aceita array raiz direto também
+        if (!is_array($list)) return $out;
+        foreach ($list as $cfg) {
+            if (!is_array($cfg)) continue;
+            $loc = new FileLocation($cfg, $this->configDir);
+            if ($loc->id !== '') $out[$loc->id] = $loc;
+        }
+        return $out;
+    }
+
+    private function locationFromRow(array $row): FileLocation
+    {
+        return new FileLocation([
+            'id'          => $row['id'],
+            'name'        => $row['name'],
+            'type'        => $row['type'],
+            'path'        => $row['path'],
+            'access'      => $row['access'],
+            'shared'      => (bool)$row['shared'],
+            'userID'      => $row['userID'],
+            'limitKB'     => $row['limitKB'],
+            'ownerUserID' => $row['ownerUserID'],
+        ], $this->configDir);
+    }
+
+    // ------------------------------------------------------------------
+    // CRUD de locais (banco de dados)
+    // ------------------------------------------------------------------
+
+    /**
+     * Adiciona (ou substitui) um local no banco de dados.
+     *
+     * @param array $cfg chaves: id, name, type, path, access(RO|RW), shared(bool),
+     *                   userID(int|null), limitKB(int|null), ownerUserID(int|null)
+     */
+    public function addLocation(array $cfg): FileLocation
+    {
+        $loc = new FileLocation($cfg, $this->configDir);
+        if ($loc->id === '') {
+            throw new FileManagerException('Local requer um "id" (letras, números, _ ou -).');
+        }
+        if (!$loc->isSupported()) {
+            throw new FileManagerException("Tipo de local '{$loc->type}' ainda não suportado (fase atual: local).");
+        }
+        if ($loc->path === '') {
+            throw new FileManagerException('Local requer um "path" real.');
+        }
+
+        $sql = 'INSERT INTO locations (id,name,type,path,access,shared,userID,limitKB,ownerUserID)
+                VALUES (:id,:name,:type,:path,:access,:shared,:userID,:limitKB,:ownerUserID)
+                ON CONFLICT(id) DO UPDATE SET
+                    name=excluded.name, type=excluded.type, path=excluded.path,
+                    access=excluded.access, shared=excluded.shared,
+                    userID=excluded.userID, limitKB=excluded.limitKB,
+                    ownerUserID=excluded.ownerUserID';
+        $st = $this->db()->prepare($sql);
+        $st->execute([
+            ':id'         => $loc->id,
+            ':name'       => $loc->name,
+            ':type'       => $loc->type,
+            ':path'       => $loc->rawPath,
+            ':access'     => $loc->access,
+            ':shared'     => (int)$loc->shared,
+            ':userID'     => $loc->userID,
+            ':limitKB'    => $loc->limitKB,
+            ':ownerUserID'=> $loc->ownerUserID,
+        ]);
+        $this->locations = null; // invalida cache
+        return $loc;
+    }
+
+    public function removeLocation(string $id): bool
+    {
+        $st = $this->db()->prepare('DELETE FROM locations WHERE id = :id');
+        $st->execute([':id' => FileLocation::normalizeIdPublic($id)]);
+        $this->locations = null;
+        return $st->rowCount() > 0;
+    }
+
+    /**
+     * Lista visível para um usuário: sistema + próprios + compartilhados.
+     */
+    public function getVisibleLocations(?int $userId): array
+    {
+        $out = [];
+        foreach ($this->getLocations() as $loc) {
+            if (!$loc->isSupported()) continue;          // ex.: webdav ainda não implementado
+            if ($loc->isSystemFolder()) { $out[$loc->id] = $loc; continue; }
+            if ($userId !== null && $loc->userID === $userId) { $out[$loc->id] = $loc; continue; }
+            if ($loc->shared) { $out[$loc->id] = $loc; continue; }
+        }
+        return $out;
+    }
+
+    // ------------------------------------------------------------------
+    // Caminho virtual -> path real
+    // ------------------------------------------------------------------
+
+    /**
+     * Converte "/docs/sub/a.txt" em [FileLocation, 'sub/a.txt'].
+     * Lança exceção se o local não existir/não for visível ou houver path traversal.
+     *
+     * @return array{0:FileLocation,1:string}
+     */
+    public function resolveVirtualPath(string $vpath, ?int $userId = null): array
+    {
+        $vpath = str_replace('\\', '/', $vpath);
+        $parts = explode('/', trim($vpath, '/'));
+        $id = array_shift($parts);
+        if ($id === null || $id === '') {
+            throw new FileManagerException('Caminho virtual vazio.');
+        }
+        // nenhum segmento pode ser ".." ou "."
+        foreach ($parts as $seg) {
+            if ($seg === '..') {
+                throw new FileManagerException('Caminho inválido (traversal detectado).');
+            }
+        }
+        $parts = array_values(array_filter($parts, fn($s) => $s !== '' && $s !== '.'));
+
+        $loc = $this->getLocations()[$id] ?? null;
+        if ($loc === null) {
+            throw new FileManagerException("Local '{$id}' não encontrado.");
+        }
+        if (!$loc->isSupported()) {
+            throw new FileManagerException("Local '{$id}' do tipo '{$loc->type}' ainda não é suportado.");
+        }
+        if ($userId !== null) {
+            $visible = $this->getVisibleLocations($userId);
+            if (!isset($visible[$id])) {
+                throw new FileManagerException("Sem permissão para o local '{$id}'.", 403);
+            }
+        }
+
+        $rel = implode('/', $parts);
+        $real = $loc->path . ($rel !== '' ? '/' . $rel : '');
+        $real = FileLocation::normalizeRealPathPublic($real);
+
+        // Garantia final: o path resolvido deve estar dentro do path do local
+        $base = rtrim($loc->path, '/');
+        if ($real !== $base && !str_starts_with($real, $base . '/')) {
+            throw new FileManagerException('Caminho fora da raiz do local.');
+        }
+        return [$loc, $rel, $real];
+    }
+
+    /** Retorna o path real já sanitizado para um caminho virtual */
+    public function realPathFor(string $vpath, ?int $userId = null): string
+    {
+        return $this->resolveVirtualPath($vpath, $userId)[2];
+    }
+
+    // ------------------------------------------------------------------
+    // Operações de filesystem
+    // ------------------------------------------------------------------
+
+    /** Listagem de um diretório virtual */
+    public function listDir(string $vpath, ?int $userId = null): array
+    {
+        [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
+        if (!is_dir($real)) {
+            throw new FileManagerException("Diretório não encontrado: {$vpath}", 404);
+        }
+        $items = [];
+        $dh = opendir($real);
+        while (($entry = readdir($dh)) !== false) {
+            if ($entry === '.' || $entry === '..') continue;
+            $full = $real . '/' . $entry;
+            $isDir = is_dir($full);
+            $items[] = [
+                'name'      => $entry,
+                'vpath'     => rtrim($vpath, '/') . '/' . $entry,
+                'isDir'     => $isDir,
+                'size'      => $isDir ? null : (filesize($full) ?: 0),
+                'mtime'     => filemtime($full) ?: null,
+                'readable'  => is_readable($full),
+                'writable'  => !$loc->isReadOnly() && (!$isDir || is_writable($full)),
+            ];
+        }
+        closedir($dh);
+        usort($items, function ($a, $b) {
+            if ($a['isDir'] !== $b['isDir']) return $a['isDir'] ? -1 : 1;
+            return strcasecmp($a['name'], $b['name']);
+        });
+        return [
+            'vpath'  => $vpath,
+            'loc'    => $loc->toArray(),
+            'rel'    => $rel,
+            'items'  => $items,
+            'quota'  => $this->getQuota($loc),
+        ];
+    }
+
+    /** Estatísticas de cota de um local */
+    public function getQuota(FileLocation $loc): array
+    {
+        $used = 0;
+        if (is_dir($loc->path)) {
+            $used = $this->dirSize($loc->path);
+        }
+        $limit = $loc->limitBytes();
+        return [
+            'limitKB' => $limit === null ? null : (int)($limit / 1024),
+            'usedKB'  => (int)($used / 1024),
+            'freeKB'  => $limit === null ? null : max(0, (int)(($limit - $used) / 1024)),
+            'percent' => $limit === null || $limit === 0 ? 0.0
+                : round(min(100, $used / $limit * 100), 1),
+        ];
+    }
+
+    private function dirSize(string $path): int
+    {
+        $size = 0;
+        $it = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        foreach ($it as $f) {
+            if ($f->isFile()) $size += $f->getSize();
+        }
+        return $size;
+    }
+
+    private function assertWritable(FileLocation $loc): void
+    {
+        if ($loc->isReadOnly()) {
+            throw new FileManagerException("O local '{$loc->name}' é somente leitura (RO).", 403);
+        }
+    }
+
+    private function assertQuota(FileLocation $loc, int $extraBytes): void
+    {
+        $limit = $loc->limitBytes();
+        if ($limit === null) return; // livre
+        $used = is_dir($loc->path) ? $this->dirSize($loc->path) : 0;
+        if ($used + $extraBytes > $limit) {
+            throw new FileManagerException(
+                'Limite de armazenamento atingido (' .
+                number_format((int)(($used + $extraBytes) / 1024)) . ' KB > ' .
+                number_format((int)($limit / 1024)) . ' KB).', 507
+            );
+        }
+    }
+
+    public function mkdir(string $vpath, ?int $userId = null): array
+    {
+        [$loc, , $real] = $this->resolveVirtualPath($vpath, $userId);
+        $this->assertWritable($loc);
+        if (is_dir($real)) throw new FileManagerException('Diretório já existe.', 409);
+        if (!mkdir($real, 0775, true)) throw new FileManagerException('Falha ao criar diretório.');
+        return ['ok' => true, 'vpath' => $vpath];
+    }
+
+    public function remove(string $vpath, ?int $userId = null): array
+    {
+        [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
+        $this->assertWritable($loc);
+        if ($rel === '') throw new FileManagerException('Não é possível remover o local inteiro pela API.', 403);
+        if (is_dir($real)) {
+            if (glob($real . '/*') !== [] ) {
+                throw new FileManagerException('Diretório não vazio.', 409);
+            }
+            rmdir($real);
+        } elseif (file_exists($real)) {
+            unlink($real);
+        } else {
+            throw new FileManagerException('Não encontrado.', 404);
+        }
+        return ['ok' => true];
+    }
+
+    public function rename(string $fromV, string $newName, ?int $userId = null): array
+    {
+        $newName = basename(str_replace('\\', '/', $newName));
+        if ($newName === '' || $newName === '.' || $newName === '..') {
+            throw new FileManagerException('Nome inválido.');
+        }
+        [$loc, $rel, $real] = $this->resolveVirtualPath($fromV, $userId);
+        $this->assertWritable($loc);
+        if ($rel === '') throw new FileManagerException('Não é possível renomear o local raiz.', 403);
+        $target = dirname($real) . '/' . $newName;
+        if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
+        rename($real, $target);
+        return ['ok' => true, 'vpath' => dirname($fromV) . '/' . $newName];
+    }
+
+    public function move(string $fromV, string $toDirV, ?int $userId = null): array
+    {
+        [$locF, $relF, $realF] = $this->resolveVirtualPath($fromV, $userId);
+        [$locT, , $realT] = $this->resolveVirtualPath($toDirV, $userId);
+        $this->assertWritable($locF);
+        $this->assertWritable($locT);
+        if ($relF === '') throw new FileManagerException('Não é possível mover o local raiz.', 403);
+        if (!is_dir($realT)) throw new FileManagerException('Destino não é um diretório.', 404);
+        $name = basename($realF);
+        $target = $realT . '/' . $name;
+        if (realpath($target) === realpath($realF)) return ['ok' => true, 'vpath' => $toDirV . '/' . $name];
+        if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome no destino.', 409);
+        if (!$this->copyTree($realF, $target)) {
+            throw new FileManagerException('Falha ao mover entre locais.');
+        }
+        $this->removeTree($realF);
+        return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
+    }
+
+    private function copyTree(string $src, string $dst): bool
+    {
+        if (is_file($src)) return copy($src, $dst);
+        if (!is_dir($src)) return false;
+        if (!mkdir($dst, 0775, true)) return false;
+        foreach (scandir($src) as $e) {
+            if ($e === '.' || $e === '..') continue;
+            if (!$this->copyTree("$src/$e", "$dst/$e")) return false;
+        }
+        return true;
+    }
+
+    private function removeTree(string $path): void
+    {
+        if (is_file($path)) { unlink($path); return; }
+        foreach (scandir($path) as $e) {
+            if ($e === '.' || $e === '..') continue;
+            $this->removeTree("$path/$e");
+        }
+        rmdir($path);
+    }
+
+    /** Salva upload (multipart) dentro de um diretório virtual, respeitando RO e cota */
+    public function upload(string $dirV, array $file, ?int $userId = null): array
+    {
+        [$loc, , $realDir] = $this->resolveVirtualPath($dirV, $userId);
+        $this->assertWritable($loc);
+        if (!is_dir($realDir)) throw new FileManagerException('Diretório de destino inexistente.', 404);
+        if (!isset($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+            // permite também testes via CLI (sem is_uploaded_file)
+            if (!isset($file['tmp_name']) || !is_file($file['tmp_name'])) {
+                throw new FileManagerException('Arquivo enviado inválido.');
+            }
+        }
+        $size = (int)($file['size'] ?? filesize($file['tmp_name']));
+        $this->assertQuota($loc, $size);
+
+        $name = basename(str_replace('\\', '/', (string)($file['name'] ?? 'arquivo')));
+        if ($name === '') $name = 'arquivo';
+        $target = $realDir . '/' . $name;
+        // evita sobrescrever silenciosamente
+        if (file_exists($target)) {
+            $ext = pathinfo($name, PATHINFO_EXTENSION);
+            $base = $ext ? substr($name, 0, -strlen($ext) - 1) : $name;
+            $i = 1;
+            do {
+                $name = $base . "({$i})" . ($ext ? ".{$ext}" : '');
+                $target = $realDir . '/' . $name;
+            } while (file_exists($target) && $i++ < 1000);
+        }
+        if (!move_uploaded_file($file['tmp_name'], $target) && !rename($file['tmp_name'], $target)) {
+            throw new FileManagerException('Falha ao gravar arquivo.');
+        }
+        return ['ok' => true, 'name' => $name, 'vpath' => rtrim($dirV, '/') . '/' . $name, 'size' => $size];
+    }
+
+    /** Conteúdo de arquivo pequeno (para pré-visualização/edição de texto) */
+    public function readFile(string $vpath, ?int $userId = null, int $maxBytes = 2 * 1024 * 1024): array
+    {
+        [$loc, , $real] = $this->resolveVirtualPath($vpath, $userId);
+        if (!is_file($real)) throw new FileManagerException('Arquivo não encontrado.', 404);
+        $size = filesize($real) ?: 0;
+        if ($size > $maxBytes) {
+            throw new FileManagerException('Arquivo grande demais para pré-visualização.', 413);
+        }
+        $content = (string)file_get_contents($real);
+        return [
+            'vpath'   => $vpath,
+            'name'    => basename($real),
+            'size'    => $size,
+            'mime'    => (new finfo(FILEINFO_MIME_TYPE))->file($real),
+            'content' => $content,
+            'isText'  => !str_contains((string)substr($content, 0, 8192), "\0"),
+            'writable'=> !$loc->isReadOnly(),
+        ];
+    }
+
+    /** Grava conteúdo de texto num arquivo existente ou novo */
+    public function writeFile(string $vpath, string $content, ?int $userId = null): array
+    {
+        [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
+        $this->assertWritable($loc);
+        if ($rel === '') throw new FileManagerException('Caminho inválido.', 400);
+        $exists = is_file($real);
+        $extra = strlen($content) - ($exists ? (filesize($real) ?: 0) : 0);
+        if ($extra > 0) $this->assertQuota($loc, $extra);
+        if (!file_put_contents($real, $content)) {
+            throw new FileManagerException('Falha ao gravar arquivo.');
+        }
+        return ['ok' => true, 'size' => strlen($content)];
+    }
+
+    /** Download: envia o arquivo com headers corretos */
+    public function sendDownload(string $vpath, ?int $userId = null): void
+    {
+        [, , $real] = $this->resolveVirtualPath($vpath, $userId);
+        if (!is_file($real)) throw new FileManagerException('Arquivo não encontrado.', 404);
+        header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->file($real));
+        header('Content-Length: ' . filesize($real));
+        header('Content-Disposition: attachment; filename="' . addslashes(basename($real)) . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($real);
+        exit;
+    }
+}

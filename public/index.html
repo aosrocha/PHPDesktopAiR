@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerenciador de Arquivos</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ===== LOGIN ===== -->
+<div id="loginView" class="login-wrap hidden">
+  <form id="loginForm" class="login-card" autocomplete="off">
+    <h1>📁 Gerenciador de Arquivos</h1>
+    <p class="muted">Acesso local — fase 1</p>
+    <label>Usuário
+      <input type="text" id="loginUser" required autofocus>
+    </label>
+    <label>Senha
+      <input type="password" id="loginPass" required>
+    </label>
+    <button type="submit" class="btn primary">Entrar</button>
+    <div id="loginError" class="error hidden"></div>
+    <p class="muted small">Padrão: admin / admin123</p>
+  </form>
+</div>
+
+<!-- ===== APP ===== -->
+<div id="appView" class="app hidden">
+  <header class="topbar">
+    <div class="brand">📁 FileManager</div>
+    <div id="breadcrumbs" class="breadcrumbs"></div>
+    <div class="top-actions">
+      <span id="whoami" class="muted"></span>
+      <button id="btnNewFolder" class="btn" title="Nova pasta">＋ Pasta</button>
+      <button id="btnUpload" class="btn" title="Enviar arquivo">⬆ Upload</button>
+      <input type="file" id="fileInput" multiple hidden>
+      <button id="btnLocations" class="btn hidden" title="Gerenciar locais">⚙ Locais</button>
+      <button id="btnLogout" class="btn danger">Sair</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <h3>Raiz virtual</h3>
+      <ul id="tree" class="tree"></ul>
+    </aside>
+
+    <section class="content">
+      <div id="quotaBar" class="quota hidden">
+        <div class="quota-info"><span id="quotaText"></span></div>
+        <div class="quota-track"><div id="quotaFill" class="quota-fill"></div></div>
+      </div>
+      <table class="listing" id="listing">
+        <thead>
+          <tr><th>Nome</th><th class="num">Tamanho</th><th>Modificado</th><th class="ops-col">Ações</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="emptyMsg" class="muted center hidden">Nada por aqui…</div>
+    </section>
+  </main>
+
+  <!-- Modal genérico -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <h3 id="modalTitle"></h3>
+      <div id="modalBody"></div>
+      <div class="modal-foot">
+        <button id="modalCancel" class="btn">Cancelar</button>
+        <button id="modalOk" class="btn primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

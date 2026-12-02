@@ -1,0 +1,94 @@
+<?php
+/**
+ * Auth.php - autenticação local simples (fase 1).
+ * Usuários ficam no SQLite do FileManager (tabela `users`).
+ * Sessão PHP padrão. Senhas com password_hash().
+ *
+ * Usuário inicial criado automaticamente: admin / admin123 (troque depois!).
+ */
+declare(strict_types=1);
+
+class Auth
+{
+    private PDO $db;
+
+    public function __construct(string $dbFile)
+    {
+        if (!is_dir(dirname($dbFile))) @mkdir(dirname($dbFile), 0775, true);
+        $this->db = new PDO('sqlite:' . $dbFile, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $this->db->exec(<<<SQL
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        SQL);
+        // usuário inicial
+        $n = (int)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        if ($n === 0) {
+            $st = $this->db->prepare('INSERT INTO users (username,password,is_admin) VALUES (?,?,1)');
+            $st->execute(['admin', password_hash('admin123', PASSWORD_DEFAULT)]);
+        }
+    }
+
+    public static function startSession(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start([
+                'cookie_httponly' => true,
+                'cookie_samesite' => 'Lax',
+            ]);
+        }
+    }
+
+    public function attempt(string $username, string $password): bool
+    {
+        $st = $this->db->prepare('SELECT * FROM users WHERE username = ?');
+        $st->execute([$username]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if ($u && password_verify($password, $u['password'])) {
+            self::startSession();
+            session_regenerate_id(true);
+            $_SESSION['userID']   = (int)$u['id'];
+            $_SESSION['username'] = $u['username'];
+            $_SESSION['isAdmin']  = (bool)$u['is_admin'];
+            return true;
+        }
+        return false;
+    }
+
+    public function logout(): void
+    {
+        self::startSession();
+        $_SESSION = [];
+        session_destroy();
+    }
+
+    public static function userID(): ?int
+    {
+        self::startSession();
+        return isset($_SESSION['userID']) ? (int)$_SESSION['userID'] : null;
+    }
+
+    public static function isAdmin(): bool
+    {
+        self::startSession();
+        return !empty($_SESSION['isAdmin']);
+    }
+
+    public static function username(): ?string
+    {
+        self::startSession();
+        return $_SESSION['username'] ?? null;
+    }
+
+    /** Cadastra usuário (uso administrativo) */
+    public function createUser(string $username, string $password, bool $isAdmin = false): int
+    {
+        $st = $this->db->prepare('INSERT INTO users (username,password,is_admin) VALUES (?,?,?)');
+        $st->execute([$username, password_hash($password, PASSWORD_DEFAULT), (int)$isAdmin]);
+        return (int)$this->db->lastInsertId();
+    }
+}
