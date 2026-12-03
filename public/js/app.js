@@ -151,16 +151,40 @@ async function fetchJson(url) {
   return json;
 }
 
-function renderListing(items, writableRoot) {
+function downloadZip(paths) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = API + '?action=zip';
+  form.target = '_blank';
+  form.rel = 'noopener';
+  for (const path of paths) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'paths[]';
+    input.value = path;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
+const selectedPaths = () => [...document.querySelectorAll('#listing tbody input:checked')]
+  .map(input => input.value);
+$('#btnZip').onclick = () => downloadZip(selectedPaths());
+
+function renderListing(items) {
   const tbody = $('#listing tbody');
   tbody.innerHTML = '';
+  $('#btnZip').disabled = true;
   $('#emptyMsg').classList.toggle('hidden', items.length > 0);
   for (const it of items) {
     const tr = document.createElement('tr');
     const roFlag = (it.mount && it.mount.access === 'RO') || it.writable === false;
     let ops = '';
     if (it.isDir) {
-      ops = `<button class="btn link" data-op="open">Abrir</button>`;
+      ops = `<button class="btn link" data-op="open">Abrir</button>
+             <button class="btn link" data-op="zip">ZIP</button>`;
     } else {
       ops = `<button class="btn link" data-op="download">⬇</button>
              <button class="btn link" data-op="view">👁</button>`;
@@ -170,11 +194,15 @@ function renderListing(items, writableRoot) {
               <button class="btn link danger" data-op="delete">🗑</button>`;
     }
     tr.innerHTML = `
+      <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
       <td class="name-cell">${it.isDir ? '📂' : '📄'} ${esc(it.name)}
         ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>
       <td>${ops}</td>`;
+    const checkbox = tr.querySelector('input');
+    checkbox.value = it.vpath;
+    checkbox.onchange = () => { $('#btnZip').disabled = selectedPaths().length === 0; };
     tr.querySelector('.name-cell').onclick = () => it.isDir ? navigate(it.vpath) : viewFile(it);
     tr.querySelectorAll('[data-op]').forEach(btn => {
       btn.onclick = () => itemOp(btn.dataset.op, it);
@@ -212,6 +240,7 @@ async function itemOp(op, it) {
   try {
     switch (op) {
       case 'open': navigate(it.vpath); break;
+      case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
       case 'view': viewFile(it); break;
       case 'rename': {

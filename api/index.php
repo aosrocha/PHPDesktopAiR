@@ -211,6 +211,21 @@ try {
             break;
         }
 
+        case 'zip': {
+            needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para solicitar um ZIP.', 405);
+            }
+            $paths = body()['paths'] ?? null;
+            if (!is_array($paths)) {
+                throw new FileManagerException('Seleção inválida.', 400);
+            }
+            session_write_close();
+            $fm->sendZip($paths, $userId);
+            break;
+        }
+
         case 'download': {
             needLogin();
             header('Content-Type: application/octet-stream'); // sobrescrito dentro de sendDownload

@@ -35,6 +35,7 @@
       <button id="btnNewFolder" class="btn" title="Nova pasta">＋ Pasta</button>
       <button id="btnUpload" class="btn" title="Enviar arquivo">⬆ Upload</button>
       <input type="file" id="fileInput" multiple hidden>
+      <button id="btnZip" class="btn" disabled>Baixar ZIP</button>
       <button id="btnLocations" class="btn hidden" title="Gerenciar locais">⚙ Locais</button>
       <button id="btnLogout" class="btn danger">Sair</button>
     </div>
@@ -53,7 +54,7 @@
       </div>
       <table class="listing" id="listing">
         <thead>
-          <tr><th>Nome</th><th class="num">Tamanho</th><th>Modificado</th><th class="ops-col">Ações</th></tr>
+          <tr><th scope="col">Seleção</th><th>Nome</th><th class="num">Tamanho</th><th>Modificado</th><th class="ops-col">Ações</th></tr>
         </thead>
         <tbody></tbody>
       </table>

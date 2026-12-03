@@ -520,6 +520,86 @@ class FileManager
     }
 
     /** Download: envia o arquivo com headers corretos */
+    /** Gera um ZIP preservando os caminhos relativos à raiz virtual. */
+    public function sendZip(array $paths, int $userId): void
+    {
+        if ($paths === [] || count($paths) > 500) {
+            throw new FileManagerException('Selecione de 1 a 500 itens.', 400);
+        }
+        if (!class_exists(ZipArchive::class)) {
+            throw new FileManagerException('O servidor precisa da extensão PHP zip.', 501);
+        }
+
+        $sources = [];
+        foreach ($paths as $path) {
+            if (!is_string($path) || str_contains($path, "\0")) {
+                throw new FileManagerException('Caminho inválido.', 400);
+            }
+            [$location, $relative, $real] = $this->resolveVirtualPath($path, $userId);
+            $base = realpath($location->path);
+            $canonical = realpath($real);
+            if ($base === false || $canonical === false || !is_readable($real)) {
+                throw new FileManagerException('Item indisponível para download.', 404);
+            }
+            $expected = rtrim(str_replace('\\', '/', $base), '/') . '/' . $relative;
+            if (rtrim(str_replace('\\', '/', $canonical), '/') !== rtrim($expected, '/')) {
+                throw new FileManagerException('O caminho selecionado contém um link simbólico.', 403);
+            }
+            $entry = $location->id . ($relative === '' ? '' : '/' . $relative);
+            $sources[$entry] = $canonical;
+        }
+
+        $temporary = tempnam(sys_get_temp_dir(), 'phpfileman-');
+        if ($temporary === false) {
+            throw new FileManagerException('Não foi possível preparar o ZIP.', 500);
+        }
+        $zip = new ZipArchive();
+        try {
+            if ($zip->open($temporary, ZipArchive::OVERWRITE) !== true) {
+                throw new FileManagerException('Não foi possível abrir o ZIP.', 500);
+            }
+            $entries = [];
+            foreach ($sources as $entry => $source) {
+                $this->addZipEntry($zip, $source, (string)$entry, $entries);
+            }
+            if (!$zip->close()) {
+                throw new FileManagerException('Não foi possível finalizar o ZIP.', 500);
+            }
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="selecionados.zip"');
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . filesize($temporary));
+            readfile($temporary);
+        } finally {
+            unset($zip);
+            unlink($temporary);
+        }
+    }
+
+    private function addZipEntry(ZipArchive $zip, string $source, string $entry, array &$entries): void
+    {
+        if (isset($entries[$entry]) || is_link($source)) {
+            return;
+        }
+        if (str_contains($entry, '\\')) {
+            throw new FileManagerException('Um nome de arquivo é incompatível com ZIP.', 400);
+        }
+        if (is_dir($source)) {
+            if (!$zip->addEmptyDir($entry)) {
+                throw new FileManagerException('Não foi possível incluir a pasta no ZIP.', 500);
+            }
+            $entries[$entry] = true;
+            foreach (new FilesystemIterator($source) as $child) {
+                $this->addZipEntry($zip, $child->getPathname(), $entry . '/' . $child->getFilename(), $entries);
+            }
+            return;
+        }
+        if (!is_file($source) || !is_readable($source) || !$zip->addFile($source, $entry)) {
+            throw new FileManagerException('Não foi possível incluir um arquivo no ZIP.', 500);
+        }
+        $entries[$entry] = true;
+    }
+
     public function sendDownload(string $vpath, ?int $userId = null): void
     {
         [, , $real] = $this->resolveVirtualPath($vpath, $userId);
