@@ -212,6 +212,11 @@ class FileManager
             if ($loc->isSystemFolder()) { $out[$loc->id] = $loc; continue; }
             if ($userId !== null && $loc->userID === $userId) { $out[$loc->id] = $loc; continue; }
             if ($loc->shared) { $out[$loc->id] = $loc; continue; }
+            if ($loc->grantsReadTo($userId)) {
+                $recipientLocation = clone $loc;
+                $recipientLocation->access = 'RO';
+                $out[$loc->id] = $recipientLocation;
+            }
         }
         return $out;
     }
@@ -251,6 +256,7 @@ class FileManager
             if (!isset($visible[$id])) {
                 throw new FileManagerException("Sem permissão para o local '{$id}'.", 403);
             }
+            $loc = $visible[$id];
         }
 
         $rel = implode('/', $parts);
@@ -262,7 +268,27 @@ class FileManager
         if ($real !== $loc->path && !str_starts_with($real, $base . '/')) {
             throw new FileManagerException('Caminho fora da raiz do local.');
         }
+        if ($loc->grantsReadTo($userId)) {
+            $mountRoot = realpath($loc->path);
+            if ($mountRoot === false || !$this->isInsideMount($real, $mountRoot)) {
+                throw new FileManagerException('Item indisponível no local compartilhado.', 404);
+            }
+        }
         return [$loc, $rel, $real];
+    }
+
+    private function isInsideMount(string $path, string $root): bool
+    {
+        $real = realpath($path);
+        if ($real === false) return false;
+
+        $candidate = str_replace('\\', '/', $real);
+        $prefix = rtrim(str_replace('\\', '/', $root), '/');
+        if (PHP_OS_FAMILY === 'Windows') {
+            $candidate = strtolower($candidate);
+            $prefix = strtolower($prefix);
+        }
+        return $candidate === $prefix || str_starts_with($candidate, $prefix . '/');
     }
 
     /** Retorna o path real já sanitizado para um caminho virtual */
@@ -283,10 +309,14 @@ class FileManager
             throw new FileManagerException("Diretório não encontrado: {$vpath}", 404);
         }
         $items = [];
+        $sharedRoot = $loc->grantsReadTo($userId) ? realpath($loc->path) : null;
         $dh = opendir($real);
         while (($entry = readdir($dh)) !== false) {
             if ($entry === '.' || $entry === '..') continue;
             $full = $real . '/' . $entry;
+            if ($sharedRoot !== null && ($sharedRoot === false || !$this->isInsideMount($full, $sharedRoot))) {
+                continue;
+            }
             $isDir = is_dir($full);
             $items[] = [
                 'name'      => $entry,

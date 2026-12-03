@@ -11,7 +11,8 @@
  *  - pathWindows : caminho específico para Windows
  *  - pathUnix    : caminho específico para Linux, FreeBSD e outros sistemas Unix
  *  - access      : 'RO' (somente leitura) ou 'RW' (leitura e escrita)
- *  - shared      : bool - pasta compartilhada entre usuários?
+ *  - shared      : bool - pasta compartilhada entre todos os usuários?
+ *  - sharedWith  : IDs de usuários com acesso de leitura a um local privado
  *  - userID      : dono do local; 0 ou null = pasta do sistema
  *  - limitKB     : limite de armazenamento em KB; 0 ou null = livre (ilimitado)
  *  - ownerUserID : quando shared, usuário dono real da pasta compartilhada
@@ -26,6 +27,8 @@ class FileLocation
     public string $path;      // path REAL resolvido (absoluto)
     public string $rawPath;   // path como configurado (pode ser relativo)
     public string $access;    // RO | RW
+    /** @var list<int> */
+    public array $sharedWith;
     public bool $shared;
     public ?int $userID;      // null/0 => pasta do sistema
     public ?int $limitKB;     // null/0 => livre
@@ -45,6 +48,11 @@ class FileLocation
             : (string)($cfg['path'] ?? '');
         $this->access      = strtoupper((string)($cfg['access'] ?? 'RO'));
         $this->shared      = (bool)($cfg['shared'] ?? false);
+        $recipients = $cfg['sharedWith'] ?? [];
+        $this->sharedWith = is_array($recipients) ? array_values(array_filter(
+            $recipients,
+            static fn($id): bool => is_int($id) && $id > 0
+        )) : [];
         $this->userID      = self::normalizeInt($cfg['userID'] ?? null);
         $this->limitKB     = self::normalizeInt($cfg['limitKB'] ?? null);
         $this->ownerUserID = self::normalizeInt($cfg['ownerUserID'] ?? null);
@@ -132,6 +140,12 @@ class FileLocation
     public function isSystemFolder(): bool
     {
         return $this->userID === null;
+    }
+
+    public function grantsReadTo(?int $userId): bool
+    {
+        return !$this->isSystemFolder() && !$this->shared && $this->userID !== $userId
+            && in_array($userId, $this->sharedWith, true);
     }
 
     /** Limite em bytes; null = livre */
