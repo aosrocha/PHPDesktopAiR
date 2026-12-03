@@ -127,7 +127,7 @@ class FileManager
         foreach ($list as $cfg) {
             if (!is_array($cfg)) continue;
             $loc = new FileLocation($cfg, $this->configDir);
-            if ($loc->id !== '') $out[$loc->id] = $loc;
+            if ($loc->id !== '' && $loc->path !== '') $out[$loc->id] = $loc;
         }
         return $out;
     }
@@ -234,13 +234,10 @@ class FileManager
         if ($id === null || $id === '') {
             throw new FileManagerException('Caminho virtual vazio.');
         }
-        // nenhum segmento pode ser ".." ou "."
-        foreach ($parts as $seg) {
-            if ($seg === '..') {
-                throw new FileManagerException('Caminho inválido (traversal detectado).');
-            }
-        }
         $parts = array_values(array_filter($parts, fn($s) => $s !== '' && $s !== '.'));
+        foreach ($parts as $seg) {
+            $this->assertValidName($seg);
+        }
 
         $loc = $this->getLocations()[$id] ?? null;
         if ($loc === null) {
@@ -257,12 +254,12 @@ class FileManager
         }
 
         $rel = implode('/', $parts);
-        $real = $loc->path . ($rel !== '' ? '/' . $rel : '');
+        $real = $rel === '' ? $loc->path : rtrim($loc->path, '/') . '/' . $rel;
         $real = FileLocation::normalizeRealPathPublic($real);
 
         // Garantia final: o path resolvido deve estar dentro do path do local
         $base = rtrim($loc->path, '/');
-        if ($real !== $base && !str_starts_with($real, $base . '/')) {
+        if ($real !== $loc->path && !str_starts_with($real, $base . '/')) {
             throw new FileManagerException('Caminho fora da raiz do local.');
         }
         return [$loc, $rel, $real];
@@ -393,18 +390,31 @@ class FileManager
         return ['ok' => true];
     }
 
+    private function assertValidName(string $name): void
+    {
+        if ($name === '' || $name === '.' || $name === '..' || str_contains($name, "\0")) {
+            throw new FileManagerException('Nome inválido.');
+        }
+        if (PHP_OS_FAMILY === 'Windows' && (
+            preg_match('/[<>:"|?*\x00-\x1F]|[. ]$/D', $name)
+            || preg_match('/^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)/iu', $name)
+        )) {
+            throw new FileManagerException('Nome incompatível com o Windows.');
+        }
+    }
+
     public function rename(string $fromV, string $newName, ?int $userId = null): array
     {
         $newName = basename(str_replace('\\', '/', $newName));
-        if ($newName === '' || $newName === '.' || $newName === '..') {
-            throw new FileManagerException('Nome inválido.');
-        }
+        $this->assertValidName($newName);
         [$loc, $rel, $real] = $this->resolveVirtualPath($fromV, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Não é possível renomear o local raiz.', 403);
         $target = dirname($real) . '/' . $newName;
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
-        rename($real, $target);
+        if (!rename($real, $target)) {
+            throw new FileManagerException('Falha ao renomear o item.');
+        }
         return ['ok' => true, 'vpath' => dirname($fromV) . '/' . $newName];
     }
 
@@ -466,6 +476,7 @@ class FileManager
 
         $name = basename(str_replace('\\', '/', (string)($file['name'] ?? 'arquivo')));
         if ($name === '') $name = 'arquivo';
+        $this->assertValidName($name);
         $target = $realDir . '/' . $name;
         // evita sobrescrever silenciosamente
         if (file_exists($target)) {
@@ -542,7 +553,12 @@ class FileManager
                 throw new FileManagerException('Item indisponível para download.', 404);
             }
             $expected = rtrim(str_replace('\\', '/', $base), '/') . '/' . $relative;
-            if (rtrim(str_replace('\\', '/', $canonical), '/') !== rtrim($expected, '/')) {
+            $actual = rtrim(str_replace('\\', '/', $canonical), '/');
+            $expected = rtrim($expected, '/');
+            $matches = PHP_OS_FAMILY === 'Windows'
+                ? strcasecmp($actual, $expected) === 0
+                : $actual === $expected;
+            if (!$matches) {
                 throw new FileManagerException('O caminho selecionado contém um link simbólico.', 403);
             }
             $entry = $location->id . ($relative === '' ? '' : '/' . $relative);
