@@ -369,7 +369,7 @@ async function openUsersManager() {
       <ul>${rows}</ul>
       <h4>Cadastrar usuário</h4>
       <label for="newUsername">Nome de usuário</label>
-      <input id="newUsername" maxlength="64" autocomplete="off" required>
+      <input type="text" id="newUsername" maxlength="64" autocomplete="off" required>
       <label for="newPassword">Senha</label>
       <input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
       <label for="newRole">Perfil</label>
