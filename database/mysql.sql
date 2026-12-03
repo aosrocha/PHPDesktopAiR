@@ -1,0 +1,58 @@
+-- Execute em um banco MySQL previamente selecionado.
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(64) COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+    quota_bytes BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS storage_connections (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    label VARCHAR(128) NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    endpoint VARCHAR(2048) NULL,
+    options JSON NULL,
+    credentials_encrypted BLOB NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS locations (
+    id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    type VARCHAR(32) NOT NULL DEFAULT 'local',
+    path TEXT NOT NULL,
+    path_windows TEXT NULL,
+    path_unix TEXT NULL,
+    access ENUM('RO', 'RW') NOT NULL DEFAULT 'RO',
+    shared BOOLEAN NOT NULL DEFAULT FALSE,
+    userID BIGINT UNSIGNED NULL,
+    limitKB BIGINT UNSIGNED NULL,
+    ownerUserID BIGINT UNSIGNED NULL,
+    connection_id BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (userID) REFERENCES users(id),
+    FOREIGN KEY (ownerUserID) REFERENCES users(id),
+    FOREIGN KEY (connection_id) REFERENCES storage_connections(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS folder_shares (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    owner_user_id BIGINT UNSIGNED NOT NULL,
+    relative_path TEXT COLLATE utf8mb4_bin NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS folder_share_recipients (
+    share_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (share_id, user_id),
+    FOREIGN KEY (share_id) REFERENCES folder_shares(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

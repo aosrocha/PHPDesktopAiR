@@ -51,6 +51,16 @@ function toast(msg, isErr = false) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
 }
 
+function folderIcon(name) {
+  const icons = new Map([
+    ['Documentos', '📁📄'],
+    ['Fotos', '📁🖼️'],
+    ['Músicas', '📁🎵'],
+    ['Vídeos', '📁🎬'],
+  ]);
+  return icons.get(name) ?? '📂';
+}
+
 function joinV(base, name) {
   return base.replace(/\/+$/, '') + '/' + name;
 }
@@ -133,7 +143,7 @@ async function renderTree() {
           const sub = document.createElement('li');
           const sn = document.createElement('div');
           sn.className = 'node' + (state.path === it.vpath ? ' active' : '');
-          sn.innerHTML = `<span>📂</span><span class="grow">${esc(it.name)}</span>`;
+          sn.innerHTML = `<span>${folderIcon(it.name)}</span><span class="grow">${esc(it.name)}</span>`;
           sn.onclick = (ev) => { ev.stopPropagation(); navigate(it.vpath); };
           sub.appendChild(sn);
           ul.appendChild(sub);
@@ -195,7 +205,7 @@ function renderListing(items) {
     }
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
-      <td class="name-cell">${it.isDir ? '📂' : '📄'} ${esc(it.name)}
+      <td class="name-cell">${it.isDir ? folderIcon(it.name) : '📄'} ${esc(it.name)}
         ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>
@@ -369,7 +379,7 @@ async function openUsersManager() {
       <ul>${rows}</ul>
       <h4>Cadastrar usuário</h4>
       <label for="newUsername">Nome de usuário</label>
-      <input type="text" id="newUsername" maxlength="64" autocomplete="off" required>
+      <input id="newUsername" maxlength="64" autocomplete="off" required>
       <label for="newPassword">Senha</label>
       <input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
       <label for="newRole">Perfil</label>

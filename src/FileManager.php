@@ -74,6 +74,40 @@ class FileManager
         SQL);
     }
 
+    /** Registra o local pessoal depois de criar a estrutura no disco. */
+    public function ensureUserHome(int $userId, ?PDO $connection = null): void
+    {
+        $db = $connection ?? $this->db();
+        $id = 'pessoal-' . $userId;
+        $path = '../data/user/' . $userId;
+        $find = $db->prepare('SELECT path, userID, type, shared, access FROM locations WHERE id = ?');
+        $find->execute([$id]);
+        $existing = $find->fetch(PDO::FETCH_ASSOC);
+        if ($existing !== false) {
+            if ($existing['path'] !== $path || (int)$existing['userID'] !== $userId
+                || $existing['type'] !== 'local' || (int)$existing['shared'] !== 0
+                || $existing['access'] !== 'RW') {
+                throw new FileManagerException('O identificador do local pessoal já está em uso.', 409);
+            }
+            return;
+        }
+
+        $root = dirname($this->configDir) . '/data/user/' . $userId;
+        foreach (['Documentos', 'Fotos', 'Músicas', 'Vídeos'] as $folder) {
+            $directory = $root . '/' . $folder;
+            if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
+                throw new FileManagerException('Não foi possível criar as pastas pessoais.', 500);
+            }
+        }
+
+        $insert = $db->prepare(
+            "INSERT INTO locations (id, name, type, path, access, shared, userID)
+             VALUES (?, 'Minha pasta', 'local', ?, 'RW', 0, ?) ON CONFLICT(id) DO NOTHING"
+        );
+        $insert->execute([$id, $path, $userId]);
+        $this->locations = null;
+    }
+
     // ------------------------------------------------------------------
     // Carregamento / mesclagem das fontes (JSON + BD)
     // ------------------------------------------------------------------
@@ -127,7 +161,9 @@ class FileManager
         foreach ($list as $cfg) {
             if (!is_array($cfg)) continue;
             $loc = new FileLocation($cfg, $this->configDir);
-            if ($loc->id !== '' && $loc->path !== '') $out[$loc->id] = $loc;
+            if ($loc->id !== '' && $loc->path !== '' && !str_starts_with($loc->id, 'pessoal-')) {
+                $out[$loc->id] = $loc;
+            }
         }
         return $out;
     }
@@ -163,6 +199,9 @@ class FileManager
         if ($loc->id === '') {
             throw new FileManagerException('Local requer um "id" (letras, números, _ ou -).');
         }
+        if (str_starts_with($loc->id, 'pessoal-')) {
+            throw new FileManagerException('O prefixo pessoal- é reservado.', 400);
+        }
         if (!$loc->isSupported()) {
             throw new FileManagerException("Tipo de local '{$loc->type}' ainda não suportado (fase atual: local).");
         }
@@ -195,6 +234,9 @@ class FileManager
 
     public function removeLocation(string $id): bool
     {
+        if (str_starts_with(FileLocation::normalizeIdPublic($id), 'pessoal-')) {
+            throw new FileManagerException('Locais pessoais não podem ser removidos pelo painel de locais.', 403);
+        }
         $st = $this->db()->prepare('DELETE FROM locations WHERE id = :id');
         $st->execute([':id' => FileLocation::normalizeIdPublic($id)]);
         $this->locations = null;

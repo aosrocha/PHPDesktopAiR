@@ -79,6 +79,9 @@ function needAdmin(): void
 }
 
 try {
+    if ($userId !== null) {
+        $fm->ensureUserHome($userId);
+    }
     switch ($action) {
 
         // ---------------- sessão ----------------
@@ -139,7 +142,7 @@ try {
             }
 
             try {
-                $id = $auth->createUser($username, $password, $isAdmin);
+                $id = $auth->createUser($username, $password, $isAdmin, [$fm, 'ensureUserHome']);
             } catch (PDOException $e) {
                 if ((int)($e->errorInfo[1] ?? 0) === 19) {
                     throw new FileManagerException('Esse nome de usuário já está em uso.', 409);

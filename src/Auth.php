@@ -98,10 +98,26 @@ class Auth
     }
 
     /** Cadastra usuário (uso administrativo) */
-    public function createUser(string $username, string $password, bool $isAdmin = false): int
-    {
-        $st = $this->db->prepare('INSERT INTO users (username,password,is_admin) VALUES (?,?,?)');
-        $st->execute([$username, password_hash($password, PASSWORD_DEFAULT), (int)$isAdmin]);
-        return (int)$this->db->lastInsertId();
+    public function createUser(
+        string $username,
+        string $password,
+        bool $isAdmin = false,
+        ?callable $provision = null
+    ): int {
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare('INSERT INTO users (username,password,is_admin) VALUES (?,?,?)');
+            $st->execute([$username, $hash, (int)$isAdmin]);
+            $id = (int)$this->db->lastInsertId();
+            if ($provision !== null) {
+                $provision($id, $this->db);
+            }
+            $this->db->commit();
+            return $id;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 }

@@ -64,3 +64,27 @@ definido em `access`. Para revogar o acesso, retire o ID de `sharedWith`.
 
 Locais do sistema (`userID` vazio ou zero) são visíveis para todos.
 Locais com `shared: true` mantêm o compartilhamento geral.
+
+## Pastas pessoais e contas de teste
+
+Ao cadastrar uma conta, o sistema registra **Minha pasta** na raiz virtual
+e cria `data/user/<id>/` com Documentos, Fotos, Músicas e Vídeos. A pasta
+pessoal é privada. Contas existentes recebem a pasta ao abrir o sistema
+com uma sessão autenticada. O PHP precisa de acesso de escrita a `data/`.
+
+Para criar quatro contas comuns no seu banco de testes, execute:
+
+```powershell
+php scripts/create-test-users.php
+```
+
+O comando imprime uma senha aleatória para cada conta nova. Contas com os
+mesmos nomes são preservadas em execuções posteriores.
+
+## Estrutura inicial do MySQL
+
+`database/mysql.sql` contém o esquema inicial para contas, cotas, locais,
+conexões de armazenamento e compartilhamentos com vários destinatários.
+O aplicativo desta versão continua usando SQLite. As conexões futuras
+podem registrar provedores como WebDAV, FTP e SFTP em `provider`. O campo
+`credentials_encrypted` está reservado para credenciais cifradas pelo aplicativo.
