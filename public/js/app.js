@@ -1,7 +1,7 @@
 /* Gerenciador de Arquivos — frontend (fase 1: acesso local) */
 'use strict';
 
-const API = '../api/index.php';
+const API = './api/index.php';
 
 // ---------- helpers ----------
 const $ = (sel) => document.querySelector(sel);

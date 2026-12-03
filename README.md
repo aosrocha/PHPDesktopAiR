@@ -9,12 +9,20 @@ e `zip` e confirme a configuração com `php -m`.
 Na pasta do projeto, execute:
 
 ```powershell
-php -S 127.0.0.1:8000 api/index.php
+php -S 127.0.0.1:8000 -t public
 ```
 
 Abra [http://127.0.0.1:8000](http://127.0.0.1:8000). O comando também funciona
 no Linux e no FreeBSD. Em instalações com um SQLite vazio, a versão atual
 cria o acesso inicial local `admin` / `admin123`.
+
+## Domínio local
+
+Se você usa um domínio como `phpfileman.test`, configure a raiz do site
+(`DocumentRoot` no Apache) para a pasta `public/` e habilite o PHP no servidor.
+A API fica disponível em `/api/index.php`. Para conferir a rota, abra
+`/api/index.php?action=me` no domínio local. A resposta será um JSON com
+`"ok": true`; antes do login, o campo `user` aparece como `null`.
 
 ## Caminhos por sistema operacional
 

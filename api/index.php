@@ -25,20 +25,17 @@ $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 /**
  * Em servidores embutidos (php -S) o docroot é único; este router roteia
- * /index.html, /css/* e /js/* para a pasta public/. Se usar Apache/Nginx com
- * docroot = public/, nada disso é necessário.
+ * /index.html, /css/* e /js/* para a pasta public/. Com docroot = public/,
+ * public/api/index.php encaminha as chamadas para esta API.
  */
 if (PHP_SAPI === 'cli-server' && $action === '') {
     $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
     if ($reqPath === '/') $reqPath = '/index.html';
     $candidate = realpath(dirname(__DIR__) . '/public' . $reqPath);
     $pubRoot   = realpath(dirname(__DIR__) . '/public');
-    if ($candidate !== false && $pubRoot !== false && str_starts_with($candidate, $pubRoot) && is_file($candidate)) {
-        if (str_ends_with($candidate, '.php')) {
-            chdir(dirname($candidate));
-            include $candidate;
-            exit;
-        }
+    if ($candidate !== false && $pubRoot !== false
+        && str_starts_with($candidate, $pubRoot . DIRECTORY_SEPARATOR)
+        && is_file($candidate) && !str_ends_with(strtolower($candidate), '.php')) {
         $mimes = [
             'html' => 'text/html; charset=utf-8',
             'css'  => 'text/css; charset=utf-8',
