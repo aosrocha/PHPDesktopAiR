@@ -358,6 +358,53 @@ function openLocationsManager() {
   });
 }
 
+async function openUsersManager() {
+  try {
+    const { users } = await api('listUsers');
+    const rows = users.map(user => `
+      <li><strong>${esc(user.username)}</strong>
+        <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}</span>
+      </li>`).join('');
+    openModal('Usuários locais', `
+      <ul>${rows}</ul>
+      <h4>Cadastrar usuário</h4>
+      <label for="newUsername">Nome de usuário</label>
+      <input id="newUsername" maxlength="64" autocomplete="off" required>
+      <label for="newPassword">Senha</label>
+      <input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+      <label for="newRole">Perfil</label>
+      <select id="newRole">
+        <option value="user">Usuário</option>
+        <option value="admin">Administrador</option>
+      </select>
+    `, async () => {
+      const username = $('#newUsername');
+      const password = $('#newPassword');
+      if (!username.reportValidity() || !password.reportValidity()) return true;
+
+      const submit = $('#modalOk');
+      submit.disabled = true;
+      try {
+        await api('createUser', {
+          method: 'POST',
+          data: {
+            username: username.value.trim(),
+            password: password.value,
+            isAdmin: $('#newRole').value === 'admin',
+          },
+        });
+        toast('Usuário cadastrado.');
+        if (username.isConnected) closeModal();
+      } finally {
+        submit.disabled = false;
+      }
+      return true;
+    }, 'Cadastrar');
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
 // ---------- sessão / boot ----------
 function showLogin() { $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
@@ -387,6 +434,7 @@ $('#btnNewFolder').onclick = () => {
 $('#btnUpload').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = (e) => { doUpload([...e.target.files]); e.target.value = ''; };
 $('#btnLocations').onclick = openLocationsManager;
+$('#btnUsers').onclick = openUsersManager;
 $('#modalCancel').onclick = closeModal;
 
 // drag & drop
@@ -406,6 +454,7 @@ async function bootApp() {
     state.isAdmin = me.isAdmin;
     $('#whoami').textContent = me.user || '';
     $('#btnLocations').classList.toggle('hidden', !me.isAdmin);
+    $('#btnUsers').classList.toggle('hidden', !me.isAdmin);
   } catch (e) { showLogin(); return; }
   await refreshAll();
 }

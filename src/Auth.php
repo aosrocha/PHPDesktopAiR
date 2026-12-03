@@ -84,6 +84,19 @@ class Auth
         return $_SESSION['username'] ?? null;
     }
 
+    public function listUsers(): array
+    {
+        $rows = $this->db->query(
+            'SELECT id, username, is_admin FROM users ORDER BY username COLLATE NOCASE, id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(static fn(array $row): array => [
+            'id' => (int)$row['id'],
+            'username' => $row['username'],
+            'isAdmin' => (bool)$row['is_admin'],
+        ], $rows);
+    }
+
     /** Cadastra usuário (uso administrativo) */
     public function createUser(string $username, string $password, bool $isAdmin = false): int
     {

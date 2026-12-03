@@ -70,6 +70,14 @@ function needLogin(): void
     }
 }
 
+function needAdmin(): void
+{
+    needLogin();
+    if (!Auth::isAdmin()) {
+        throw new FileManagerException('Apenas administradores.', 403);
+    }
+}
+
 try {
     switch ($action) {
 
@@ -95,6 +103,55 @@ try {
                 'user'  => Auth::username(),
                 'isAdmin' => Auth::isAdmin(),
             ]);
+            break;
+        }
+
+        case 'listUsers': {
+            needAdmin();
+            echo json_encode(['ok' => true, 'users' => $auth->listUsers()]);
+            break;
+        }
+
+        case 'createUser': {
+            needAdmin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para cadastrar usuários.', 405);
+            }
+            $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            if ($contentType !== 'application/json') {
+                throw new FileManagerException('Envie os dados em JSON.', 415);
+            }
+
+            $data = body();
+            $username = is_string($data['username'] ?? null) ? trim($data['username']) : '';
+            $password = $data['password'] ?? null;
+            $isAdmin = $data['isAdmin'] ?? false;
+            if (!preg_match('/^[\p{L}\p{N}_.@-]{1,64}$/uD', $username)) {
+                throw new FileManagerException('Use até 64 letras, números ou caracteres _.@- no usuário.', 400);
+            }
+            if (!is_string($password) || strlen($password) < 8 || strlen($password) > 72
+                || str_contains($password, "\0")) {
+                throw new FileManagerException('A senha deve ter de 8 a 72 bytes e ser válida.', 400);
+            }
+            if (!is_bool($isAdmin)) {
+                throw new FileManagerException('Perfil inválido.', 400);
+            }
+
+            try {
+                $id = $auth->createUser($username, $password, $isAdmin);
+            } catch (PDOException $e) {
+                if ((int)($e->errorInfo[1] ?? 0) === 19) {
+                    throw new FileManagerException('Esse nome de usuário já está em uso.', 409);
+                }
+                throw $e;
+            }
+            http_response_code(201);
+            echo json_encode(['ok' => true, 'user' => [
+                'id' => $id,
+                'username' => $username,
+                'isAdmin' => $isAdmin,
+            ]]);
             break;
         }
 
@@ -232,8 +289,7 @@ try {
 
         // ---------------- administração de locais ----------------
         case 'addLocation': {
-            needLogin();
-            if (!Auth::isAdmin()) throw new FileManagerException('Apenas administradores.', 403);
+            needAdmin();
             $b = body();
             $loc = $fm->addLocation([
                 'id'          => $b['id'] ?? '',
@@ -251,8 +307,7 @@ try {
         }
 
         case 'removeLocation': {
-            needLogin();
-            if (!Auth::isAdmin()) throw new FileManagerException('Apenas administradores.', 403);
+            needAdmin();
             $b = body();
             $ok = $fm->removeLocation((string)($b['id'] ?? ''));
             echo json_encode(['ok' => $ok]);
