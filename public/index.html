@@ -11,7 +11,7 @@
 <!-- ===== LOGIN ===== -->
 <div id="loginView" class="login-wrap hidden">
   <form id="loginForm" class="login-card" autocomplete="off">
-    <h1>📁 Gerenciador de Arquivos</h1>
+    <h1><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> Gerenciador de Arquivos</h1>
     <p class="muted">Acesso local — fase 1</p>
     <label>Usuário
       <input type="text" id="loginUser" required autofocus>
@@ -19,7 +19,7 @@
     <label>Senha
       <input type="password" id="loginPass" required>
     </label>
-    <button type="submit" class="btn primary">Entrar</button>
+    <button type="submit" class="btn primary"><img class="ui-icon" src="icones/089-entrar.png" width="20" height="20" alt=""> Entrar</button>
     <div id="loginError" class="error hidden"></div>
     <p class="muted small">Padrão: admin / admin123</p>
   </form>
@@ -28,17 +28,17 @@
 <!-- ===== APP ===== -->
 <div id="appView" class="app hidden">
   <header class="topbar">
-    <div class="brand">📁 FileManager</div>
+    <div class="brand"><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> FileManager</div>
     <div id="breadcrumbs" class="breadcrumbs"></div>
     <div class="top-actions">
       <span id="whoami" class="muted"></span>
-      <button id="btnNewFolder" class="btn" title="Nova pasta">＋ Pasta</button>
-      <button id="btnUpload" class="btn" title="Enviar arquivo">⬆ Upload</button>
+      <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Pasta</button>
+      <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Upload</button>
       <input type="file" id="fileInput" multiple hidden>
-      <button id="btnZip" class="btn" disabled>Baixar ZIP</button>
-      <button id="btnUsers" class="btn hidden">Usuários</button>
-      <button id="btnLocations" class="btn hidden" title="Gerenciar locais">⚙ Locais</button>
-      <button id="btnLogout" class="btn danger">Sair</button>
+      <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar ZIP</button>
+      <button id="btnUsers" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
+      <button id="btnLocations" class="btn hidden" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
+      <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
     </div>
   </header>
 

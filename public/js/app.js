@@ -52,28 +52,63 @@ function toast(msg, isErr = false) {
 }
 
 const folderIcons = new Map([
-  ['folder', ['📂', 'Pasta comum']],
-  ['documents', ['📁📄', 'Documentos']],
-  ['photos', ['📁🖼️', 'Fotos']],
-  ['music', ['📁🎵', 'Músicas']],
-  ['videos', ['📁🎬', 'Vídeos']],
-  ['projects', ['📁🛠️', 'Projetos']],
-  ['work', ['📁💼', 'Trabalho']],
-  ['archive', ['📁📦', 'Arquivo']],
+  ['folder', [null, 'Pasta comum']],
+  ['documents', ['002-doc.png', 'Documentos']],
+  ['photos', ['010-imagem.png', 'Fotos']],
+  ['music', ['084-nota-musical.png', 'Músicas']],
+  ['videos', ['011-video.png', 'Vídeos']],
+  ['projects', ['122-prancheta.png', 'Projetos']],
+  ['work', ['097-painel-de-controle.png', 'Trabalho']],
+  ['archive', ['012-fecho-eclair.png', 'Arquivo']],
 ]);
 const defaultFolderIcons = new Map([
   ['Documentos', 'documents'], ['Fotos', 'photos'], ['Músicas', 'music'], ['Vídeos', 'videos'],
 ]);
 
-function folderIcon(name, selected) {
-  return (folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder'))[0];
+function uiIcon(filename, className = 'ui-icon') {
+  return `<img class="${className}" src="icones/${filename}" alt="" width="20" height="20">`;
 }
 
-function folderIconPicker(selected = null) {
-  const options = [...folderIcons].map(([key, [icon, label]]) =>
-    `<option value="${key}" ${selected === key ? 'selected' : ''}>${icon} ${label}</option>`).join('');
+function folderIcon(name, selected) {
+  const [badge] = folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder');
+  return `<span class="folder-icon">${uiIcon('028-pasta.png')}${badge ? uiIcon(badge, 'folder-icon-badge') : ''}</span>`;
+}
+
+const fileIcons = new Map([
+  ['pdf', '001-pdf.png'],
+  ['doc docx odt rtf', '002-doc.png'],
+  ['xls xlsx ods csv', '003-xls.png'],
+  ['ppt pptx odp', '004-ppt.png'],
+  ['txt log md', '006-txt.png'],
+  ['png webp bmp avif ico tiff', '010-imagem.png'],
+  ['jpg jpeg', '027-arquivo-jpg.png'],
+  ['gif', '029-gif.png'],
+  ['svg', '026-svg.png'],
+  ['mp4 mkv webm mov avi m4v', '011-video.png'],
+  ['mp3', '016-mp3.png'],
+  ['wav ogg flac m4a aac', '015-musica.png'],
+  ['zip rar 7z tar gz bz2 xz', '012-fecho-eclair.png'],
+  ['js mjs cjs ts', '005-arquivo-js.png'],
+  ['css', '019-css.png'],
+  ['html htm', '031-html.png'],
+  ['php', '024-php.png'],
+  ['sql', '020-sql.png'],
+  ['ttf otf woff woff2', '023-ttf.png'],
+].flatMap(([extensions, filename]) => extensions.split(' ').map(ext => [ext, filename])));
+
+function fileIcon(name) {
+  const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+  return uiIcon(fileIcons.get(extension) ?? '129-arquivo.png');
+}
+
+function folderIconPicker(selected = null, name = '') {
+  const options = [...folderIcons].map(([key, [, label]]) =>
+    `<option value="${key}" ${selected === key ? 'selected' : ''}>${label}</option>`).join('');
   return `<label for="folderIconChoice">Ícone da pasta</label>
-    <select id="folderIconChoice"><option value="">Automático pelo nome</option>${options}</select>`;
+    <div class="folder-icon-picker">
+      <span id="folderIconPreview" data-name="${esc(name)}">${folderIcon(name, selected)}</span>
+      <select id="folderIconChoice"><option value="">Automático pelo nome</option>${options}</select>
+    </div>`;
 }
 
 function joinV(base, name) {
@@ -92,6 +127,16 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
       if (!keepOpen) closeModal();
     } catch (e) { toast(e.message, true); }
   };
+  const iconChoice = $('#folderIconChoice');
+  if (iconChoice) {
+    const preview = $('#folderIconPreview');
+    const name = $('#nfName');
+    const updatePreview = () => {
+      preview.innerHTML = folderIcon(name?.value.trim() ?? preview.dataset.name, iconChoice.value);
+    };
+    iconChoice.onchange = updatePreview;
+    if (name) name.oninput = updatePreview;
+  }
   const first = $('#modalBody').querySelector('input,textarea,select');
   if (first) first.focus();
 }
@@ -109,7 +154,7 @@ const state = {
 function renderBreadcrumbs() {
   const bc = $('#breadcrumbs');
   const parts = state.path.split('/').filter(Boolean);
-  let html = `<a data-vpath="/">🏠 Raiz</a>`;
+  let html = `<a data-vpath="/">${uiIcon('108-casa.png')} Raiz</a>`;
   let acc = '';
   for (const p of parts) {
     acc += '/' + p;
@@ -142,7 +187,7 @@ async function renderTree() {
     if (loc.access === 'RO') badges.push('RO');
     if (loc.shared) badges.push('shared');
     if (!loc.supported) badges.push(loc.type);
-    node.innerHTML = `<span>${loc.type === 'local' ? '📁' : '☁️'}</span>
+    node.innerHTML = `<span>${loc.type === 'local' ? folderIcon(loc.name) : uiIcon('146-computacao-em-nuvem.png')}</span>
       <span class="grow">${esc(loc.name)}</span>
       ${badges.map(b => `<span class="badge">${esc(b)}</span>`).join('')}`;
     node.onclick = () => navigate('/' + loc.id);
@@ -209,22 +254,22 @@ function renderListing(items) {
     let ops = '';
     if (it.isDir) {
       ops = `<button class="btn link" data-op="open">Abrir</button>
-             <button class="btn link" data-op="zip">ZIP</button>`;
+             <button class="btn link" data-op="zip">${uiIcon('012-fecho-eclair.png')} ZIP</button>`;
     } else {
-      ops = `<button class="btn link" data-op="download">⬇</button>
-             <button class="btn link" data-op="view">👁</button>`;
+      ops = `<button class="btn link" data-op="download" title="Baixar" aria-label="Baixar">${uiIcon('119-baixar.png')}</button>
+             <button class="btn link" data-op="view" title="Visualizar" aria-label="Visualizar">${uiIcon('120-procurar.png')}</button>`;
     }
     if (it.canShare) {
-      ops += '<button class="btn link" data-op="share">Compartilhar</button>';
+      ops += `<button class="btn link" data-op="share">${uiIcon('103-compartilhar.png')} Compartilhar</button>`;
     }
     if (it.writable !== false && state.path !== '/') {
       if (it.isDir) ops += '<button class="btn link" data-op="icon">Alterar ícone</button>';
-      ops += `<button class="btn link" data-op="rename">✏️</button>
-              <button class="btn link danger" data-op="delete">🗑</button>`;
+      ops += `<button class="btn link" data-op="rename" title="Renomear" aria-label="Renomear">${uiIcon('112-lapis.png')}</button>
+              <button class="btn link danger" data-op="delete" title="Excluir" aria-label="Excluir">${uiIcon('095-remover.png')}</button>`;
     }
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
-      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon) : '📄'} ${esc(it.name)}
+      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon) : fileIcon(it.name)} ${esc(it.name)}
         ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>
@@ -290,7 +335,7 @@ async function itemOp(op, it) {
     switch (op) {
       case 'open': navigate(it.vpath); break;
       case 'icon':
-        openModal('Alterar ícone', folderIconPicker(it.icon), async () => {
+        openModal('Alterar ícone', folderIconPicker(it.icon, it.name), async () => {
           await api('setFolderIcon', {
             method: 'POST',
             data: { path: it.vpath, icon: $('#folderIconChoice').value || null },
