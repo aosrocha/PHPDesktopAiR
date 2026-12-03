@@ -51,14 +51,29 @@ function toast(msg, isErr = false) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
 }
 
-function folderIcon(name) {
-  const icons = new Map([
-    ['Documentos', '📁📄'],
-    ['Fotos', '📁🖼️'],
-    ['Músicas', '📁🎵'],
-    ['Vídeos', '📁🎬'],
-  ]);
-  return icons.get(name) ?? '📂';
+const folderIcons = new Map([
+  ['folder', ['📂', 'Pasta comum']],
+  ['documents', ['📁📄', 'Documentos']],
+  ['photos', ['📁🖼️', 'Fotos']],
+  ['music', ['📁🎵', 'Músicas']],
+  ['videos', ['📁🎬', 'Vídeos']],
+  ['projects', ['📁🛠️', 'Projetos']],
+  ['work', ['📁💼', 'Trabalho']],
+  ['archive', ['📁📦', 'Arquivo']],
+]);
+const defaultFolderIcons = new Map([
+  ['Documentos', 'documents'], ['Fotos', 'photos'], ['Músicas', 'music'], ['Vídeos', 'videos'],
+]);
+
+function folderIcon(name, selected) {
+  return (folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder'))[0];
+}
+
+function folderIconPicker(selected = null) {
+  const options = [...folderIcons].map(([key, [icon, label]]) =>
+    `<option value="${key}" ${selected === key ? 'selected' : ''}>${icon} ${label}</option>`).join('');
+  return `<label for="folderIconChoice">Ícone da pasta</label>
+    <select id="folderIconChoice"><option value="">Automático pelo nome</option>${options}</select>`;
 }
 
 function joinV(base, name) {
@@ -143,7 +158,7 @@ async function renderTree() {
           const sub = document.createElement('li');
           const sn = document.createElement('div');
           sn.className = 'node' + (state.path === it.vpath ? ' active' : '');
-          sn.innerHTML = `<span>${folderIcon(it.name)}</span><span class="grow">${esc(it.name)}</span>`;
+          sn.innerHTML = `<span>${folderIcon(it.name, it.icon)}</span><span class="grow">${esc(it.name)}</span>`;
           sn.onclick = (ev) => { ev.stopPropagation(); navigate(it.vpath); };
           sub.appendChild(sn);
           ul.appendChild(sub);
@@ -203,12 +218,13 @@ function renderListing(items) {
       ops += '<button class="btn link" data-op="share">Compartilhar</button>';
     }
     if (it.writable !== false && state.path !== '/') {
+      if (it.isDir) ops += '<button class="btn link" data-op="icon">Alterar ícone</button>';
       ops += `<button class="btn link" data-op="rename">✏️</button>
               <button class="btn link danger" data-op="delete">🗑</button>`;
     }
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
-      <td class="name-cell">${it.isDir ? folderIcon(it.name) : '📄'} ${esc(it.name)}
+      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon) : '📄'} ${esc(it.name)}
         ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>
@@ -273,6 +289,17 @@ async function itemOp(op, it) {
   try {
     switch (op) {
       case 'open': navigate(it.vpath); break;
+      case 'icon':
+        openModal('Alterar ícone', folderIconPicker(it.icon), async () => {
+          await api('setFolderIcon', {
+            method: 'POST',
+            data: { path: it.vpath, icon: $('#folderIconChoice').value || null },
+          });
+          toast('Ícone atualizado.');
+          navigate(state.path);
+          return false;
+        }, 'Salvar');
+        break;
       case 'share': await openFolderShare(it); break;
       case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
@@ -456,10 +483,13 @@ $('#loginForm').addEventListener('submit', async (ev) => {
 $('#btnLogout').onclick = async () => { try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
 $('#btnNewFolder').onclick = () => {
   if (state.path === '/') { toast('Escolha um local primeiro.', true); return; }
-  openModal('Nova pasta', `<label>Nome</label><input type="text" id="nfName">`, async () => {
+  openModal('Nova pasta', `<label for="nfName">Nome</label><input type="text" id="nfName">${folderIconPicker()}`, async () => {
     const name = $('#nfName').value.trim();
     if (!name) return true;
-    await api('mkdir', { method: 'POST', data: { path: joinV(state.path, name) } });
+    await api('mkdir', {
+      method: 'POST',
+      data: { path: joinV(state.path, name), icon: $('#folderIconChoice').value || null },
+    });
     toast('Pasta criada.');
     navigate(state.path);
     return false;

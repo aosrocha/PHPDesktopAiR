@@ -97,3 +97,11 @@ como **(compartilhada)** e poderão abrir ou baixar seus arquivos. A seleção
 é salva no SQLite. Para revogar um acesso, desmarque a conta e salve
 novamente. Revogue todos os destinatários antes de renomear, mover ou
 excluir uma pasta compartilhada pelo gerenciador.
+
+## Ícones de pasta
+
+Ao criar uma pasta, selecione um ícone no formulário **Nova pasta**.
+Para uma subpasta existente em um local gravável, use **Alterar ícone**.
+A opção **Automático pelo nome** restaura os símbolos padrão de Documentos,
+Fotos, Músicas e Vídeos. Os ícones escolhidos ficam no SQLite e acompanham
+as pastas movidas ou renomeadas pelo gerenciador.

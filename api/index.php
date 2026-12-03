@@ -236,10 +236,29 @@ try {
         }
 
         // ---------------- operações ----------------
+        case 'setFolderIcon':
         case 'mkdir': {
             needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para atualizar a pasta.', 405);
+            }
+            $mime = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            // Requer JSON quando a operação inclui alterações no ícone.
             $b = body();
-            echo json_encode(['ok' => true] + $fm->mkdir((string)($b['path'] ?? ''), $userId));
+            $icon = $b['icon'] ?? null;
+            if (($action === 'setFolderIcon' || array_key_exists('icon', $b)) && $mime !== 'application/json') {
+                throw new FileManagerException('Envie os dados em JSON.', 415);
+            }
+            if (!is_string($b['path'] ?? null) || ($icon !== null && !is_string($icon))) {
+                throw new FileManagerException('Dados da pasta inválidos.', 400);
+            }
+            if ($action === 'setFolderIcon') {
+                $fm->setFolderIcon($b['path'], $icon, $userId);
+                echo json_encode(['ok' => true]);
+            } else {
+                echo json_encode($fm->mkdir($b['path'], $userId, $icon));
+            }
             break;
         }
 

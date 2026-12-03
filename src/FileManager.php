@@ -80,6 +80,10 @@ class FileManager
             PRIMARY KEY (owner_id, location_id, relative_path, recipient_id)
         );
         CREATE INDEX IF NOT EXISTS folder_recipients_by_recipient ON folder_recipients (recipient_id);
+        CREATE TABLE IF NOT EXISTS folder_icons (
+            folder_path TEXT PRIMARY KEY,
+            icon TEXT NOT NULL
+        );
         SQL);
     }
 
@@ -450,6 +454,12 @@ class FileManager
         }
         $items = [];
         $sharedRoot = $loc->grantsReadTo($userId) ? realpath($loc->path) : null;
+        $parent = rtrim($this->iconPath(realpath($real) ?: $real), '/') . '/';
+        $st = $this->db()->prepare(
+            'SELECT folder_path, icon FROM folder_icons WHERE substr(folder_path, 1, length(:prefix)) = :prefix'
+        );
+        $st->execute([':prefix' => $parent]);
+        $icons = $st->fetchAll(PDO::FETCH_KEY_PAIR);
         $dh = opendir($real);
         while (($entry = readdir($dh)) !== false) {
             if ($entry === '.' || $entry === '..') continue;
@@ -462,6 +472,7 @@ class FileManager
                 'name'      => $entry,
                 'vpath'     => rtrim($vpath, '/') . '/' . $entry,
                 'isDir'     => $isDir,
+                'icon'      => $isDir ? ($icons[$this->iconPath($parent . $entry)] ?? null) : null,
                 'canShare'  => $isDir && $userId !== null && $loc->userID === $userId,
                 'size'      => $isDir ? null : (filesize($full) ?: 0),
                 'mtime'     => filemtime($full) ?: null,
@@ -534,12 +545,71 @@ class FileManager
         }
     }
 
-    public function mkdir(string $vpath, ?int $userId = null): array
+    private function iconPath(string $path): string
     {
+        $path = FileLocation::normalizeRealPathPublic($path);
+        return PHP_OS_FAMILY === 'Windows' ? strtolower($path) : $path;
+    }
+
+    private function validateIcon(?string $icon): void
+    {
+        if ($icon !== null && !in_array($icon, [
+            'folder', 'documents', 'photos', 'music', 'videos', 'projects', 'work', 'archive',
+        ], true)) {
+            throw new FileManagerException('Ícone de pasta inválido.', 400);
+        }
+    }
+
+    private function storeFolderIcon(string $directory, ?string $icon): void
+    {
+        $path = $this->iconPath($directory);
+        if ($icon === null) {
+            $st = $this->db()->prepare('DELETE FROM folder_icons WHERE folder_path = ?');
+            $st->execute([$path]);
+            return;
+        }
+        $st = $this->db()->prepare(
+            'INSERT INTO folder_icons (folder_path, icon) VALUES (?, ?)
+             ON CONFLICT(folder_path) DO UPDATE SET icon = excluded.icon'
+        );
+        $st->execute([$path, $icon]);
+    }
+
+    public function setFolderIcon(string $vpath, ?string $icon, int $userId): void
+    {
+        $this->validateIcon($icon);
+        [$loc, $relative, $path] = $this->resolveVirtualPath($vpath, $userId);
+        $this->assertWritable($loc);
+        $root = realpath($loc->path);
+        if ($relative === '' || $root === false || !is_dir($path) || !$this->isInsideMount($path, $root)) {
+            throw new FileManagerException('Pasta indisponível para alterar o ícone.', 404);
+        }
+        $this->storeFolderIcon(realpath($path), $icon);
+    }
+
+    private function moveFolderIcons(string $from, string $to): void
+    {
+        $st = $this->db()->prepare(
+            "UPDATE OR REPLACE folder_icons
+             SET folder_path = :target || substr(folder_path, length(:source) + 1)
+             WHERE folder_path = :source OR substr(folder_path, 1, length(:source) + 1) = :source || '/'"
+        );
+        $st->execute([':source' => $this->iconPath($from), ':target' => $this->iconPath($to)]);
+    }
+
+    public function mkdir(string $vpath, ?int $userId = null, ?string $icon = null): array
+    {
+        $this->validateIcon($icon);
         [$loc, , $real] = $this->resolveVirtualPath($vpath, $userId);
         $this->assertWritable($loc);
         if (is_dir($real)) throw new FileManagerException('Diretório já existe.', 409);
         if (!mkdir($real, 0775, true)) throw new FileManagerException('Falha ao criar diretório.');
+        try {
+            $this->storeFolderIcon(realpath($real) ?: $real, $icon);
+        } catch (Throwable $e) {
+            @rmdir($real);
+            throw $e;
+        }
         return ['ok' => true, 'vpath' => $vpath];
     }
 
@@ -553,7 +623,9 @@ class FileManager
             if (glob($real . '/*') !== [] ) {
                 throw new FileManagerException('Diretório não vazio.', 409);
             }
-            rmdir($real);
+            $directory = realpath($real) ?: $real;
+            if (!rmdir($real)) throw new FileManagerException('Falha ao excluir o diretório.');
+            $this->storeFolderIcon($directory, null);
         } elseif (file_exists($real)) {
             unlink($real);
         } else {
@@ -585,8 +657,12 @@ class FileManager
         $this->assertNoSharedFolders($real);
         $target = dirname($real) . '/' . $newName;
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
+        $directory = is_dir($real) && !is_link($real) ? realpath($real) : false;
         if (!rename($real, $target)) {
             throw new FileManagerException('Falha ao renomear o item.');
+        }
+        if ($directory !== false) {
+            $this->moveFolderIcons($directory, realpath($target) ?: $target);
         }
         return ['ok' => true, 'vpath' => dirname($fromV) . '/' . $newName];
     }
@@ -604,10 +680,14 @@ class FileManager
         $target = $realT . '/' . $name;
         if (realpath($target) === realpath($realF)) return ['ok' => true, 'vpath' => $toDirV . '/' . $name];
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome no destino.', 409);
+        $directory = is_dir($realF) && !is_link($realF) ? realpath($realF) : false;
         if (!$this->copyTree($realF, $target)) {
             throw new FileManagerException('Falha ao mover entre locais.');
         }
         $this->removeTree($realF);
+        if ($directory !== false) {
+            $this->moveFolderIcons($directory, realpath($target) ?: $target);
+        }
         return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
     }
 
