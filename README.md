@@ -88,3 +88,12 @@ conexões de armazenamento e compartilhamentos com vários destinatários.
 O aplicativo desta versão continua usando SQLite. As conexões futuras
 podem registrar provedores como WebDAV, FTP e SFTP em `provider`. O campo
 `credentials_encrypted` está reservado para credenciais cifradas pelo aplicativo.
+
+## Compartilhar pela interface
+
+Em uma pasta da qual você é dono, clique em **Compartilhar**, marque as
+contas desejadas e salve. Os destinatários verão a pasta na raiz virtual
+como **(compartilhada)** e poderão abrir ou baixar seus arquivos. A seleção
+é salva no SQLite. Para revogar um acesso, desmarque a conta e salve
+novamente. Revogue todos os destinatários antes de renomear, mover ou
+excluir uma pasta compartilhada pelo gerenciador.

@@ -71,6 +71,15 @@ class FileManager
             ownerUserID  INTEGER,
             created_at   TEXT NOT NULL DEFAULT (datetime('now'))
         );
+        CREATE TABLE IF NOT EXISTS folder_recipients (
+            owner_id INTEGER NOT NULL,
+            location_id TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            recipient_id INTEGER NOT NULL,
+            real_path TEXT NOT NULL,
+            PRIMARY KEY (owner_id, location_id, relative_path, recipient_id)
+        );
+        CREATE INDEX IF NOT EXISTS folder_recipients_by_recipient ON folder_recipients (recipient_id);
         SQL);
     }
 
@@ -161,7 +170,7 @@ class FileManager
         foreach ($list as $cfg) {
             if (!is_array($cfg)) continue;
             $loc = new FileLocation($cfg, $this->configDir);
-            if ($loc->id !== '' && $loc->path !== '' && !str_starts_with($loc->id, 'pessoal-')) {
+            if ($loc->id !== '' && $loc->path !== '' && !str_starts_with($loc->id, 'pessoal-') && !str_starts_with($loc->id, 'compartilhado-')) {
                 $out[$loc->id] = $loc;
             }
         }
@@ -199,8 +208,8 @@ class FileManager
         if ($loc->id === '') {
             throw new FileManagerException('Local requer um "id" (letras, números, _ ou -).');
         }
-        if (str_starts_with($loc->id, 'pessoal-')) {
-            throw new FileManagerException('O prefixo pessoal- é reservado.', 400);
+        if (str_starts_with($loc->id, 'pessoal-') || str_starts_with($loc->id, 'compartilhado-')) {
+            throw new FileManagerException('Esse prefixo de local é reservado.', 400);
         }
         if (!$loc->isSupported()) {
             throw new FileManagerException("Tipo de local '{$loc->type}' ainda não suportado (fase atual: local).");
@@ -243,6 +252,101 @@ class FileManager
         return $st->rowCount() > 0;
     }
 
+    private function ownedFolder(string $path, int $ownerId): array
+    {
+        [$source, $relative, $real] = $this->resolveVirtualPath($path, $ownerId);
+        if ($source->userID !== $ownerId) {
+            throw new FileManagerException('Só o dono pode compartilhar esta pasta.', 403);
+        }
+        $root = realpath($source->path);
+        if ($root === false || !is_dir($real) || !$this->isInsideMount($real, $root)) {
+            throw new FileManagerException('Pasta indisponível.', 404);
+        }
+        return [$source->id, $relative, realpath($real)];
+    }
+
+    public function folderRecipients(string $path, int $ownerId): array
+    {
+        [$sourceId, $relative] = $this->ownedFolder($path, $ownerId);
+        $st = $this->db()->prepare(
+            'SELECT recipient_id FROM folder_recipients
+             WHERE owner_id = ? AND location_id = ? AND relative_path = ? ORDER BY recipient_id'
+        );
+        $st->execute([$ownerId, $sourceId, $relative]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function saveFolderRecipients(string $path, int $ownerId, array $recipients): void
+    {
+        [$sourceId, $relative, $real] = $this->ownedFolder($path, $ownerId);
+        $db = $this->db();
+        $db->beginTransaction();
+        try {
+            $delete = $db->prepare(
+                'DELETE FROM folder_recipients WHERE owner_id = ? AND location_id = ? AND relative_path = ?'
+            );
+            $delete->execute([$ownerId, $sourceId, $relative]);
+            $insert = $db->prepare(
+                'INSERT INTO folder_recipients (owner_id, location_id, relative_path, recipient_id, real_path)
+                 VALUES (?, ?, ?, ?, ?)'
+            );
+            foreach ($recipients as $recipient) {
+                $insert->execute([$ownerId, $sourceId, $relative, $recipient, $real]);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+    }
+
+    private function receivedFolders(int $recipient): array
+    {
+        $st = $this->db()->prepare(
+            'SELECT owner_id, location_id, relative_path, real_path
+             FROM folder_recipients WHERE recipient_id = ?'
+        );
+        $st->execute([$recipient]);
+        $mounts = [];
+        $sources = $this->getLocations();
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $share) {
+            $source = $sources[$share['location_id']] ?? null;
+            if ($source === null || !$source->isSupported() || $source->userID !== (int)$share['owner_id']) {
+                continue;
+            }
+            $relative = $share['relative_path'];
+            $candidate = $relative === '' ? $source->path : rtrim($source->path, '/') . '/' . $relative;
+            $root = realpath($source->path);
+            $real = realpath($candidate);
+            if ($root === false || $real !== $share['real_path']
+                || !is_dir($real) || !$this->isInsideMount($real, $root)) {
+                continue;
+            }
+            $id = 'compartilhado-' . hash('sha256', json_encode([$source->id, $relative, $source->userID], JSON_THROW_ON_ERROR));
+            $label = $relative === '' ? $source->name : basename($relative);
+            $mounts[$id] = new FileLocation([
+                'id' => $id,
+                'name' => $label . ' (compartilhada)',
+                'path' => $real,
+                'userID' => $source->userID,
+                'sharedWith' => [$recipient],
+            ]);
+        }
+        return $mounts;
+    }
+
+    private function assertNoSharedFolders(string $directory): void
+    {
+        $root = realpath($directory);
+        if ($root === false || !is_dir($root)) return;
+        $paths = $this->db()->query('SELECT DISTINCT real_path FROM folder_recipients');
+        foreach ($paths->fetchAll(PDO::FETCH_COLUMN) as $sharedPath) {
+            if ($this->isInsideMount($sharedPath, $root)) {
+                throw new FileManagerException('Revogue o compartilhamento antes de mover, renomear ou excluir esta pasta.', 409);
+            }
+        }
+    }
+
     /**
      * Lista visível para um usuário: sistema + próprios + compartilhados.
      */
@@ -260,7 +364,7 @@ class FileManager
                 $out[$loc->id] = $recipientLocation;
             }
         }
-        return $out;
+        return $userId === null ? $out : $out + $this->receivedFolders($userId);
     }
 
     // ------------------------------------------------------------------
@@ -286,19 +390,13 @@ class FileManager
             $this->assertValidName($seg);
         }
 
-        $loc = $this->getLocations()[$id] ?? null;
+        $locations = $userId === null ? $this->getLocations() : $this->getVisibleLocations($userId);
+        $loc = $locations[$id] ?? null;
         if ($loc === null) {
-            throw new FileManagerException("Local '{$id}' não encontrado.");
+            throw new FileManagerException("Sem acesso ao local '{$id}'.", 403);
         }
         if (!$loc->isSupported()) {
-            throw new FileManagerException("Local '{$id}' do tipo '{$loc->type}' ainda não é suportado.");
-        }
-        if ($userId !== null) {
-            $visible = $this->getVisibleLocations($userId);
-            if (!isset($visible[$id])) {
-                throw new FileManagerException("Sem permissão para o local '{$id}'.", 403);
-            }
-            $loc = $visible[$id];
+            throw new FileManagerException("Local '{$id}' ainda não é suportado.");
         }
 
         $rel = implode('/', $parts);
@@ -364,6 +462,7 @@ class FileManager
                 'name'      => $entry,
                 'vpath'     => rtrim($vpath, '/') . '/' . $entry,
                 'isDir'     => $isDir,
+                'canShare'  => $isDir && $userId !== null && $loc->userID === $userId,
                 'size'      => $isDir ? null : (filesize($full) ?: 0),
                 'mtime'     => filemtime($full) ?: null,
                 'readable'  => is_readable($full),
@@ -449,6 +548,7 @@ class FileManager
         [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Não é possível remover o local inteiro pela API.', 403);
+        $this->assertNoSharedFolders($real);
         if (is_dir($real)) {
             if (glob($real . '/*') !== [] ) {
                 throw new FileManagerException('Diretório não vazio.', 409);
@@ -482,6 +582,7 @@ class FileManager
         [$loc, $rel, $real] = $this->resolveVirtualPath($fromV, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Não é possível renomear o local raiz.', 403);
+        $this->assertNoSharedFolders($real);
         $target = dirname($real) . '/' . $newName;
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
         if (!rename($real, $target)) {
@@ -497,6 +598,7 @@ class FileManager
         $this->assertWritable($locF);
         $this->assertWritable($locT);
         if ($relF === '') throw new FileManagerException('Não é possível mover o local raiz.', 403);
+        $this->assertNoSharedFolders($realF);
         if (!is_dir($realT)) throw new FileManagerException('Destino não é um diretório.', 404);
         $name = basename($realF);
         $target = $realT . '/' . $name;

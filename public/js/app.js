@@ -199,6 +199,9 @@ function renderListing(items) {
       ops = `<button class="btn link" data-op="download">⬇</button>
              <button class="btn link" data-op="view">👁</button>`;
     }
+    if (it.canShare) {
+      ops += '<button class="btn link" data-op="share">Compartilhar</button>';
+    }
     if (it.writable !== false && state.path !== '/') {
       ops += `<button class="btn link" data-op="rename">✏️</button>
               <button class="btn link danger" data-op="delete">🗑</button>`;
@@ -246,10 +249,31 @@ async function refreshAll() {
 }
 
 // ---------- operações em itens ----------
+async function openFolderShare(item) {
+  const params = new URLSearchParams({ action: 'folderShare', path: item.vpath });
+  const { users, selected } = await fetchJson('?' + params);
+  const options = users.map(user => `
+    <label>
+      <input type="checkbox" value="${user.id}" ${selected.includes(user.id) ? 'checked' : ''}>
+      ${esc(user.username)}
+    </label>`).join('');
+  openModal('Compartilhar pasta', `
+    <p>Escolha quem pode abrir e baixar arquivos de <strong>${esc(item.name)}</strong>.</p>
+    ${options || '<p>Nenhum outro usuário cadastrado.</p>'}
+  `, async () => {
+    const recipients = [...$('#modalBody').querySelectorAll('input:checked')]
+      .map(input => Number(input.value));
+    await api('saveFolderShare', { method: 'POST', data: { path: item.vpath, recipients } });
+    toast('Compartilhamento atualizado.');
+    return false;
+  }, 'Salvar');
+}
+
 async function itemOp(op, it) {
   try {
     switch (op) {
       case 'open': navigate(it.vpath); break;
+      case 'share': await openFolderShare(it); break;
       case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
       case 'view': viewFile(it); break;

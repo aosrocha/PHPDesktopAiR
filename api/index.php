@@ -109,6 +109,45 @@ try {
             break;
         }
 
+        case 'folderShare': {
+            needLogin();
+            $selected = $fm->folderRecipients((string)($_GET['path'] ?? ''), $userId);
+            $users = [];
+            foreach ($auth->listUsers() as $user) {
+                if ($user['id'] !== $userId) {
+                    $users[] = ['id' => $user['id'], 'username' => $user['username']];
+                }
+            }
+            echo json_encode(['ok' => true, 'users' => $users, 'selected' => $selected]);
+            break;
+        }
+
+        case 'saveFolderShare': {
+            needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para salvar o compartilhamento.', 405);
+            }
+            $mime = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            if ($mime !== 'application/json') {
+                throw new FileManagerException('Envie os dados em JSON.', 415);
+            }
+            $data = body();
+            $recipients = $data['recipients'] ?? null;
+            if (!is_array($recipients) || !is_string($data['path'] ?? null)) {
+                throw new FileManagerException('Compartilhamento inválido.', 400);
+            }
+            $known = array_column($auth->listUsers(), 'id');
+            foreach ($recipients as $id) {
+                if ($id === $userId || !in_array($id, $known, true)) {
+                    throw new FileManagerException('Destinatário inválido.', 400);
+                }
+            }
+            $fm->saveFolderRecipients($data['path'], $userId, array_unique($recipients));
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
         case 'listUsers': {
             needAdmin();
             echo json_encode(['ok' => true, 'users' => $auth->listUsers()]);
@@ -185,6 +224,7 @@ try {
                         'readable' => true,
                         'writable' => !$l->isReadOnly(),
                         'mount'    => $l->toArray(),
+                        'canShare' => $l->userID === $userId,
                         'quota'    => $fm->getQuota($l),
                     ];
                 }
