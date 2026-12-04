@@ -31,6 +31,7 @@ class FileLocation
     public array $sharedWith;
     public bool $shared;
     public bool $groupScoped = false;
+    public ?array $selectedUsers;
     public ?int $userID;      // null/0 => pasta do sistema
     public ?int $limitKB;     // null/0 => livre
     public ?int $ownerUserID; // dono real quando shared
@@ -48,6 +49,10 @@ class FileLocation
             ? $platformPath
             : (string)($cfg['path'] ?? '');
         $this->access      = strtoupper((string)($cfg['access'] ?? 'RO'));
+        $selected = $cfg['selectedUsers'] ?? null;
+        $this->selectedUsers = is_array($selected)
+            ? array_values(array_filter($selected, static fn($id): bool => is_int($id) && $id > 0))
+            : null;
         $this->shared      = (bool)($cfg['shared'] ?? false);
         $recipients = $cfg['sharedWith'] ?? [];
         $this->sharedWith = is_array($recipients) ? array_values(array_filter(

@@ -65,9 +65,12 @@ class FileManager
     public function groupEligibleLocations(): array
     {
         $json = $this->loadJsonLocations();
-        $rows = $this->db()->query("SELECT id, name, type, access FROM locations WHERE userID IS NULL AND shared = 0 ORDER BY name")
+        $rows = $this->db()->query("SELECT id, name, type, access, options_json FROM locations WHERE userID IS NULL AND shared = 0 ORDER BY name")
             ->fetchAll(PDO::FETCH_ASSOC);
-        return array_values(array_filter($rows, static fn(array $row): bool => !isset($json[$row['id']])));
+        return array_values(array_filter($rows, static function (array $row) use ($json): bool {
+            $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+            return !isset($json[$row['id']]) && empty($options['disabled']) && !isset($options['selectedUsers']);
+        }));
     }
 
     private function usesMysql(): bool
@@ -99,6 +102,15 @@ class FileManager
             real_path TEXT NOT NULL,
             PRIMARY KEY (owner_id, location_id, relative_path, recipient_id)
         );
+        CREATE TABLE IF NOT EXISTS folder_group_recipients (
+            owner_id INTEGER NOT NULL,
+            location_id TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            group_id INTEGER NOT NULL,
+            real_path TEXT NOT NULL,
+            PRIMARY KEY (owner_id, location_id, relative_path, group_id)
+        );
+        CREATE INDEX IF NOT EXISTS folder_group_recipients_by_group ON folder_group_recipients (group_id);
         CREATE INDEX IF NOT EXISTS folder_recipients_by_recipient ON folder_recipients (recipient_id);
         CREATE TABLE IF NOT EXISTS folder_icons (
             folder_path TEXT PRIMARY KEY,
@@ -191,6 +203,8 @@ class FileManager
         try {
             $stmt = $this->db()->query('SELECT * FROM locations ORDER BY name');
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+                if (!empty($options['disabled'])) continue;
                 $loc = $this->locationFromRow($row);
                 if ($loc->id !== '' && $loc->path !== '') $merged[$loc->id] = $loc;
             }
@@ -273,19 +287,28 @@ class FileManager
         }
 
         $directory = $this->accessDirectory();
-        $scoped = !empty($cfg['groupOnly']) || isset($directory->locationScopes(null)[$loc->id]);
-        if (!$scoped) {
+        $wasScoped = isset($directory->locationScopes(null)[$loc->id]);
+        $scoped = (bool)($cfg['groupOnly'] ?? $wasScoped);
+        if ($loc->selectedUsers !== null && ($scoped || !$loc->isSystemFolder() || $loc->shared
+            || isset($this->loadJsonLocations()[$loc->id]))) {
+            throw new FileManagerException('O acesso individual requer local do banco sem dono, grupo ou acesso geral.', 400);
+        }
+        if (!$scoped && !$wasScoped) {
             $this->saveLocation($loc, $cfg);
             return $loc;
         }
-        if (!$loc->isSystemFolder() || $loc->shared || isset($this->loadJsonLocations()[$loc->id])) {
+        if ($scoped && (!$loc->isSystemFolder() || $loc->shared || isset($this->loadJsonLocations()[$loc->id]))) {
             throw new FileManagerException('Crie o local de grupo no banco, sem dono individual e sem acesso geral.', 400);
         }
         $db = $this->db();
         $db->beginTransaction();
         try {
             $this->saveLocation($loc, $cfg);
-            $directory->restrictLocation($loc->id);
+            if ($scoped) {
+                $directory->restrictLocation($loc->id);
+            } else {
+                $directory->clearLocation($loc->id);
+            }
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
@@ -296,7 +319,7 @@ class FileManager
 
     private function saveLocation(FileLocation $loc, array $cfg): void
     {
-        $options = array_intersect_key($cfg, array_flip(['pathWindows', 'pathUnix', 'sharedWith']));
+        $options = array_intersect_key($cfg, array_flip(['pathWindows', 'pathUnix', 'sharedWith', 'selectedUsers']));
         $update = $this->usesMysql()
             ? 'ON DUPLICATE KEY UPDATE name=VALUES(name), type=VALUES(type), path=VALUES(path),
                 access=VALUES(access), shared=VALUES(shared), userID=VALUES(userID), limitKB=VALUES(limitKB),
@@ -414,9 +437,16 @@ class FileManager
         foreach ($rows as $row) {
             $loc = $this->locationFromRow($row);
             if (str_starts_with($loc->id, 'pessoal-')) continue;
+            $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
             $settings[] = $loc->toArray() + [
                 'source' => 'database',
                 'groupOnly' => isset($scopes[$loc->id]),
+                'disabled' => !empty($options['disabled']),
+                'configuredPath' => $row['path'],
+                'pathWindows' => $options['pathWindows'] ?? null,
+                'pathUnix' => $options['pathUnix'] ?? null,
+                'sharedWith' => $options['sharedWith'] ?? [],
+                'selectedUsers' => $loc->selectedUsers,
             ];
         }
         foreach ($this->loadJsonLocations() as $loc) {
@@ -431,21 +461,39 @@ class FileManager
             throw new FileManagerException('Locais pessoais não podem ser removidos pelo painel de locais.', 403);
         }
         $id = FileLocation::normalizeIdPublic($id);
-        $directory = $this->accessDirectory();
         $db = $this->db();
-        $db->beginTransaction();
-        try {
-            $st = $db->prepare('DELETE FROM locations WHERE id = :id');
-            $st->execute([':id' => $id]);
-            $removed = $st->rowCount() > 0;
-            if ($removed) $directory->clearLocation($id);
-            $db->commit();
-        } catch (Throwable $e) {
-            $db->rollBack();
-            throw $e;
-        }
+        $st = $db->prepare('SELECT options_json FROM locations WHERE id = ?');
+        $st->execute([$id]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) return false;
+        $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+        $options['disabled'] = true;
+        $st = $db->prepare('UPDATE locations SET options_json = ? WHERE id = ?');
+        $st->execute([json_encode($options, JSON_THROW_ON_ERROR), $id]);
         $this->locations = null;
-        return $removed;
+        return true;
+    }
+
+    private function assertNotMountedDirectory(string $path): void
+    {
+        $root = realpath($path);
+        if ($root === false || !is_dir($root)) return;
+
+        $homes = realpath(dirname($this->configDir) . '/data/user');
+        if ($homes !== false && ($this->isInsideMount($homes, $root)
+            || $this->iconPath(dirname($root)) === $this->iconPath($homes))) {
+            throw new FileManagerException('Pastas pessoais ativas e sua pasta principal são protegidas.', 403);
+        }
+
+        $mounts = array_values($this->loadJsonLocations());
+        foreach ($this->db()->query('SELECT * FROM locations')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $mounts[] = $this->locationFromRow($row);
+        }
+        foreach ($mounts as $mount) {
+            if ($mount->isSupported() && $mount->path !== '' && $this->isInsideMount($mount->path, $root)) {
+                throw new FileManagerException('Esta pasta é uma montagem da raiz virtual ou contém uma montagem.', 403);
+            }
+        }
     }
 
     private function ownedFolder(string $path, int $ownerId): array
@@ -472,7 +520,18 @@ class FileManager
         return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    public function saveFolderRecipients(string $path, int $ownerId, array $recipients): void
+    public function folderRecipientGroups(string $path, int $ownerId): array
+    {
+        [$sourceId, $relative] = $this->ownedFolder($path, $ownerId);
+        $st = $this->db()->prepare(
+            'SELECT group_id FROM folder_group_recipients
+             WHERE owner_id = ? AND location_id = ? AND relative_path = ? ORDER BY group_id'
+        );
+        $st->execute([$ownerId, $sourceId, $relative]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function saveFolderRecipients(string $path, int $ownerId, array $recipients, ?array $groups = null): void
     {
         [$sourceId, $relative, $real] = $this->ownedFolder($path, $ownerId);
         $db = $this->db();
@@ -489,6 +548,17 @@ class FileManager
             foreach ($recipients as $recipient) {
                 $insert->execute([$ownerId, $sourceId, $relative, $recipient, $real]);
             }
+            if ($groups !== null) {
+                $deleteGroups = $db->prepare(
+                    'DELETE FROM folder_group_recipients WHERE owner_id = ? AND location_id = ? AND relative_path = ?'
+                );
+                $deleteGroups->execute([$ownerId, $sourceId, $relative]);
+                $insertGroup = $db->prepare(
+                    'INSERT INTO folder_group_recipients (owner_id, location_id, relative_path, group_id, real_path)
+                     VALUES (?, ?, ?, ?, ?)'
+                );
+                foreach ($groups as $group) $insertGroup->execute([$ownerId, $sourceId, $relative, $group, $real]);
+            }
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
@@ -500,9 +570,13 @@ class FileManager
     {
         $st = $this->db()->prepare(
             'SELECT owner_id, location_id, relative_path, real_path
-             FROM folder_recipients WHERE recipient_id = ?'
+             FROM folder_recipients WHERE recipient_id = ?
+             UNION
+             SELECT fg.owner_id, fg.location_id, fg.relative_path, fg.real_path
+             FROM folder_group_recipients fg JOIN access_group_users members ON members.group_id = fg.group_id
+             WHERE members.user_id = ? AND fg.owner_id <> ?'
         );
-        $st->execute([$recipient]);
+        $st->execute([$recipient, $recipient, $recipient]);
         $mounts = [];
         $sources = $this->getLocations();
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $share) {
@@ -535,7 +609,7 @@ class FileManager
     {
         $root = realpath($directory);
         if ($root === false || !is_dir($root)) return;
-        $paths = $this->db()->query('SELECT DISTINCT real_path FROM folder_recipients');
+        $paths = $this->db()->query('SELECT real_path FROM folder_recipients UNION SELECT real_path FROM folder_group_recipients');
         foreach ($paths->fetchAll(PDO::FETCH_COLUMN) as $sharedPath) {
             if ($this->isInsideMount($sharedPath, $root)) {
                 throw new FileManagerException('Revogue o compartilhamento antes de mover, renomear ou excluir esta pasta.', 409);
@@ -554,6 +628,14 @@ class FileManager
             if (!$loc->isSupported()) continue;
             if (isset($scopes[$loc->id])) {
                 if ($userId !== null && $scopes[$loc->id] && $loc->isSystemFolder()) {
+                    $restricted = clone $loc;
+                    $restricted->groupScoped = true;
+                    $out[$loc->id] = $restricted;
+                }
+                continue;
+            }
+            if ($loc->selectedUsers !== null) {
+                if (in_array($userId, $loc->selectedUsers, true)) {
                     $restricted = clone $loc;
                     $restricted->groupScoped = true;
                     $out[$loc->id] = $restricted;
@@ -865,6 +947,7 @@ class FileManager
         [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Não é possível remover o local inteiro pela API.', 403);
+        $this->assertNotMountedDirectory($real);
         $this->assertNoSharedFolders($real);
         if (is_dir($real)) {
             if (glob($real . '/*') !== [] ) {
@@ -901,6 +984,7 @@ class FileManager
         [$loc, $rel, $real] = $this->resolveVirtualPath($fromV, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Não é possível renomear o local raiz.', 403);
+        $this->assertNotMountedDirectory($real);
         $this->assertNoSharedFolders($real);
         $target = dirname($real) . '/' . $newName;
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
@@ -921,6 +1005,7 @@ class FileManager
         $this->assertWritable($locF);
         $this->assertWritable($locT);
         if ($relF === '') throw new FileManagerException('Não é possível mover o local raiz.', 403);
+        $this->assertNotMountedDirectory($realF);
         $this->assertNoSharedFolders($realF);
         if (!is_dir($realT)) throw new FileManagerException('Destino não é um diretório.', 404);
         $name = basename($realF);
@@ -931,6 +1016,10 @@ class FileManager
         if (is_dir($realF) && $this->isInsideMount($realT, $source)) {
             throw new FileManagerException('O destino está dentro da pasta de origem.', 400);
         }
+        if (is_link($realF)) {
+            throw new FileManagerException('O gerenciador não move links simbólicos.', 409);
+        }
+        if (is_dir($source)) $this->assertPlainMoveTree($source);
         $destinationRoot = realpath($locT->path);
         if ($locT->limitBytes() !== null && $destinationRoot !== false
             && !$this->isInsideMount($realF, $destinationRoot)) {
@@ -950,8 +1039,24 @@ class FileManager
         return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
     }
 
+    private function assertPlainMoveTree(string $source): void
+    {
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
+        foreach ($entries as $entry) {
+            $path = $entry->getPathname();
+            $resolved = realpath($path);
+            if ($entry->isLink() || $resolved === false || $this->iconPath($path) !== $this->iconPath($resolved)) {
+                throw new FileManagerException('A pasta contém um link ou ponto de montagem e não pode ser movida.', 409);
+            }
+        }
+    }
+
     private function copyTree(string $src, string $dst): bool
     {
+        if (is_link($src)) return false;
         if (is_file($src)) return copy($src, $dst);
         if (!is_dir($src)) return false;
         if (!mkdir($dst, 0775, true)) return false;
@@ -964,7 +1069,7 @@ class FileManager
 
     private function removeTree(string $path): void
     {
-        if (is_file($path)) { unlink($path); return; }
+        if (is_link($path) || is_file($path)) { unlink($path); return; }
         foreach (scandir($path) as $e) {
             if ($e === '.' || $e === '..') continue;
             $this->removeTree("$path/$e");

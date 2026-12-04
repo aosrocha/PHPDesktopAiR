@@ -66,6 +66,7 @@ $labels = [
     'access_group_users' => 'Usuários por grupo',
     'group_locations' => 'Locais restritos a grupos',
     'access_group_locations' => 'Permissões de grupos',
+    'folder_group_recipients' => 'Pastas compartilhadas com grupos',
     'media_shares' => 'Links públicos de mídia',
 ];
 ?>

@@ -426,19 +426,26 @@ async function refreshAll() {
 // ---------- operações em itens ----------
 async function openFolderShare(item) {
   const params = new URLSearchParams({ action: 'folderShare', path: item.vpath });
-  const { users, selected } = await fetchJson('?' + params);
+  const { users, selected, groups, selectedGroups } = await fetchJson('?' + params);
   const options = users.map(user => `
-    <label>
-      <input type="checkbox" value="${user.id}" ${selected.includes(user.id) ? 'checked' : ''}>
-      ${esc(user.username)}
-    </label>`).join('');
+    <label><input type="checkbox" data-share-user value="${user.id}" ${selected.includes(user.id) ? 'checked' : ''}>
+      ${esc(user.username)}</label>`).join('');
+  const groupOptions = groups.map(group => `
+    <label><input type="checkbox" data-share-group value="${group.id}" ${selectedGroups.includes(group.id) ? 'checked' : ''}>
+      ${esc(group.name)}</label>`).join('');
   openModal('Compartilhar pasta', `
     <p>Escolha quem pode abrir e baixar arquivos de <strong>${esc(item.name)}</strong>.</p>
+    <h4>Usuários</h4>
     ${options || '<p>Nenhum outro usuário cadastrado.</p>'}
+    <h4>Grupos</h4>
+    ${groupOptions || '<p>Nenhum grupo cadastrado.</p>'}
   `, async () => {
-    const recipients = [...$('#modalBody').querySelectorAll('input:checked')]
+    const checked = selector => [...$('#modalBody').querySelectorAll(selector)]
       .map(input => Number(input.value));
-    await api('saveFolderShare', { method: 'POST', data: { path: item.vpath, recipients } });
+    await api('saveFolderShare', { method: 'POST', data: {
+      path: item.vpath, recipients: checked('[data-share-user]:checked'),
+      groups: checked('[data-share-group]:checked'),
+    } });
     toast('Compartilhamento atualizado.');
     return false;
   }, 'Salvar');
@@ -619,74 +626,97 @@ async function doUpload(files) {
 
 // ---------- gestão de locais (admin) ----------
 async function openLocationsManager() {
-  let locations;
   try {
-    ({ locations } = await api('locationSettings'));
+    const { locations, users } = await api('locationSettings');
+    const rows = locations.map((loc, index) => `
+      <div class="loc-row">
+        <span class="grow"><b>${esc(loc.name)}</b>
+          <span class="muted">/${esc(loc.id)} · ${esc(loc.access)}${loc.disabled ? ' · removido' : loc.groupOnly ? ' · grupos' : loc.selectedUsers ? ' · usuários selecionados' : ''}</span><br>
+          <span class="muted small">${esc(loc.path || '')}</span>
+        </span>
+        ${loc.source === 'database'
+          ? `<button class="btn link" data-edit-location="${index}">${loc.disabled ? 'Editar e reativar' : 'Editar'}</button>
+             ${loc.disabled ? '' : `<button class="btn link danger" data-remove-location="${index}">Remover local</button>`}`
+          : '<span class="muted small">locations.json</span>'}
+      </div>`).join('');
+    openModal('Locais da raiz virtual', rows || '<p>Nenhum local cadastrado.</p>', () => {
+      openLocationEditor(null, users);
+      return true;
+    }, 'Adicionar local');
+    for (const button of $('#modalBody').querySelectorAll('[data-edit-location]')) {
+      button.onclick = () => openLocationEditor(locations[Number(button.dataset.editLocation)], users);
+    }
+    for (const button of $('#modalBody').querySelectorAll('[data-remove-location]')) {
+      const loc = locations[Number(button.dataset.removeLocation)];
+      button.onclick = async () => {
+        if (!confirm(`Retirar "${loc.name}" da raiz virtual? Os arquivos serão preservados.`)) return;
+        try {
+          await api('removeLocation', { method: 'POST', data: { id: loc.id } });
+          toast('Local retirado da raiz virtual.');
+          if (state.path.split('/')[1] === loc.id) state.path = '/';
+          await refreshAll();
+          if (button.isConnected) await openLocationsManager();
+        } catch (error) { toast(error.message, true); }
+      };
+    }
   } catch (error) {
     toast(error.message, true);
-    return;
   }
-  const rows = locations.map(l => `
-    <div class="loc-row">
-      <span class="grow"><b>${esc(l.name)}</b> <span class="muted">/${esc(l.id)} · ${esc(l.type)} · ${esc(l.access)}${l.groupOnly ? ' · grupos' : l.shared ? ' · compartilhado' : ''}</span><br>
-      <span class="muted small">${esc(l.path || '')}</span></span>
-      <span class="muted small">${l.limitKB ? fmtSize(l.limitKB * 1024) : 'livre'}</span>
-      ${l.source === 'database'
-        ? `<button class="btn link danger" data-del="${esc(l.id)}">Remover local</button>`
-        : '<span class="muted small">locations.json</span>'}
-    </div>`).join('');
+}
 
-  openModal('Locais (montagens da raiz virtual)', `
-    <div>${rows || '<p class="muted">Nenhum local.</p>'}</div>
-    <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0">
-    <h4 style="margin:.2rem 0">Adicionar local (salva no banco)</h4>
-    <label>ID (ex.: fotos)</label><input type="text" id="locId" pattern="[A-Za-z0-9_-]+">
-    <label>Nome</label><input type="text" id="locName">
-    <label>Tipo</label>
-    <select id="locType"><option value="local">local</option>
-      <option value="webdav" disabled>webdav (em breve)</option>
-      <option value="gdrive" disabled>google drive (em breve)</option></select>
-    <label>Path real (absoluto ou relativo a config/)</label><input type="text" id="locPath">
-    <label>Acesso</label><select id="locAccess"><option>RW</option><option>RO</option></select>
-    <label>Limite (KB — vazio = livre)</label><input type="number" id="locLimit" min="0">
-    <label><input type="checkbox" id="locShared" style="width:auto"> Compartilhada (shared)</label>
-    <label><input type="checkbox" id="locGroupOnly"> Restringir a grupos</label>
-    <label>userID dono (vazio = sistema)</label><input type="number" id="locUser" min="0">
-    <label>ownerUserID (se pasta compartilhada de outro usuário)</label><input type="number" id="locOwner" min="0">
+function openLocationEditor(loc, users) {
+  const selected = loc?.selectedUsers;
+  const options = users.map(user => `
+    <label><input type="checkbox" data-allowed-user value="${user.id}"
+      ${selected?.includes(user.id) ? 'checked' : ''}> ${esc(user.username)}</label>`).join('');
+  openModal(loc ? 'Editar local' : 'Adicionar local', `
+    <label for="locId">ID na raiz virtual</label>
+    <input type="text" id="locId" pattern="[A-Za-z0-9_\-]+" required value="${esc(loc?.id ?? '')}" ${loc ? 'readonly' : ''}>
+    <label for="locName">Nome</label>
+    <input type="text" id="locName" value="${esc(loc?.name ?? '')}">
+    <label for="locPath">Caminho padrão</label>
+    <input type="text" id="locPath" value="${esc(loc?.configuredPath ?? '')}">
+    <label for="locWindows">Caminho no Windows</label>
+    <input type="text" id="locWindows" value="${esc(loc?.pathWindows ?? '')}">
+    <label for="locUnix">Caminho no Linux ou FreeBSD</label>
+    <input type="text" id="locUnix" value="${esc(loc?.pathUnix ?? '')}">
+    <label for="locAccess">Permissão</label>
+    <select id="locAccess">
+      <option value="RO" ${loc?.access === 'RO' ? 'selected' : ''}>RO · Somente leitura</option>
+      <option value="RW" ${loc?.access !== 'RO' ? 'selected' : ''}>RW · Leitura e escrita</option>
+    </select>
+    <label for="locLimit">Limite (KiB, vazio para ilimitado)</label>
+    <input type="number" id="locLimit" min="0" value="${loc?.limitKB ?? ''}">
+    <label><input type="checkbox" id="locShared" ${loc?.shared ? 'checked' : ''}> Acesso geral para local com proprietário</label>
+    <label><input type="checkbox" id="locGroupOnly" ${loc?.groupOnly ? 'checked' : ''}> Restringir a grupos</label>
+    <label><input type="checkbox" id="locUserOnly" ${selected ? 'checked' : ''}> Restringir aos usuários selecionados</label>
+    <div id="locAllowedUsers" class="${selected ? '' : 'hidden'}">${options}</div>
+    <label for="locUser">ID do proprietário (opcional)</label>
+    <input type="number" id="locUser" min="1" value="${loc?.userID ?? ''}">
   `, async () => {
-    const numOrNull = (id) => { const v = $('#' + id).value.trim(); return v === '' ? null : parseInt(v, 10); };
-    await api('addLocation', {
-      method: 'POST',
-      data: {
-        id: $('#locId').value.trim(),
-        name: $('#locName').value.trim() || $('#locId').value.trim(),
-        type: $('#locType').value,
-        path: $('#locPath').value.trim(),
-        access: $('#locAccess').value,
-        limitKB: numOrNull('locLimit'),
-        shared: $('#locShared').checked,
-        groupOnly: $('#locGroupOnly').checked,
-        userID: numOrNull('locUser'),
-        ownerUserID: numOrNull('locOwner'),
-      }
-    });
-    toast('Local adicionado ao banco.');
+    if (!$('#locId').reportValidity() || !$('#locUser').reportValidity() || !$('#locLimit').reportValidity()) return true;
+    const optionalNumber = field => $(field).value === '' ? null : Number($(field).value);
+    if (loc?.groupOnly && !$('#locGroupOnly').checked &&
+        !confirm('Trocar o tipo de acesso e retirar as permissões dos grupos deste local?')) return true;
+    const selectedUsers = $('#locUserOnly').checked
+      ? [...$('#modalBody').querySelectorAll('[data-allowed-user]:checked')].map(field => Number(field.value))
+      : null;
+    await api('addLocation', { method: 'POST', data: {
+      id: $('#locId').value.trim(), name: $('#locName').value.trim() || $('#locId').value.trim(),
+      type: loc?.type ?? 'local',
+      path: $('#locPath').value.trim(), pathWindows: $('#locWindows').value.trim(),
+      pathUnix: $('#locUnix').value.trim(), access: $('#locAccess').value,
+      limitKB: optionalNumber('#locLimit'), shared: $('#locShared').checked,
+      groupOnly: $('#locGroupOnly').checked, selectedUsers,
+      userID: optionalNumber('#locUser'), ownerUserID: loc?.ownerUserID ?? null,
+      sharedWith: loc?.sharedWith ?? [],
+    } });
+    toast('Local salvo.');
     await refreshAll();
-    return false;
-  }, 'Adicionar');
-
-  $('#modalBody').querySelectorAll('[data-del]').forEach(b => {
-    b.onclick = async () => {
-      if (!confirm(`Remover a montagem "${b.dataset.del}" da raiz virtual? Os arquivos serão preservados.`)) return;
-      try {
-        await api('removeLocation', { method: 'POST', data: { id: b.dataset.del } });
-        toast('Local removido.');
-        if (state.path.split('/')[1] === b.dataset.del) state.path = '/';
-        await refreshAll();
-        if (b.isConnected) await openLocationsManager();
-      } catch (e) { toast(e.message, true); }
-    };
-  });
+    await openLocationsManager();
+    return true;
+  }, 'Salvar');
+  $('#locUserOnly').onchange = () => $('#locAllowedUsers').classList.toggle('hidden', !$('#locUserOnly').checked);
 }
 
 async function openUsersManager() {

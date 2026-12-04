@@ -251,7 +251,11 @@ try {
                     $users[] = ['id' => $user['id'], 'username' => $user['username']];
                 }
             }
-            echo json_encode(['ok' => true, 'users' => $users, 'selected' => $selected]);
+            echo json_encode([
+                'ok' => true, 'users' => $users, 'selected' => $selected,
+                'groups' => $fm->accessDirectory()->groups(),
+                'selectedGroups' => $fm->folderRecipientGroups((string)($_GET['path'] ?? ''), $userId),
+            ]);
             break;
         }
 
@@ -276,7 +280,18 @@ try {
                     throw new FileManagerException('Destinatário inválido.', 400);
                 }
             }
-            $fm->saveFolderRecipients($data['path'], $userId, array_unique($recipients));
+            $groups = $data['groups'] ?? null;
+            if ($groups !== null) {
+                if (!is_array($groups)) throw new FileManagerException('Seleção de grupos inválida.', 400);
+                $known = array_column($fm->accessDirectory()->groups(), 'id');
+                foreach ($groups as $group) {
+                    if (!in_array($group, $known, true)) {
+                        throw new FileManagerException('Grupo destinatário inválido.', 400);
+                    }
+                }
+            }
+            $fm->saveFolderRecipients($data['path'], $userId, array_unique($recipients),
+                $groups === null ? null : array_unique($groups));
             echo json_encode(['ok' => true]);
             break;
         }
@@ -663,21 +678,34 @@ try {
         // ---------------- administração de locais ----------------
         case 'locationSettings': {
             needAdmin();
-            echo json_encode(['ok' => true, 'locations' => $fm->listLocationSettings()]);
+            echo json_encode(['ok' => true, 'locations' => $fm->listLocationSettings(),
+                'users' => $auth->listUsers()]);
             break;
         }
 
         case 'addLocation': {
             needAdmin();
             $b = body();
+            $selected = $b['selectedUsers'] ?? null;
+            if ($selected !== null) {
+                if (!is_array($selected)) throw new FileManagerException('Usuários selecionados inválidos.', 400);
+                $known = array_column($auth->listUsers(), 'id');
+                foreach ($selected as $id) {
+                    if (!in_array($id, $known, true)) throw new FileManagerException('Usuário não encontrado.', 400);
+                }
+            }
             $loc = $fm->addLocation([
                 'id'          => $b['id'] ?? '',
                 'name'        => $b['name'] ?? ($b['id'] ?? ''),
                 'type'        => $b['type'] ?? 'local',
                 'path'        => $b['path'] ?? '',
+                'pathWindows' => $b['pathWindows'] ?? null,
+                'pathUnix'    => $b['pathUnix'] ?? null,
+                'sharedWith'  => $b['sharedWith'] ?? [],
+                'selectedUsers' => $selected === null ? null : array_values(array_unique($selected)),
                 'access'      => $b['access'] ?? 'RO',
                 'shared'      => !empty($b['shared']),
-                'groupOnly'   => !empty($b['groupOnly']),
+                'groupOnly'   => isset($b['groupOnly']) ? (bool)$b['groupOnly'] : null,
                 'userID'      => $b['userID'] ?? null,
                 'limitKB'     => $b['limitKB'] ?? null,
                 'ownerUserID' => $b['ownerUserID'] ?? null,

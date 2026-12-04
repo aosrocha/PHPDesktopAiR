@@ -17,6 +17,7 @@ final class SqliteImport
         'access_group_users' => 'group_id,user_id',
         'group_locations' => 'location_id',
         'access_group_locations' => 'group_id,location_id',
+        'folder_group_recipients' => 'owner_id,location_id,relative_path,group_id,real_path',
         'media_shares' => 'token,owner_id,title,items',
     ];
 

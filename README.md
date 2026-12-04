@@ -235,3 +235,21 @@ O PHP precisa da extensão `openssl` e de permissão para gravar a chave
 Ao migrar para outro servidor, mantenha a mesma chave para preservar os
 autenticadores já cadastrados. O importador web pede o código do
 autenticador quando o administrador de origem ativou o segundo fator.
+
+## Remover locais e compartilhar com grupos
+
+Em **Locais**, apenas administradores podem criar e editar montagens locais.
+Um local pode ser liberado para todos, para usuários selecionados ou para
+grupos. A permissão RO ou RW é definida no cadastro do local. **Remover
+local** marca a montagem como removida no banco. Para voltar a exibi-la,
+use **Editar e reativar**. Diretórios montados, inclusive os já removidos
+da visualização, e as pastas pessoais são protegidos contra exclusão,
+renomeação ou movimentação por outro caminho do gerenciador.
+
+Em uma pasta própria, **Compartilhar** permite selecionar usuários e
+grupos. Os membros do grupo recebem leitura e perdem o acesso ao sair
+do grupo, salvo se também tiverem uma concessão individual ou de outro
+grupo.
+
+No MySQL ou MariaDB, execute novamente `database/mysql.sql` no phpMyAdmin
+para criar a tabela de compartilhamentos de pastas para grupos.

@@ -112,3 +112,15 @@ CREATE TABLE IF NOT EXISTS user_totp (
     blocked_until BIGINT NOT NULL DEFAULT 0,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS folder_group_recipients (
+    owner_id BIGINT UNSIGNED NOT NULL,
+    location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    relative_path VARBINARY(2600) NOT NULL,
+    group_id BIGINT UNSIGNED NOT NULL,
+    real_path TEXT NOT NULL,
+    PRIMARY KEY (owner_id, location_id, relative_path, group_id),
+    INDEX folder_group_recipients_by_group (group_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (group_id) REFERENCES access_groups(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
