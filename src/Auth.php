@@ -47,20 +47,24 @@ class Auth
         }
     }
 
-    public function attempt(string $username, string $password): bool
+    public function credentials(string $username, string $password): ?array
     {
-        $st = $this->db->prepare('SELECT * FROM users WHERE username = ?');
+        $st = $this->db->prepare('SELECT id, username, password, is_admin FROM users WHERE username = ?');
         $st->execute([$username]);
-        $u = $st->fetch(PDO::FETCH_ASSOC);
-        if ($u && password_verify($password, $u['password'])) {
-            self::startSession();
-            session_regenerate_id(true);
-            $_SESSION['userID']   = (int)$u['id'];
-            $_SESSION['username'] = $u['username'];
-            $_SESSION['isAdmin']  = (bool)$u['is_admin'];
-            return true;
-        }
-        return false;
+        $user = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$user || !password_verify($password, $user['password'])) return null;
+        unset($user['password']);
+        return $user;
+    }
+
+    public function signIn(array $user): void
+    {
+        self::startSession();
+        session_regenerate_id(true);
+        unset($_SESSION['totpAuth'], $_SESSION['totpSetup']);
+        $_SESSION['userID'] = (int)$user['id'];
+        $_SESSION['username'] = $user['username'];
+        $_SESSION['isAdmin'] = (bool)$user['is_admin'];
     }
 
     public function logout(): void

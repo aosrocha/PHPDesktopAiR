@@ -10,6 +10,7 @@ ini_set('display_errors', '0');
 
 require_once dirname(__DIR__) . '/src/FileManager.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
+require_once dirname(__DIR__) . '/src/TwoFactor.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 
@@ -83,9 +84,8 @@ function needAdmin(): void
     }
 }
 
-function adminJson(): array
+function jsonPost(): array
 {
-    needAdmin();
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         header('Allow: POST');
         throw new FileManagerException('Use POST para salvar.', 405);
@@ -95,6 +95,12 @@ function adminJson(): array
         throw new FileManagerException('Envie os dados em JSON.', 415);
     }
     return body();
+}
+
+function adminJson(): array
+{
+    needAdmin();
+    return jsonPost();
 }
 
 $storageLock = null;
@@ -110,9 +116,11 @@ try {
         $userId = Auth::userID();
     }
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
-    if ($userId !== null && in_array($action, [
+    if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
+        && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile',
+        'loginSecondFactor', 'confirmTwoFactor', 'disableTwoFactor',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
@@ -127,10 +135,95 @@ try {
         // ---------------- sessão ----------------
         case 'login': {
             $b = body();
-            if (!$auth->attempt((string)($b['username'] ?? ''), (string)($b['password'] ?? ''))) {
+            $user = $auth->credentials((string)($b['username'] ?? ''), (string)($b['password'] ?? ''));
+            unset($_SESSION['totpAuth']);
+            if ($user === null) {
                 throw new FileManagerException('Usuário ou senha inválidos.', 401);
             }
+            $totp = new TwoFactor(Database::connect($DB));
+            if ($totp->enabled((int)$user['id'])) {
+                session_regenerate_id(true);
+                unset($_SESSION['userID'], $_SESSION['username'], $_SESSION['isAdmin'], $_SESSION['totpSetup']);
+                $_SESSION['totpAuth'] = ['user' => $user, 'expires' => time() + 300];
+                echo json_encode(['ok' => true, 'requiresSecondFactor' => true]);
+                break;
+            }
+            $auth->signIn($user);
             echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            break;
+        }
+
+        case 'loginSecondFactor': {
+            $data = jsonPost();
+            $pending = $_SESSION['totpAuth'] ?? null;
+            if ($pending === null || $pending['expires'] < time()) {
+                unset($_SESSION['totpAuth']);
+                throw new FileManagerException('A confirmação expirou. Entre novamente.', 401);
+            }
+            $totp = new TwoFactor(Database::connect($DB));
+            $code = is_string($data['code'] ?? null) ? $data['code'] : '';
+            if (!$totp->verify((int)$pending['user']['id'], $code)) {
+                throw new FileManagerException('Código inválido ou já utilizado.', 401);
+            }
+            $auth->signIn($pending['user']);
+            echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            break;
+        }
+
+        case 'twoFactorStatus': {
+            needLogin();
+            $totp = new TwoFactor(Database::connect($DB));
+            echo json_encode(['ok' => true, 'enabled' => $totp->enabled($userId)]);
+            break;
+        }
+
+        case 'beginTwoFactor':
+        case 'disableTwoFactor': {
+            needLogin();
+            $data = jsonPost();
+            $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+            if ($auth->credentials(Auth::username(), $password) === null) {
+                throw new FileManagerException('Senha atual inválida.', 401);
+            }
+            $totp = new TwoFactor(Database::connect($DB));
+            if ($action === 'disableTwoFactor') {
+                $code = is_string($data['code'] ?? null) ? $data['code'] : '';
+                if (!$totp->verify($userId, $code)) {
+                    throw new FileManagerException('Código inválido ou já utilizado.', 401);
+                }
+                $totp->disable($userId);
+                echo json_encode(['ok' => true]);
+                break;
+            }
+            if ($totp->enabled($userId)) {
+                throw new FileManagerException('O autenticador já está ativo.', 409);
+            }
+            $secret = TwoFactor::newSecret();
+            $_SESSION['totpSetup'] = ['secret' => $secret, 'expires' => time() + 300, 'attempts' => 0];
+            $text = TwoFactor::base32($secret);
+            $uri = 'otpauth://totp/PHPFileMan:' . rawurlencode(Auth::username())
+                . '?secret=' . $text . '&issuer=PHPFileMan&algorithm=SHA1&digits=6&period=30';
+            echo json_encode(['ok' => true, 'secret' => $text, 'uri' => $uri]);
+            break;
+        }
+
+        case 'confirmTwoFactor': {
+            needLogin();
+            $data = jsonPost();
+            $pending = $_SESSION['totpSetup'] ?? null;
+            if ($pending === null || $pending['expires'] < time() || $pending['attempts'] >= 5) {
+                unset($_SESSION['totpSetup']);
+                throw new FileManagerException('Cadastro expirado. Gere um novo QR Code.', 401);
+            }
+            $_SESSION['totpSetup']['attempts']++;
+            $code = is_string($data['code'] ?? null) ? trim($data['code']) : '';
+            $step = TwoFactor::matchStep($pending['secret'], $code);
+            if ($step === null) throw new FileManagerException('Código do autenticador inválido.', 401);
+            $totp = new TwoFactor(Database::connect($DB));
+            if ($totp->enabled($userId)) throw new FileManagerException('O autenticador já está ativo.', 409);
+            $codes = $totp->enable($userId, $pending['secret'], $step);
+            unset($_SESSION['totpSetup']);
+            echo json_encode(['ok' => true, 'recoveryCodes' => $codes]);
             break;
         }
 
@@ -602,8 +695,10 @@ try {
     http_response_code($e->getCode() >= 400 && $e->getCode() < 600 ? (int)$e->getCode() : 400);
     echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 } catch (Throwable $e) {
-    http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => $publicShare ? 'Erro interno.' : 'Erro interno: ' . $e->getMessage()]);
+    $throttled = $e instanceof RuntimeException && $e->getCode() === 429;
+    http_response_code($throttled ? 429 : 500);
+    $message = $publicShare ? 'Erro interno.' : 'Erro interno: ' . $e->getMessage();
+    echo json_encode(['ok' => false, 'error' => $throttled ? $e->getMessage() : $message]);
 } finally {
     if (is_resource($storageLock)) fclose($storageLock);
 }

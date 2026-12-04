@@ -1,2 +1,3 @@
 /config/database.local.php
 /config/*.storage.lock
+/config/totp.key

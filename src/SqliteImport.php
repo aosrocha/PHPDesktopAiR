@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/TwoFactor.php';
 
 final class SqliteImport
 {
@@ -10,6 +11,7 @@ final class SqliteImport
         'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',
         'folder_recipients' => 'owner_id,location_id,relative_path,recipient_id,real_path',
         'folder_icons' => 'folder_path,icon',
+        'user_totp' => 'user_id,encrypted_secret,last_step,recovery_hashes,failures,blocked_until',
         'user_profiles' => 'user_id,full_name,email,mobile,whatsapp',
         'access_groups' => 'id,name',
         'access_group_users' => 'group_id,user_id',
@@ -38,11 +40,19 @@ final class SqliteImport
                 throw new RuntimeException('O SQLite de origem não contém a tabela de usuários.');
             }
             if ($admin !== null) {
-                $st = $sqlite->prepare('SELECT password FROM users WHERE username = ? AND is_admin = 1');
+                $st = $sqlite->prepare('SELECT id, password FROM users WHERE username = ? AND is_admin = 1');
                 $st->execute([$admin['username']]);
-                $hash = $st->fetchColumn();
-                if (!is_string($hash) || !password_verify($admin['password'], $hash)) {
+                $record = $st->fetch(PDO::FETCH_ASSOC);
+                if (!$record || !password_verify($admin['password'], $record['password'])) {
                     throw new RuntimeException('Informe as credenciais de um administrador do SQLite.', 403);
+                }
+                if (in_array('user_totp', $existing, true)) {
+                    $check = $sqlite->prepare('SELECT encrypted_secret, last_step FROM user_totp WHERE user_id = ?');
+                    $check->execute([$record['id']]);
+                    $factor = $check->fetch(PDO::FETCH_ASSOC);
+                    if ($factor && !TwoFactor::allowsImport($factor, $admin['code'] ?? '')) {
+                        throw new RuntimeException('Informe um código novo do autenticador do administrador.', 403);
+                    }
                 }
             }
 

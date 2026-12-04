@@ -220,3 +220,18 @@ Em uma instalação MySQL ou MariaDB existente, importe novamente
 `database/mysql.sql` pelo phpMyAdmin para acrescentar as tabelas de grupos
 e cadastro. O script usa `CREATE TABLE IF NOT EXISTS`. No SQLite as novas
 tabelas são criadas no primeiro acesso.
+
+## Autenticação em dois fatores
+
+Abra **Segurança**, confirme a senha atual e leia o QR Code com Google
+Authenticator ou outro aplicativo TOTP. O QR Code é gerado no navegador.
+Também é possível cadastrar a chave manual em um aplicativo compatível.
+Digite o código de seis dígitos para ativar e guarde os códigos de
+recuperação exibidos depois da confirmação. Cada código de recuperação
+pode ser usado uma vez para entrar ou desativar o segundo fator.
+
+O PHP precisa da extensão `openssl` e de permissão para gravar a chave
+`config/totp.key`. Inclua essa chave no backup privado junto com o banco.
+Ao migrar para outro servidor, mantenha a mesma chave para preservar os
+autenticadores já cadastrados. O importador web pede o código do
+autenticador quando o administrador de origem ativou o segundo fator.

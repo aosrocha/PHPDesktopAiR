@@ -34,6 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $totals = SqliteImport::run(SqliteImport::source(), [
                 'username' => $username,
                 'password' => $password,
+                'code' => is_string($_POST['code'] ?? null) ? $_POST['code'] : '',
             ]);
             unset($_SESSION['sqliteImportToken']);
         } catch (PDOException $exception) {
@@ -59,6 +60,7 @@ $labels = [
     'locations' => 'Locais',
     'folder_recipients' => 'Permissões de compartilhamento',
     'folder_icons' => 'Ícones de pasta',
+    'user_totp' => 'Autenticadores',
     'user_profiles' => 'Cadastros complementares',
     'access_groups' => 'Grupos',
     'access_group_users' => 'Usuários por grupo',
@@ -98,6 +100,7 @@ $labels = [
         <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
         <label>Usuário <input name="username" autocomplete="username" required></label>
         <label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
+        <label>Código do autenticador, se ativado <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
         <button class="btn primary" type="submit">Importar</button>
       </form>
     <?php endif; ?>

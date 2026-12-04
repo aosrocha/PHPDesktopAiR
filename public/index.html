@@ -13,13 +13,15 @@
   <form id="loginForm" class="login-card" autocomplete="off">
     <h1><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> Gerenciador de Arquivos</h1>
     <p class="muted">Acesso local — fase 1</p>
-    <label>Usuário
-      <input type="text" id="loginUser" required autofocus>
+    <div id="loginPasswordFields">
+      <label>Usuário <input type="text" id="loginUser" autocomplete="username" required autofocus></label>
+      <label>Senha <input type="password" id="loginPass" autocomplete="current-password" required></label>
+    </div>
+    <label id="loginFactorFields" class="hidden">Código do autenticador ou de recuperação
+      <input type="text" id="loginFactorCode" autocomplete="one-time-code" maxlength="24" disabled required>
     </label>
-    <label>Senha
-      <input type="password" id="loginPass" required>
-    </label>
-    <button type="submit" class="btn primary"><img class="ui-icon" src="icones/089-entrar.png" width="20" height="20" alt=""> Entrar</button>
+    <button type="submit" class="btn primary" id="loginSubmit">Entrar</button>
+    <button type="button" class="btn hidden" id="loginFactorCancel">Voltar</button>
     <div id="loginError" class="error hidden"></div>
     <p class="muted small">Padrão: admin / admin123</p>
   </form>
@@ -42,6 +44,7 @@
       <button id="btnGroups" class="btn hidden">Grupos</button>
       <button id="btnUsers" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
       <button id="btnLocations" class="btn hidden" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
+      <button id="btnSecurity" class="btn">Segurança</button>
       <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
     </div>
   </header>
@@ -82,6 +85,7 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 
+<script src="vendor/qrcode.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

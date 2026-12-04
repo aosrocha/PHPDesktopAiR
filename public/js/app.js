@@ -858,15 +858,96 @@ function openQuotaEditor(user) {
 function showLogin() { $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
+function showLoginFactor(active) {
+  $('#loginPasswordFields').classList.toggle('hidden', active);
+  $('#loginFactorFields').classList.toggle('hidden', !active);
+  $('#loginFactorCancel').classList.toggle('hidden', !active);
+  $('#loginUser').disabled = active;
+  $('#loginPass').disabled = active;
+  $('#loginFactorCode').disabled = !active;
+  $('#loginSubmit').textContent = active ? 'Confirmar código' : 'Entrar';
+  if (active) $('#loginFactorCode').focus();
+}
+
+$('#loginFactorCancel').onclick = () => {
+  showLoginFactor(false);
+  $('#loginError').classList.add('hidden');
+  $('#loginFactorCode').value = '';
+  $('#loginPass').focus();
+};
+
 $('#loginForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const err = $('#loginError'); err.classList.add('hidden');
+  const err = $('#loginError');
+  err.classList.add('hidden');
+  const button = $('#loginSubmit');
+  button.disabled = true;
   try {
-    const r = await api('login', { method: 'POST', data: { username: $('#loginUser').value, password: $('#loginPass').value } });
-    state.isAdmin = r.isAdmin;
+    const code = $('#loginFactorCode');
+    const result = code.disabled
+      ? await api('login', { method: 'POST', data: { username: $('#loginUser').value, password: $('#loginPass').value } })
+      : await api('loginSecondFactor', { method: 'POST', data: { code: code.value.trim() } });
+    $('#loginPass').value = '';
+    if (result.requiresSecondFactor) {
+      showLoginFactor(true);
+      return;
+    }
+    code.value = '';
+    showLoginFactor(false);
     await bootApp();
-  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove('hidden');
+  } finally {
+    button.disabled = false;
+  }
 });
+
+function showFactorEnrollment(enrollment) {
+  const qr = qrcode(0, 'M');
+  qr.addData(enrollment.uri);
+  qr.make();
+  openModal('Vincular autenticador', `
+    <p>Leia o QR Code com seu aplicativo autenticador ou use a chave manual.</p>
+    <img src="${qr.createDataURL(5, 20)}" alt="QR Code para cadastrar o autenticador">
+    <label for="totpManualKey">Chave manual</label>
+    <input type="text" id="totpManualKey" value="${esc(enrollment.secret)}" readonly>
+    <label for="setupTotpCode">Código de seis dígitos</label>
+    <input type="text" id="setupTotpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+  `, async () => {
+    const result = await api('confirmTwoFactor', { method: 'POST', data: { code: $('#setupTotpCode').value.trim() } });
+    openModal('Guarde seus códigos de recuperação', `
+      <p>Cada código pode substituir o autenticador uma única vez. Copie e guarde os códigos agora.</p>
+      <textarea readonly aria-label="Códigos de recuperação">${esc(result.recoveryCodes.join('\n'))}</textarea>
+    `, () => false, 'Fechar');
+    return true;
+  }, 'Ativar');
+}
+
+$('#btnSecurity').onclick = async () => {
+  try {
+    const { enabled } = await api('twoFactorStatus');
+    openModal('Autenticação em dois fatores', `
+      <p>Autenticador ${enabled ? 'ativo' : 'desativado'}.</p>
+      <label for="totpPassword">Senha atual</label>
+      <input type="password" id="totpPassword" autocomplete="current-password">
+      ${enabled ? `<label for="disableTotpCode">Código do autenticador ou de recuperação</label>
+        <input type="text" id="disableTotpCode" autocomplete="one-time-code" maxlength="24">` : ''}
+    `, async () => {
+      const password = $('#totpPassword').value;
+      if (enabled) {
+        await api('disableTwoFactor', { method: 'POST', data: { password, code: $('#disableTotpCode').value.trim() } });
+        toast('Autenticador desativado.');
+        return false;
+      }
+      const enrollment = await api('beginTwoFactor', { method: 'POST', data: { password } });
+      showFactorEnrollment(enrollment);
+      return true;
+    }, enabled ? 'Desativar' : 'Configurar');
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
 
 $('#btnLogout').onclick = async () => { try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
 $('#btnNewFolder').onclick = () => {

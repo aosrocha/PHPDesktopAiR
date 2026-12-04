@@ -102,3 +102,13 @@ CREATE TABLE IF NOT EXISTS access_group_locations (
     FOREIGN KEY (group_id) REFERENCES access_groups(id) ON DELETE CASCADE,
     FOREIGN KEY (location_id) REFERENCES group_locations(location_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_totp (
+    user_id BIGINT UNSIGNED PRIMARY KEY,
+    encrypted_secret VARCHAR(128) NOT NULL,
+    last_step BIGINT NOT NULL,
+    recovery_hashes JSON NOT NULL,
+    failures INT NOT NULL DEFAULT 0,
+    blocked_until BIGINT NOT NULL DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
