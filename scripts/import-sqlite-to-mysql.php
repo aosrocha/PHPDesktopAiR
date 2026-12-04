@@ -12,7 +12,7 @@ $tables = [
 ];
 
 try {
-    $source = $argv[1] ?? dirname(__DIR__) . '/config/filemanager.sqlite';
+    $source = $argv[1] ?? Database::sqlitePath(dirname(__DIR__) . '/config/filemanager.sqlite');
     if (!is_file($source)) throw new RuntimeException('O arquivo SQLite de origem não existe.');
     $sqlite = Database::sqlite($source);
     $sqlite->exec('PRAGMA query_only=ON');

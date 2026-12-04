@@ -88,45 +88,38 @@ php scripts/create-test-users.php
 O comando imprime uma senha aleatória para cada conta nova. Contas com os
 mesmos nomes são preservadas em execuções posteriores.
 
-## Usar MySQL ou MariaDB
+## Banco de dados no LampRabit ou Wamp
 
-O SQLite continua sendo o padrão. Para testar a outra conexão, crie um banco
-vazio e habilite `pdo_mysql` no PHP. Para importar dados existentes, mantenha
-habilitado também o `pdo_sqlite`.
+1. Copie `config/database.example.php` para `config/database.local.php`
+   e preencha as credenciais do banco. O arquivo local é ignorado pelo Git.
+2. No PHP, habilite `pdo_sqlite` e, para usar MySQL ou MariaDB, `pdo_mysql`.
+   Mantenha `public/` como raiz do site no servidor.
+3. Para usar MySQL, crie o banco `phpfileman` no phpMyAdmin e importe
+   `database/mysql.sql` na aba **Importar**. Se o esquema preliminar já
+   estiver instalado, acrescente a coluna `options_json JSON NULL` em
+   `locations`, caso ela ainda não exista.
 
-No PowerShell, configure o ambiente do processo que executará o PHP:
+| `driver` | Comportamento |
+| --- | --- |
+| `auto` | Usa o MySQL quando o banco configurado existe. Usa o SQLite se o MySQL retornar banco inexistente. |
+| `sqlite` | Usa o caminho em `sqlite_file` sem tentar conectar ao MySQL. |
+| `mysql` | Exige que o banco MySQL configurado exista. |
 
-```powershell
-$env:PHPFILEMAN_MYSQL_DSN = 'mysql:host=127.0.0.1;port=3306;dbname=phpfileman;charset=utf8mb4'
-$env:PHPFILEMAN_MYSQL_USER = 'phpfileman'
-$env:PHPFILEMAN_MYSQL_PASSWORD = '<senha>'
-php scripts/setup-mysql.php
-```
+Em modo automático, falhas de senha, permissão ou conexão aparecem
+como erro para evitar gravações no banco errado. Sem o arquivo local,
+instalações com as variáveis `PHPFILEMAN_MYSQL_*` continuam compatíveis.
+Instalações sem configuração continuam usando o SQLite. Ao alternar o
+banco é preciso entrar novamente.
 
-Se quiser aproveitar as contas de teste e os dados atuais, execute o comando
-a seguir **antes do primeiro acesso pelo navegador**, com a instalação de
-origem parada:
+### Transferir dados do SQLite
 
-```powershell
-php scripts/import-sqlite-to-mysql.php
-```
-
-A importação exige um destino vazio e lê `config/filemanager.sqlite`.
-Você também pode informar outro arquivo SQLite como primeiro argumento.
-São copiados usuários e hashes de senha, locais, cotas, permissões,
-ícones e links de mídia. Os arquivos físicos continuam no mesmo lugar.
-Em caso de erro na importação, o destino reverte a operação.
-
-Para usar o banco configurado, inicie o PHP no mesmo ambiente:
-
-```powershell
-php -S 127.0.0.1:8000 -t public
-```
-
-Se o servidor for Apache ou outro serviço, defina as variáveis de ambiente
-para o processo do PHP desse serviço. Reinicie sem
-`PHPFILEMAN_MYSQL_DSN` para voltar ao SQLite. Alterações feitas depois da
-troca ficam no banco que estava em uso.
+A importação do esquema pelo phpMyAdmin cria as tabelas. Para copiar os
+dados de teste existentes, execute `php scripts/import-sqlite-to-mysql.php`
+antes do primeiro acesso ao banco novo, com o sistema parado e o destino
+vazio. O comando lê o caminho SQLite configurado e também aceita outro
+arquivo SQLite como primeiro argumento. Ele preserva contas e hashes de
+senha, locais, cotas, permissões, ícones e links de mídia. Os arquivos
+físicos continuam no mesmo lugar.
 
 ## Compartilhar pela interface
 

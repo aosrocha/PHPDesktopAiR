@@ -18,8 +18,6 @@ header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 
 $DB = dirname(__DIR__) . '/config/filemanager.sqlite';
-$auth = new Auth($DB);
-$fm   = new FileManager();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
@@ -58,7 +56,7 @@ if (PHP_SAPI === 'cli-server' && $action === '') {
 }
 
 $publicShare = $action === 'publicShare' || $action === 'publicMedia';
-$userId = $publicShare ? null : Auth::userID();
+$userId = null;
 
 function body(): array
 {
@@ -87,6 +85,16 @@ function needAdmin(): void
 
 $storageLock = null;
 try {
+    $auth = new Auth($DB);
+    $fm = new FileManager();
+    if (!$publicShare) {
+        Auth::startSession();
+        $databaseKey = Database::sessionKey($DB);
+        if (($_SESSION['databaseKey'] ?? null) !== $databaseKey) {
+            $_SESSION = ['databaseKey' => $databaseKey];
+        }
+        $userId = Auth::userID();
+    }
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if ($userId !== null && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
