@@ -384,6 +384,20 @@ try {
             break;
         }
 
+        case 'preview': {
+            needLogin();
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            if ($method !== 'GET' && $method !== 'HEAD') {
+                header('Allow: GET, HEAD');
+                throw new FileManagerException('Método inválido para visualizar arquivos.', 405);
+            }
+            $range = $method === 'HEAD' || isset($_SERVER['HTTP_IF_RANGE'])
+                ? null : ($_SERVER['HTTP_RANGE'] ?? null);
+            session_write_close();
+            $fm->sendPreview((string)($_GET['path'] ?? ''), $userId, $method === 'HEAD', $range);
+            break;
+        }
+
         case 'download': {
             needLogin();
             header('Content-Type: application/octet-stream'); // sobrescrito dentro de sendDownload

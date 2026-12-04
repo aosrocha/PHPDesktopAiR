@@ -123,3 +123,11 @@ O limite inclui as subpastas pessoais. Ele é conferido ao enviar, gravar ou
 mover arquivos para a pasta. Reduzir a cota abaixo do espaço já usado
 preserva os arquivos e bloqueia novas gravações que aumentem o uso.
 Locais públicos e compartilhamentos recebidos ficam fora dessa cota.
+
+## Visualização de arquivos
+
+Clique no nome do arquivo ou em **Visualizar**. Imagens, PDFs, áudios e
+vídeos em formatos compatíveis abrem em uma janela do gerenciador.
+O áudio e o vídeo usam os controles do navegador. O suporte a codecs e
+ao visualizador de PDF depende do navegador. A janela oferece o link
+**Baixar arquivo**, e a edição de texto continua disponível.

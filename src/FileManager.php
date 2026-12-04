@@ -1004,6 +1004,82 @@ class FileManager
         $entries[$entry] = true;
     }
 
+    public function sendPreview(string $vpath, int $userId, bool $head, ?string $range): void
+    {
+        [$location, , $path] = $this->resolveVirtualPath($vpath, $userId);
+        $root = realpath($location->path);
+        if ($root === false || !is_file($path) || !$this->isInsideMount($path, $root)) {
+            throw new FileManagerException('Arquivo indisponível para visualização.', 404);
+        }
+
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+        $supported = [
+            'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/x-ms-bmp',
+            'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/vnd.wave',
+            'audio/flac', 'audio/x-flac', 'audio/aac', 'audio/webm',
+            'video/mp4', 'video/webm', 'video/ogg', 'video/quicktime', 'video/x-matroska',
+            'application/pdf',
+        ];
+        if (!in_array($mime, $supported, true)) {
+            throw new FileManagerException('O formato não tem visualização integrada.', 415);
+        }
+        $stream = fopen($path, 'rb');
+        if ($stream === false) {
+            throw new FileManagerException('Não foi possível abrir o arquivo.', 404);
+        }
+        try {
+            $stat = fstat($stream);
+            if ($stat === false) {
+                throw new FileManagerException('Não foi possível medir o arquivo.', 500);
+            }
+            $size = $stat['size'];
+            $interval = $range === null ? null : $this->previewRange($range, $size);
+            [$start, $end] = $interval ?? [0, $size - 1];
+            if ($start !== 0 && !$head && fseek($stream, $start) !== 0) {
+                throw new FileManagerException('Não foi possível abrir este trecho do arquivo.', 500);
+            }
+            $remaining = $end - $start + 1;
+            header('Content-Type: ' . $mime);
+            header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode(basename($path)));
+            header('Content-Length: ' . $remaining);
+            header('Accept-Ranges: bytes');
+            header('X-Frame-Options: SAMEORIGIN');
+            header('X-Content-Type-Options: nosniff');
+            header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'");
+            if ($interval !== null) {
+                http_response_code(206);
+                header("Content-Range: bytes $start-$end/$size");
+            }
+            if ($head) return;
+
+            while ($remaining > 0 && !connection_aborted()) {
+                $chunk = fread($stream, min($remaining, 65536));
+                if ($chunk === false || $chunk === '') break;
+                echo $chunk;
+                $remaining -= strlen($chunk);
+            }
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /** @return array{int, int} */
+    private function previewRange(string $header, int $size): array
+    {
+        if ($size > 0 && preg_match('/^bytes=([0-9]*)-([0-9]*)$/D', trim($header), $match)) {
+            if ($match[1] === '' && (int)$match[2] > 0) {
+                return [max(0, $size - (int)$match[2]), $size - 1];
+            }
+            if ($match[1] !== '') {
+                $start = (int)$match[1];
+                $end = $match[2] === '' ? $size - 1 : min((int)$match[2], $size - 1);
+                if ($start <= $end) return [$start, $end];
+            }
+        }
+        header("Content-Range: bytes */$size");
+        throw new FileManagerException('Trecho de arquivo inválido.', 416);
+    }
+
     public function sendDownload(string $vpath, ?int $userId = null): void
     {
         [, , $real] = $this->resolveVirtualPath($vpath, $userId);

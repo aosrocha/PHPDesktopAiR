@@ -368,7 +368,48 @@ async function itemOp(op, it) {
   } catch (e) { toast(e.message, true); }
 }
 
+async function previewMedia(item) {
+  const path = encodeURIComponent(item.vpath);
+  const url = `${API}?action=preview&path=${path}`;
+  const response = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+  if (response.status === 415) return false;
+  if (!response.ok) throw new Error('Não foi possível abrir o arquivo.');
+  const mime = response.headers.get('Content-Type') || '';
+  const src = esc(url);
+  let player;
+  if (mime.startsWith('image/')) {
+    player = `<img src="${src}" alt="${esc(item.name)}">`;
+  } else if (mime.startsWith('audio/')) {
+    player = `<audio src="${src}" controls preload="metadata"></audio>`;
+  } else if (mime.startsWith('video/')) {
+    player = `<video src="${src}" controls playsinline preload="metadata"></video>`;
+  } else if (mime === 'application/pdf') {
+    player = `<iframe src="${src}" title="${esc(item.name)}"></iframe>`;
+  } else {
+    return false;
+  }
+
+  const download = esc(`${API}?action=download&path=${path}`);
+  openModal(item.name, `
+    <div class="media-preview">
+      ${player}
+      <p id="mediaError" class="hidden">O navegador não conseguiu abrir este arquivo.</p>
+      <a class="btn link" href="${download}">Baixar arquivo</a>
+    </div>`, () => false, 'Fechar');
+  const media = $('#modalBody').querySelector('img, audio, video');
+  if (media) {
+    media.onerror = () => $('#mediaError')?.classList.remove('hidden');
+  }
+  return true;
+}
+
 async function viewFile(it) {
+  try {
+    if (await previewMedia(it)) return;
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
   try {
     const f = await fetchJson(`?action=read&path=${encodeURIComponent(it.vpath)}`);
     if (f.isText) {
