@@ -342,7 +342,87 @@ $('#btnPublishMedia').onclick = () => {
     }, 'Criar link');
 };
 
+const itemContextMenu = $('#itemContextMenu');
+let itemContextTrigger = null;
+
+function contextActions(it, atRoot) {
+  const actions = [];
+  if (it.isDir) {
+    actions.push(['open', 'Abrir', '028-pasta.png']);
+    if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
+  } else {
+    actions.push(['download', 'Baixar', '119-baixar.png']);
+    if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
+  }
+  if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
+  if (it.writable !== false && !atRoot) {
+    if (it.isDir) actions.push(['icon', 'Alterar ícone']);
+    actions.push(['rename', 'Renomear', '112-lapis.png'], ['delete', 'Excluir', '095-remover.png']);
+  }
+  return actions;
+}
+
+function closeItemContextMenu(restoreFocus = false) {
+  if (itemContextMenu.hidden) return;
+  itemContextMenu.hidden = true;
+  if (restoreFocus) itemContextTrigger.focus({ preventScroll: true });
+  itemContextTrigger = null;
+}
+
+function openItemContextMenu(it, trigger, x, y) {
+  itemContextTrigger = trigger;
+  itemContextMenu.setAttribute('aria-label', `Ações para ${it.name}`);
+  itemContextMenu.replaceChildren(...contextActions(it, state.path === '/').map(([op, label, icon]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = op === 'delete' ? 'btn danger' : 'btn';
+    button.setAttribute('role', 'menuitem');
+    button.tabIndex = -1;
+    button.innerHTML = `<span class="menu-icon" aria-hidden="true">${icon ? uiIcon(icon) : ''}</span>${label}`;
+    button.onclick = () => {
+      closeItemContextMenu(true);
+      itemOp(op, it);
+    };
+    return button;
+  }));
+
+  itemContextMenu.hidden = false;
+  const { width, height } = itemContextMenu.getBoundingClientRect();
+  itemContextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
+  itemContextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
+  itemContextMenu.firstElementChild.focus({ preventScroll: true });
+}
+
+itemContextMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault();
+    closeItemContextMenu(true);
+    return;
+  }
+  const buttons = [...itemContextMenu.children];
+  const current = buttons.indexOf(document.activeElement);
+  const last = buttons.length - 1;
+  const positions = {
+    ArrowDown: current === last ? 0 : current + 1,
+    ArrowUp: current <= 0 ? last : current - 1,
+    Home: 0,
+    End: last,
+  };
+  if (!Object.hasOwn(positions, event.key)) return;
+  event.preventDefault();
+  buttons[positions[event.key]].focus();
+});
+
+document.addEventListener('pointerdown', event => {
+  if (!itemContextMenu.contains(event.target)) closeItemContextMenu();
+});
+window.addEventListener('resize', () => closeItemContextMenu(true));
+document.addEventListener('scroll', event => {
+  if (event.target !== itemContextMenu) closeItemContextMenu(true);
+}, true);
+
 function renderListing(items) {
+  closeItemContextMenu();
   const tbody = $('#listing tbody');
   tbody.innerHTML = '';
   $('#btnZip').disabled = true;
@@ -351,29 +431,13 @@ function renderListing(items) {
   for (const it of items) {
     const tr = document.createElement('tr');
     const roFlag = (it.mount && it.mount.access === 'RO') || it.writable === false;
-    let ops = '';
-    if (it.isDir) {
-      ops = `<button class="btn link" data-op="open">Abrir</button>
-             ${it.remote ? '' : `<button class="btn link" data-op="zip">${uiIcon('012-fecho-eclair.png')} ZIP</button>`}`;
-    } else {
-      ops = `<button class="btn link" data-op="download" title="Baixar" aria-label="Baixar">${uiIcon('119-baixar.png')}</button>
-             ${it.remote ? '' : `<button class="btn link" data-op="view" title="Visualizar" aria-label="Visualizar">${uiIcon('120-procurar.png')}</button>`}`;
-    }
-    if (it.canShare) {
-      ops += `<button class="btn link" data-op="share">${uiIcon('103-compartilhar.png')} Compartilhar</button>`;
-    }
-    if (it.writable !== false && state.path !== '/') {
-      if (it.isDir) ops += '<button class="btn link" data-op="icon">Alterar ícone</button>';
-      ops += `<button class="btn link" data-op="rename" title="Renomear" aria-label="Renomear">${uiIcon('112-lapis.png')}</button>
-              <button class="btn link danger" data-op="delete" title="Excluir" aria-label="Excluir">${uiIcon('095-remover.png')}</button>`;
-    }
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
-      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon, it.receivedShare) : fileIcon(it.name)} ${esc(it.name)}
-        ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
+      <td><button type="button" class="item-name" aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu">
+        ${it.isDir ? folderIcon(it.name, it.icon, it.receivedShare) : fileIcon(it.name)} ${esc(it.name)}
+      </button> ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
-      <td>${fmtDate(it.mtime)}</td>
-      <td>${ops}</td>`;
+      <td>${fmtDate(it.mtime)}</td>`;
     const checkbox = tr.querySelector('input');
     checkbox.value = it.vpath;
     checkbox.dataset.file = String(!it.isDir);
@@ -383,9 +447,22 @@ function renderListing(items) {
       $('#btnZip').disabled = selected.length === 0;
       $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
     };
-    tr.querySelector('.name-cell').onclick = () => itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
-    tr.querySelectorAll('[data-op]').forEach(btn => {
-      btn.onclick = () => itemOp(btn.dataset.op, it);
+    const name = tr.querySelector('.item-name');
+    name.onclick = () => itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
+    tr.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      if (event.clientX || event.clientY) {
+        openItemContextMenu(it, name, event.clientX, event.clientY);
+      } else {
+        const { left, bottom } = name.getBoundingClientRect();
+        openItemContextMenu(it, name, left, bottom);
+      }
+    });
+    name.addEventListener('keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      const { left, bottom } = name.getBoundingClientRect();
+      openItemContextMenu(it, name, left, bottom);
     });
     tbody.appendChild(tr);
   }
@@ -393,6 +470,7 @@ function renderListing(items) {
 
 // ---------- navegação ----------
 async function navigate(vpath) {
+  closeItemContextMenu();
   state.path = vpath;
   const playlistButton = $('#btnPlaylist');
   playlistButton.classList.add('hidden');

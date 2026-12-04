@@ -68,8 +68,16 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
 .listing tr:last-child td { border-bottom: none; }
 .listing tbody tr:hover { background: var(--hover); }
 .listing .num { text-align: right; }
-.listing .ops-col { width: 200px; }
-.listing .name-cell { cursor: pointer; color: var(--text); }
+.listing .item-name { border: 0; background: transparent; padding: 0; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; }
+.item-context-menu { position: fixed; z-index: 40; width: max-content;
+  max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto;
+  padding: .25rem; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.item-context-menu .btn { width: 100%; display: flex; align-items: center; gap: .5rem;
+  text-align: left; border-color: transparent; background: transparent; }
+.item-context-menu .btn:hover, .item-context-menu .btn:focus-visible { background: var(--hover); }
+.item-context-menu .menu-icon { width: 1.25rem; flex-shrink: 0; }
 .listing .ro-flag { font-size: .65rem; color: var(--muted); border: 1px solid var(--border);
   border-radius: 4px; padding: 0 .3rem; margin-left: .4rem; }
 
