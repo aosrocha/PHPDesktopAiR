@@ -85,6 +85,19 @@ class FileManager
             icon TEXT NOT NULL
         );
         SQL);
+        if (!$this->hasLocationOptionsColumn()) {
+            try {
+                $this->db()->exec("ALTER TABLE locations ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}'");
+            } catch (PDOException $e) {
+                if (!$this->hasLocationOptionsColumn()) throw $e;
+            }
+        }
+    }
+
+    private function hasLocationOptionsColumn(): bool
+    {
+        $columns = $this->db()->query('PRAGMA table_info(locations)')->fetchAll(PDO::FETCH_ASSOC);
+        return in_array('options_json', array_column($columns, 'name'), true);
     }
 
     /** Registra o local pessoal depois de criar a estrutura no disco. */
@@ -143,7 +156,7 @@ class FileManager
             $stmt = $this->db()->query('SELECT * FROM locations ORDER BY name');
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $loc = $this->locationFromRow($row);
-                if ($loc->id !== '') $merged[$loc->id] = $loc;
+                if ($loc->id !== '' && $loc->path !== '') $merged[$loc->id] = $loc;
             }
         } catch (Throwable $e) {
             // BD indisponível: segue só com JSON
@@ -183,6 +196,7 @@ class FileManager
 
     private function locationFromRow(array $row): FileLocation
     {
+        $options = json_decode($row['options_json'], true, 512, JSON_THROW_ON_ERROR);
         return new FileLocation([
             'id'          => $row['id'],
             'name'        => $row['name'],
@@ -193,7 +207,7 @@ class FileManager
             'userID'      => $row['userID'],
             'limitKB'     => $row['limitKB'],
             'ownerUserID' => $row['ownerUserID'],
-        ], $this->configDir);
+        ] + $options, $this->configDir);
     }
 
     // ------------------------------------------------------------------
@@ -222,27 +236,118 @@ class FileManager
             throw new FileManagerException('Local requer um "path" real.');
         }
 
-        $sql = 'INSERT INTO locations (id,name,type,path,access,shared,userID,limitKB,ownerUserID)
-                VALUES (:id,:name,:type,:path,:access,:shared,:userID,:limitKB,:ownerUserID)
+        $this->saveLocation($loc, $cfg);
+        return $loc;
+    }
+
+    private function saveLocation(FileLocation $loc, array $cfg): void
+    {
+        $options = array_intersect_key($cfg, array_flip(['pathWindows', 'pathUnix', 'sharedWith']));
+        $sql = 'INSERT INTO locations (id,name,type,path,access,shared,userID,limitKB,ownerUserID,options_json)
+                VALUES (:id,:name,:type,:path,:access,:shared,:userID,:limitKB,:ownerUserID,:options)
                 ON CONFLICT(id) DO UPDATE SET
                     name=excluded.name, type=excluded.type, path=excluded.path,
                     access=excluded.access, shared=excluded.shared,
                     userID=excluded.userID, limitKB=excluded.limitKB,
-                    ownerUserID=excluded.ownerUserID';
+                    ownerUserID=excluded.ownerUserID, options_json=excluded.options_json';
         $st = $this->db()->prepare($sql);
         $st->execute([
             ':id'         => $loc->id,
             ':name'       => $loc->name,
             ':type'       => $loc->type,
-            ':path'       => $loc->rawPath,
+            ':path'       => (string)($cfg['path'] ?? ''),
             ':access'     => $loc->access,
             ':shared'     => (int)$loc->shared,
             ':userID'     => $loc->userID,
             ':limitKB'    => $loc->limitKB,
             ':ownerUserID'=> $loc->ownerUserID,
+            ':options'    => json_encode($options, JSON_THROW_ON_ERROR),
         ]);
-        $this->locations = null; // invalida cache
-        return $loc;
+        $this->locations = null;
+    }
+
+    public function migratePrivateLocations(): int
+    {
+        if (!is_file($this->configJson)) return 0;
+        $original = file_get_contents($this->configJson);
+        if ($original === false) {
+            throw new FileManagerException('Não foi possível ler locations.json.');
+        }
+        $config = json_decode($original, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($config)) {
+            throw new FileManagerException('Formato inválido no locations.json.');
+        }
+        $wrapped = array_key_exists('locations', $config);
+        $list = $wrapped ? $config['locations'] : $config;
+        if (!is_array($list)) {
+            throw new FileManagerException('A lista de locais é inválida.');
+        }
+
+        $public = [];
+        $private = [];
+        $ids = [];
+        foreach ($list as $cfg) {
+            if (!is_array($cfg)) {
+                $public[] = $cfg;
+                continue;
+            }
+            $loc = new FileLocation($cfg, $this->configDir);
+            if ($loc->id === '' || isset($ids[$loc->id])) {
+                throw new FileManagerException('A migração requer um ID válido e único para cada local.');
+            }
+            $ids[$loc->id] = true;
+            if ($loc->isSystemFolder() || $loc->shared) {
+                $public[] = $cfg;
+                continue;
+            }
+            if (str_starts_with($loc->id, 'pessoal-') || str_starts_with($loc->id, 'compartilhado-')) {
+                throw new FileManagerException("ID reservado em locations.json: {$loc->id}.");
+            }
+            $private[] = [$loc, $cfg];
+        }
+        if ($private === []) return 0;
+
+        if ($wrapped) {
+            $config['locations'] = $public;
+        } else {
+            $config = $public;
+        }
+        $json = json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
+            | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+        $temp = tempnam($this->configDir, 'locations-');
+        if ($temp === false) {
+            throw new FileManagerException('Não foi possível preparar o novo locations.json.');
+        }
+        try {
+            if (file_put_contents($temp, $json) !== strlen($json)) {
+                throw new FileManagerException('Não foi possível gravar o novo locations.json.');
+            }
+            if (PHP_OS_FAMILY !== 'Windows') {
+                $permissions = fileperms($this->configJson);
+                if ($permissions === false || !chmod($temp, $permissions & 0777)) {
+                    throw new FileManagerException('Não foi possível preservar as permissões de locations.json.');
+                }
+            }
+            $db = $this->db();
+            $db->beginTransaction();
+            try {
+                foreach ($private as [$loc, $cfg]) {
+                    $this->saveLocation($loc, $cfg);
+                }
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
+            if (file_get_contents($this->configJson) !== $original || !@rename($temp, $this->configJson)) {
+                throw new FileManagerException(
+                    'Os locais foram copiados para o banco, mas o JSON não foi substituído. Confira o arquivo e execute novamente.'
+                );
+            }
+        } finally {
+            if (is_file($temp)) unlink($temp);
+        }
+        return count($private);
     }
 
     public function removeLocation(string $id): bool

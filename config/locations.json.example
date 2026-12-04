@@ -1,5 +1,5 @@
 {
-    "_comentario": "Caminhos relativos usam a pasta config/. Em Windows é usado pathWindows; em Linux e FreeBSD é usado pathUnix. Se o campo correspondente estiver ausente ou vazio, é usado path. Locais com o mesmo id no JSON têm prioridade sobre o SQLite.",
+    "_comentario": "Use este arquivo para locais disponíveis para todos. Caminhos relativos usam a pasta config/. Em Windows é usado pathWindows; em Linux e FreeBSD é usado pathUnix. Se o campo correspondente estiver ausente ou vazio, é usado path.",
     "locations": [
         {
             "id": "docs",
@@ -13,19 +13,6 @@
             "ownerUserID": null,
             "pathWindows": "..\\data\\docs",
             "pathUnix": "../data/docs"
-        },
-        {
-            "id": "projetos",
-            "name": "Projetos",
-            "type": "local",
-            "path": "../data/projetos",
-            "access": "RW",
-            "shared": false,
-            "userID": 1,
-            "limitKB": 0,
-            "ownerUserID": null,
-            "pathWindows": "..\\data\\projetos",
-            "pathUnix": "../data/projetos"
         },
         {
             "id": "upload",

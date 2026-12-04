@@ -53,17 +53,24 @@ usar barras normais ou barras invertidas duplicadas no JSON, por exemplo
 do teste e conceda ao usuário que executa o PHP acesso de leitura e, para
 locais `RW`, de escrita.
 
-## Compartilhar um local com usuários específicos
+## Migrar locais privados do JSON
 
-Abra **Usuários** como administrador para consultar os IDs das contas.
-No objeto do local em `config/locations.json`, coloque o ID do dono em
-`userID`, defina `shared` como `false` e liste os destinatários em
-`sharedWith`. Por exemplo, com `"userID": 1, "shared": false, "sharedWith": [2, 3]`,
-os usuários 2 e 3 podem navegar e baixar arquivos. O dono mantém o acesso
-definido em `access`. Para revogar o acesso, retire o ID de `sharedWith`.
+Para transferir os locais privados de uma instalação existente ao SQLite,
+execute na pasta do projeto:
 
-Locais do sistema (`userID` vazio ou zero) são visíveis para todos.
-Locais com `shared: true` mantêm o compartilhamento geral.
+```powershell
+php scripts/migrate-private-locations.php
+```
+
+O comando preserva IDs, cotas, caminhos por sistema operacional e
+destinatários antigos de `sharedWith`. O SQLite é atualizado antes da
+substituição de `locations.json`. Se o mesmo ID existir nas duas fontes,
+a definição do JSON prevalece, conforme a regra anterior. Os arquivos
+das pastas continuam em seus caminhos originais.
+
+Depois da migração, mantenha no JSON os locais disponíveis para todos.
+Use **Locais** para cadastrar novos locais privados no banco e
+**Compartilhar** para definir os destinatários pela interface.
 
 ## Pastas pessoais e contas de teste
 
