@@ -97,8 +97,27 @@ const fileIcons = new Map([
 ].flatMap(([extensions, filename]) => extensions.split(' ').map(ext => [ext, filename])));
 
 function fileIcon(name) {
-  const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
-  return uiIcon(fileIcons.get(extension) ?? '129-arquivo.png');
+  return uiIcon(fileIcons.get(fileExtension(name)) ?? '129-arquivo.png');
+}
+
+function fileExtension(name) {
+  return name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+}
+
+const audioExtensions = new Set(['mp3', 'wav', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'weba']);
+const videoExtensions = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mov', 'mkv']);
+const trackOrder = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+
+function folderPlaylist(items) {
+  return items
+    .filter(item => !item.isDir && item.readable !== false)
+    .flatMap(item => {
+      const extension = fileExtension(item.name);
+      if (audioExtensions.has(extension)) return [{ ...item, kind: 'audio' }];
+      if (videoExtensions.has(extension)) return [{ ...item, kind: 'video' }];
+      return [];
+    })
+    .sort((a, b) => trackOrder.compare(a.name, b.name));
 }
 
 function folderIconPicker(selected = null, name = '') {
@@ -118,6 +137,7 @@ function joinV(base, name) {
 // ---------- modal ----------
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   $('#modalTitle').textContent = title;
+  $('#modalBody').querySelector('audio, video')?.pause();
   $('#modalBody').innerHTML = bodyHtml;
   $('#modalOk').textContent = okLabel;
   $('#modal').classList.remove('hidden');
@@ -140,7 +160,11 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   const first = $('#modalBody').querySelector('input,textarea,select');
   if (first) first.focus();
 }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; }
+function closeModal() {
+  $('#modalBody').querySelector('audio, video')?.pause();
+  $('#modal').classList.add('hidden');
+  $('#modalBody').innerHTML = '';
+}
 
 // ---------- estado ----------
 const state = {
@@ -288,11 +312,20 @@ function renderListing(items) {
 // ---------- navegação ----------
 async function navigate(vpath) {
   state.path = vpath;
+  const playlistButton = $('#btnPlaylist');
+  playlistButton.classList.add('hidden');
+  playlistButton.onclick = null;
   renderBreadcrumbs();
   try {
     const data = await fetchJson(`?action=list&path=${encodeURIComponent(vpath)}`);
+    if (state.path !== vpath) return;
     renderListing(data.items);
     renderQuota(data.quota);
+    const playlist = folderPlaylist(data.items);
+    if (playlist.length > 0) {
+      playlistButton.classList.remove('hidden');
+      playlistButton.onclick = () => openPlaylist(playlist);
+    }
     const rootId = vpath.split('/')[1];
     if (rootId) { state.expanded.add(rootId); }
     await renderTree();
@@ -368,6 +401,66 @@ async function itemOp(op, it) {
   } catch (e) { toast(e.message, true); }
 }
 
+function playbackElement(kind, url) {
+  const src = esc(url);
+  return kind === 'audio'
+    ? `<audio src="${src}" controls preload="metadata"></audio>`
+    : `<video src="${src}" controls playsinline preload="metadata"></video>`;
+}
+
+function openPlaylist(tracks) {
+  openModal('Playlist da pasta', `
+    <div class="media-preview folder-playlist">
+      <div id="playlistPlayer" class="playlist-player"></div>
+      <p id="playlistError" class="hidden" role="status">O navegador não conseguiu reproduzir este arquivo. Escolha outra faixa ou baixe o arquivo.</p>
+      <div class="playlist-controls">
+        <button type="button" class="btn" id="playlistPrevious">Anterior</button>
+        <button type="button" class="btn" id="playlistNext">Próximo</button>
+        <a class="btn link" id="playlistDownload">Baixar faixa</a>
+      </div>
+      <label for="playlistTrack">Faixa</label>
+      <select id="playlistTrack">
+        ${tracks.map((track, index) => `<option value="${index}">${index + 1}. ${esc(track.name)}</option>`).join('')}
+      </select>
+    </div>`, () => false, 'Fechar');
+
+  const host = $('#playlistPlayer');
+  const select = $('#playlistTrack');
+  const previous = $('#playlistPrevious');
+  const next = $('#playlistNext');
+  const error = $('#playlistError');
+  const download = $('#playlistDownload');
+  let current = 0;
+
+  function load(index) {
+    if (index < 0 || index >= tracks.length) return;
+    host.querySelector('audio, video')?.pause();
+    current = index;
+    const track = tracks[index];
+    select.value = String(index);
+    previous.disabled = index === 0;
+    next.disabled = index === tracks.length - 1;
+    const path = encodeURIComponent(track.vpath);
+    download.href = `${API}?action=download&path=${path}`;
+    error.classList.add('hidden');
+    host.innerHTML = playbackElement(track.kind, `${API}?action=preview&path=${path}`);
+    const player = host.firstElementChild;
+    player.onerror = () => {
+      if (player.isConnected) error.classList.remove('hidden');
+    };
+    player.onended = () => {
+      if (player.isConnected) load(index + 1);
+    };
+    // Se a reprodução automática for bloqueada, os controles nativos continuam disponíveis.
+    player.play().catch(() => {});
+  }
+
+  previous.onclick = () => load(current - 1);
+  next.onclick = () => load(current + 1);
+  select.onchange = () => load(Number(select.value));
+  load(0);
+}
+
 async function previewMedia(item) {
   const path = encodeURIComponent(item.vpath);
   const url = `${API}?action=preview&path=${path}`;
@@ -379,10 +472,8 @@ async function previewMedia(item) {
   let player;
   if (mime.startsWith('image/')) {
     player = `<img src="${src}" alt="${esc(item.name)}">`;
-  } else if (mime.startsWith('audio/')) {
-    player = `<audio src="${src}" controls preload="metadata"></audio>`;
-  } else if (mime.startsWith('video/')) {
-    player = `<video src="${src}" controls playsinline preload="metadata"></video>`;
+  } else if (mime.startsWith('audio/') || mime.startsWith('video/')) {
+    player = playbackElement(mime.split('/')[0], url);
   } else if (mime === 'application/pdf') {
     player = `<iframe src="${src}" title="${esc(item.name)}"></iframe>`;
   } else {

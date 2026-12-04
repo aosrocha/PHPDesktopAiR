@@ -131,3 +131,11 @@ vídeos em formatos compatíveis abrem em uma janela do gerenciador.
 O áudio e o vídeo usam os controles do navegador. O suporte a codecs e
 ao visualizador de PDF depende do navegador. A janela oferece o link
 **Baixar arquivo**, e a edição de texto continua disponível.
+
+## Reproduzir uma pasta
+
+Abra uma pasta com áudios ou vídeos e clique em **Reproduzir pasta**.
+A lista inclui os arquivos de mídia diretamente na pasta e os ordena
+pelo nome, em ordem numérica quando houver números. Use **Anterior**,
+**Próximo** ou a caixa **Faixa** para navegar. Ao terminar uma faixa,
+a próxima começa automaticamente se o navegador permitir.

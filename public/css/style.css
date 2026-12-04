@@ -138,3 +138,17 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+
+.playlist-player {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+.playlist-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+}
+.folder-playlist p { margin: 0; }
+.folder-playlist label { justify-self: start; margin: 0; }
