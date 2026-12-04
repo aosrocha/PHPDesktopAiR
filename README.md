@@ -111,15 +111,23 @@ instalações com as variáveis `PHPFILEMAN_MYSQL_*` continuam compatíveis.
 Instalações sem configuração continuam usando o SQLite. Ao alternar o
 banco é preciso entrar novamente.
 
-### Transferir dados do SQLite
+### Transferir dados do SQLite pelo navegador
 
-A importação do esquema pelo phpMyAdmin cria as tabelas. Para copiar os
-dados de teste existentes, execute `php scripts/import-sqlite-to-mysql.php`
-antes do primeiro acesso ao banco novo, com o sistema parado e o destino
-vazio. O comando lê o caminho SQLite configurado e também aceita outro
-arquivo SQLite como primeiro argumento. Ele preserva contas e hashes de
-senha, locais, cotas, permissões, ícones e links de mídia. Os arquivos
-físicos continuam no mesmo lugar.
+1. Importe `database/mysql.sql` no phpMyAdmin para preparar um banco vazio.
+   Mantenha o PHPFileMan no modo `sqlite` até concluir a importação, para que
+   a aplicação ainda não crie uma conta padrão no destino.
+2. No próprio computador do servidor, abra
+   `/import-sqlite-to-mysql.php` no mesmo endereço do PHPFileMan.
+   Informe as credenciais de um administrador do SQLite e clique em
+   **Importar**. A página exibe o total copiado por tabela.
+3. Altere `driver` para `auto` ou `mysql` em `config/database.local.php`
+   e entre novamente.
+
+O importador preserva contas e hashes de senha, locais, cotas, permissões,
+ícones e links de mídia. Os arquivos físicos continuam no mesmo lugar.
+Se o destino já contém dados, o importador pede outro banco vazio.
+Também é possível usar `php scripts/import-sqlite-to-mysql.php` pelo
+terminal, com um caminho SQLite alternativo como argumento opcional.
 
 ## Compartilhar pela interface
 

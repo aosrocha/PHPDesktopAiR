@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Database.php';
+
+final class SqliteImport
+{
+    private const TABLES = [
+        'users' => 'id,username,password,is_admin,created_at',
+        'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',
+        'folder_recipients' => 'owner_id,location_id,relative_path,recipient_id,real_path',
+        'folder_icons' => 'folder_path,icon',
+        'media_shares' => 'token,owner_id,title,items',
+    ];
+
+    public static function source(): string
+    {
+        return Database::sqlitePath(dirname(__DIR__) . '/config/filemanager.sqlite');
+    }
+
+    public static function run(string $source, ?array $admin = null): array
+    {
+        if (!is_file($source)) throw new RuntimeException('O arquivo SQLite de origem não existe.');
+        $sqlite = Database::sqlite($source);
+        $sqlite->exec('PRAGMA query_only=ON');
+        $sqlite->beginTransaction();
+        $mysql = null;
+        try {
+            $existing = $sqlite->query(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('users', $existing, true)) {
+                throw new RuntimeException('O SQLite de origem não contém a tabela de usuários.');
+            }
+            if ($admin !== null) {
+                $st = $sqlite->prepare('SELECT password FROM users WHERE username = ? AND is_admin = 1');
+                $st->execute([$admin['username']]);
+                $hash = $st->fetchColumn();
+                if (!is_string($hash) || !password_verify($admin['password'], $hash)) {
+                    throw new RuntimeException('Informe as credenciais de um administrador do SQLite.', 403);
+                }
+            }
+
+            $mysql = Database::mysql();
+            $mysql->beginTransaction();
+            foreach (array_keys(self::TABLES) as $table) {
+                if ((int)$mysql->query("SELECT COUNT(*) FROM $table")->fetchColumn() !== 0) {
+                    throw new RuntimeException(
+                        'O banco MySQL de destino já contém dados. Use um banco vazio para importar.',
+                        409
+                    );
+                }
+            }
+
+            $totals = [];
+            foreach (self::TABLES as $table => $fields) {
+                if (!in_array($table, $existing, true)) continue;
+                $columns = explode(',', $fields);
+                $order = $table === 'media_shares' ? ' ORDER BY rowid' : '';
+                $rows = $sqlite->query("SELECT * FROM $table$order");
+                $placeholders = implode(',', array_fill(0, count($columns), '?'));
+                $insert = $mysql->prepare("INSERT INTO $table ($fields) VALUES ($placeholders)");
+                $totals[$table] = 0;
+                while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
+                    $insert->execute(array_map(static fn(string $col) => $row[$col] ?? null, $columns));
+                    $totals[$table]++;
+                }
+                $rows->closeCursor();
+            }
+            $mysql->commit();
+            return $totals;
+        } finally {
+            if ($mysql !== null && $mysql->inTransaction()) $mysql->rollBack();
+            $sqlite->rollBack();
+        }
+    }
+}
