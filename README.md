@@ -270,3 +270,21 @@ pasta será recriada vazia, com as subpastas padrão.
 Pastas recebidas de outros usuários aparecem em azul na raiz virtual
 e na barra lateral. No MySQL ou MariaDB, importe novamente
 `database/mysql.sql` para acrescentar a tabela de situação das contas.
+
+## Abrir Minha pasta por WebDAV
+
+Em **Segurança → Acesso WebDAV**, informe um nome para o dispositivo e
+confirme sua senha atual. Copie a senha de aplicativo exibida e conecte
+um cliente WebDAV ao endereço mostrado, por exemplo
+`https://phpfileman.test/webdav.php/`. Use seu nome de usuário do
+PHPFileMan e a senha de aplicativo. Cada senha pode ser revogada nessa
+mesma tela.
+
+O serviço permite listar e baixar arquivos de **Minha pasta**. O PHP
+precisa da extensão DOM para ler pedidos XML de clientes WebDAV.
+Use HTTPS com um certificado aceito pelo Windows para mapear o endereço
+no Explorador. O HTTP é aceito apenas em conexões locais de loopback.
+[Documentação do redirecionador WebDAV do Windows](https://learn.microsoft.com/pt-br/iis/publish/using-webdav/using-the-webdav-redirector)
+
+Se a instalação usa MySQL ou MariaDB, importe novamente
+`database/mysql.sql` para acrescentar a tabela `dav_tokens`.

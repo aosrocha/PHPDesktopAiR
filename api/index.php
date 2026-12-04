@@ -11,6 +11,7 @@ ini_set('display_errors', '0');
 require_once dirname(__DIR__) . '/src/FileManager.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/TwoFactor.php';
+require_once dirname(__DIR__) . '/src/DavTokens.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 
@@ -29,6 +30,10 @@ $action = $_GET['action'] ?? $_POST['action'] ?? '';
  */
 if (PHP_SAPI === 'cli-server' && $action === '') {
     $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
+    if (preg_match('#^/webdav\.php(?:/|$)#', $reqPath)) {
+        require dirname(__DIR__) . '/public/webdav.php';
+        exit;
+    }
     if ($reqPath === '/') $reqPath = '/index.html';
     $candidate = realpath(dirname(__DIR__) . '/public' . $reqPath);
     $pubRoot   = realpath(dirname(__DIR__) . '/public');
@@ -173,6 +178,42 @@ try {
             }
             $auth->signIn($identity);
             echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            break;
+        }
+
+        case 'listDavTokens': {
+            needLogin();
+            $tokens = new DavTokens($DB);
+            echo json_encode(['ok' => true, 'tokens' => $tokens->list($userId)]);
+            break;
+        }
+
+        case 'createDavToken': {
+            needLogin();
+            $data = jsonPost();
+            $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+            $label = is_string($data['label'] ?? null) ? trim($data['label']) : '';
+            if ($label === '' || strlen($label) > 100) {
+                throw new FileManagerException('Informe um nome de até 100 bytes para a senha de aplicativo.', 400);
+            }
+            $identity = $auth->credentials(Auth::username(), $password);
+            if ($identity === null) throw new FileManagerException('Senha atual inválida.', 401);
+            $tokens = new DavTokens($DB);
+            $secret = $tokens->create($identity, $label);
+            http_response_code(201);
+            echo json_encode(['ok' => true, 'secret' => $secret, 'username' => $identity['username']]);
+            break;
+        }
+
+        case 'revokeDavToken': {
+            needLogin();
+            $data = jsonPost();
+            $id = $data['id'] ?? null;
+            $tokens = new DavTokens($DB);
+            if (!is_int($id) || !$tokens->revoke($userId, $id)) {
+                throw new FileManagerException('Senha de aplicativo não encontrada.', 404);
+            }
+            echo json_encode(['ok' => true]);
             break;
         }
 

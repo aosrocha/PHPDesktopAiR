@@ -1020,11 +1020,61 @@ function showFactorEnrollment(enrollment) {
   }, 'Ativar');
 }
 
+async function openWebDavSettings() {
+  try {
+    const { tokens } = await api('listDavTokens');
+    const url = new URL('webdav.php/', location.href).href;
+    const rows = tokens.map(token => `<li>${esc(token.label)}
+      <button type="button" class="btn link danger" data-dav-token="${Number(token.id)}">Revogar</button></li>`).join('');
+    openModal('Acesso WebDAV', `
+      <label for="davUrl">Endereço WebDAV · Minha pasta, somente leitura</label>
+      <input type="text" id="davUrl" readonly value="${esc(url)}">
+      ${rows ? `<ul>${rows}</ul>` : '<p>Nenhuma senha de aplicativo criada.</p>'}
+      <label for="davLabel">Nome do aplicativo ou dispositivo</label>
+      <input type="text" id="davLabel" maxlength="100" required>
+      <label for="davPassword">Senha atual do PHPFileMan</label>
+      <input type="password" id="davPassword" autocomplete="current-password" required>
+    `, async () => {
+      if (!$('#davLabel').reportValidity() || !$('#davPassword').reportValidity()) return true;
+      const submit = $('#modalOk');
+      submit.disabled = true;
+      try {
+        const { secret, username } = await api('createDavToken', {
+          method: 'POST', data: { label: $('#davLabel').value.trim(), password: $('#davPassword').value },
+        });
+        openModal('Senha de aplicativo WebDAV', `
+          <p>Use o usuário <strong>${esc(username)}</strong> no cliente WebDAV. Copie a senha agora.</p>
+          <label for="davSecret">Senha de aplicativo</label>
+          <input type="text" id="davSecret" readonly value="${esc(secret)}">
+        `, () => false, 'Fechar');
+        $('#davSecret').select();
+        return true;
+      } finally {
+        submit.disabled = false;
+      }
+    }, 'Gerar senha');
+    for (const button of $('#modalBody').querySelectorAll('[data-dav-token]')) {
+      button.onclick = async () => {
+        try {
+          await api('revokeDavToken', { method: 'POST', data: { id: Number(button.dataset.davToken) } });
+          toast('Senha de aplicativo revogada.');
+          if (button.isConnected) await openWebDavSettings();
+        } catch (error) {
+          toast(error.message, true);
+        }
+      };
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 $('#btnSecurity').onclick = async () => {
   try {
     const { enabled } = await api('twoFactorStatus');
     openModal('Autenticação em dois fatores', `
       <p>Autenticador ${enabled ? 'ativo' : 'desativado'}.</p>
+      <button type="button" id="btnWebDavSettings" class="btn">Acesso WebDAV</button>
       <label for="totpPassword">Senha atual</label>
       <input type="password" id="totpPassword" autocomplete="current-password">
       ${enabled ? `<label for="disableTotpCode">Código do autenticador ou de recuperação</label>
@@ -1040,6 +1090,7 @@ $('#btnSecurity').onclick = async () => {
       showFactorEnrollment(enrollment);
       return true;
     }, enabled ? 'Desativar' : 'Configurar');
+    $('#btnWebDavSettings').onclick = openWebDavSettings;
   } catch (e) {
     toast(e.message, true);
   }
