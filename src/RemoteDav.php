@@ -8,6 +8,7 @@ final class RemoteDav
     private PDO $db;
     private const CONFIG = __DIR__ . '/../config/webdav-servers.local.php';
     private const KEY = __DIR__ . '/../config/webdav.key';
+    private const CA_FILE = __DIR__ . '/../config/webdav-ca.pem';
 
     public function __construct(string $dbFile)
     {
@@ -211,7 +212,7 @@ final class RemoteDav
                 23 => 'não foi possível receber a resposta completa',
                 28 => 'o servidor excedeu o tempo de resposta',
                 35 => 'a negociação TLS falhou',
-                60, 77 => 'o PHP/cURL não conseguiu validar o certificado TLS. Confira o arquivo de certificados CA em curl.cainfo',
+                60, 77 => 'falha ao validar o TLS. Confira o certificado do servidor e o arquivo config/webdav-ca.pem ou a opção curl.cainfo',
                 default => 'a transferência falhou',
             };
             throw new FileManagerException("WebDAV: $reason (cURL {$response['error']}).", 502);
@@ -236,6 +237,8 @@ final class RemoteDav
                 CURLOPT_CUSTOMREQUEST => $method,
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
                 CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_PROXY => '',
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => $method === 'PROPFIND' ? 20 : 300,
@@ -252,6 +255,12 @@ final class RemoteDav
                     return fwrite($output, $data) ?: 0;
                 },
             ];
+            if (str_starts_with($url, 'https://') && file_exists(self::CA_FILE)) {
+                if (!is_file(self::CA_FILE) || !is_readable(self::CA_FILE)) {
+                    throw new FileManagerException('O PHP não conseguiu ler config/webdav-ca.pem.', 502);
+                }
+                $options[CURLOPT_CAINFO] = self::CA_FILE;
+            }
             if ($method === 'PROPFIND') {
                 $options[CURLOPT_HTTPHEADER] = ['Depth: 1', 'Content-Type: application/xml; charset=utf-8'];
                 $options[CURLOPT_POSTFIELDS] = '<?xml version="1.0" encoding="UTF-8"?>'

@@ -3,3 +3,4 @@
 /config/totp.key
 /config/webdav-servers.local.php
 /config/webdav.key
+/config/webdav-ca.pem

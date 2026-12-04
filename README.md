@@ -334,3 +334,15 @@ o e-mail cadastrado no serviço e uma senha de aplicativo gerada no Koofr.
 Se alterar a URL de um servidor autorizado, remova a montagem antiga e
 cadastre-a novamente para associar as credenciais ao novo endereço.
 [Configuração WebDAV do Koofr](https://koofr.eu/help/koofr_with_webdav/how-do-i-connect-a-service-to-koofr-through-webdav/)
+
+### Certificados HTTPS para WebDAV externo
+
+Se o PHP/cURL mostrar erro 60 ou 77, baixe o
+[pacote de autoridades certificadoras do cURL](https://curl.se/ca/cacert.pem)
+e salve-o como `config/webdav-ca.pem`. Abra novamente a montagem. Quando
+o arquivo existir, o conector WebDAV o usará na validação HTTPS. Caso
+contrário, usará os certificados já configurados no PHP/cURL.
+
+Para um servidor interno com autoridade certificadora própria, use
+um pacote PEM que contenha a autoridade aceita pela sua organização.
+O nome na URL deve corresponder ao certificado do servidor.
