@@ -1,5 +1,9 @@
 'use strict';
 
+if (window.self !== window.top) {
+  document.body.classList.add('share-embedded');
+}
+
 const byId = id => document.getElementById(id);
 const statusLine = byId('shareStatus');
 const token = new URLSearchParams(location.search).get('key');
