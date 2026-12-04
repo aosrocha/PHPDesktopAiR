@@ -470,12 +470,13 @@ async function openUsersManager() {
     const rows = users.map(user => `
       <li><strong>${esc(user.username)}</strong>
         <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}</span>
+        <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
       </li>`).join('');
     openModal('Usuários locais', `
       <ul>${rows}</ul>
       <h4>Cadastrar usuário</h4>
       <label for="newUsername">Nome de usuário</label>
-      <input id="newUsername" maxlength="64" autocomplete="off" required>
+      <input type="text" id="newUsername" maxlength="64" autocomplete="off" required>
       <label for="newPassword">Senha</label>
       <input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
       <label for="newRole">Perfil</label>
@@ -506,9 +507,34 @@ async function openUsersManager() {
       }
       return true;
     }, 'Cadastrar');
+    for (const button of $('#modalBody').querySelectorAll('[data-quota-user]')) {
+      const user = users.find(item => item.id === Number(button.dataset.quotaUser));
+      button.onclick = () => openQuotaEditor(user);
+    }
+
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+function openQuotaEditor(user) {
+  openModal(`Cota de ${user.username}`, `
+    <label for="userQuota">Limite de Minha pasta (KiB)</label>
+    <input type="number" id="userQuota" min="1" step="1" value="${user.quotaKB ?? ''}">
+    <p class="muted small">Deixe em branco para armazenamento ilimitado.</p>
+  `, async () => {
+    const input = $('#userQuota');
+    if (!input.reportValidity()) return true;
+    const quotaKB = input.value === '' ? null : Number(input.value);
+    if (quotaKB !== null && !Number.isSafeInteger(quotaKB)) {
+      throw new Error('Informe um número inteiro em KiB.');
+    }
+    await api('setUserQuota', { method: 'POST', data: { id: user.id, quotaKB } });
+    toast('Cota atualizada.');
+    await openUsersManager();
+    await refreshAll();
+    return true;
+  }, 'Salvar');
 }
 
 // ---------- sessão / boot ----------

@@ -134,6 +134,22 @@ class FileManager
         $this->locations = null;
     }
 
+    public function userHomeLimits(): array
+    {
+        $st = $this->db()->query(
+            "SELECT userID, limitKB FROM locations WHERE id = 'pessoal-' || userID"
+        );
+        return $st->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function setUserHomeLimit(int $userId, ?int $limitKB): void
+    {
+        $this->ensureUserHome($userId);
+        $st = $this->db()->prepare('UPDATE locations SET limitKB = ? WHERE id = ? AND userID = ?');
+        $st->execute([$limitKB, 'pessoal-' . $userId, $userId]);
+        $this->locations = null;
+    }
+
     // ------------------------------------------------------------------
     // Carregamento / mesclagem das fontes (JSON + BD)
     // ------------------------------------------------------------------
@@ -639,7 +655,7 @@ class FileManager
     private function assertQuota(FileLocation $loc, int $extraBytes): void
     {
         $limit = $loc->limitBytes();
-        if ($limit === null) return; // livre
+        if ($limit === null || $extraBytes <= 0) return;
         $used = is_dir($loc->path) ? $this->dirSize($loc->path) : 0;
         if ($used + $extraBytes > $limit) {
             throw new FileManagerException(
@@ -783,7 +799,19 @@ class FileManager
         if (!is_dir($realT)) throw new FileManagerException('Destino não é um diretório.', 404);
         $name = basename($realF);
         $target = $realT . '/' . $name;
-        if (realpath($target) === realpath($realF)) return ['ok' => true, 'vpath' => $toDirV . '/' . $name];
+        $source = realpath($realF);
+        if ($source === false) throw new FileManagerException('Origem inexistente.', 404);
+        if (realpath($target) === $source) return ['ok' => true, 'vpath' => $toDirV . '/' . $name];
+        if (is_dir($realF) && $this->isInsideMount($realT, $source)) {
+            throw new FileManagerException('O destino está dentro da pasta de origem.', 400);
+        }
+        $destinationRoot = realpath($locT->path);
+        if ($locT->limitBytes() !== null && $destinationRoot !== false
+            && !$this->isInsideMount($realF, $destinationRoot)) {
+            $bytes = is_dir($realF) ? $this->dirSize($realF) : filesize($realF);
+            if ($bytes === false) throw new FileManagerException('Não foi possível medir a origem.');
+            $this->assertQuota($locT, $bytes);
+        }
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome no destino.', 409);
         $directory = is_dir($realF) && !is_link($realF) ? realpath($realF) : false;
         if (!$this->copyTree($realF, $target)) {
@@ -830,7 +858,8 @@ class FileManager
                 throw new FileManagerException('Arquivo enviado inválido.');
             }
         }
-        $size = (int)($file['size'] ?? filesize($file['tmp_name']));
+        $size = filesize($file['tmp_name']);
+        if ($size === false) throw new FileManagerException('Não foi possível medir o arquivo enviado.');
         $this->assertQuota($loc, $size);
 
         $name = basename(str_replace('\\', '/', (string)($file['name'] ?? 'arquivo')));
@@ -883,7 +912,7 @@ class FileManager
         $exists = is_file($real);
         $extra = strlen($content) - ($exists ? (filesize($real) ?: 0) : 0);
         if ($extra > 0) $this->assertQuota($loc, $extra);
-        if (!file_put_contents($real, $content)) {
+        if (file_put_contents($real, $content) !== strlen($content)) {
             throw new FileManagerException('Falha ao gravar arquivo.');
         }
         return ['ok' => true, 'size' => strlen($content)];

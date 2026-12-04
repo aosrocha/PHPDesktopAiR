@@ -112,3 +112,14 @@ Para uma subpasta existente em um local gravável, use **Alterar ícone**.
 A opção **Automático pelo nome** restaura os símbolos padrão de Documentos,
 Fotos, Músicas e Vídeos. Os ícones escolhidos ficam no SQLite e acompanham
 as pastas movidas ou renomeadas pelo gerenciador.
+
+## Cota de armazenamento do usuário
+
+Como administrador, abra **Usuários** e clique na cota da conta desejada.
+Informe o limite de **Minha pasta** em KiB ou deixe em branco para
+armazenamento ilimitado. Por exemplo, 1024 KiB correspondem a 1 MiB.
+
+O limite inclui as subpastas pessoais. Ele é conferido ao enviar, gravar ou
+mover arquivos para a pasta. Reduzir a cota abaixo do espaço já usado
+preserva os arquivos e bloqueia novas gravações que aumentem o uso.
+Locais públicos e compartilhamentos recebidos ficam fora dessa cota.

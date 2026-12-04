@@ -78,7 +78,18 @@ function needAdmin(): void
     }
 }
 
+$storageLock = null;
 try {
+    // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
+    if ($userId !== null && in_array($action, [
+        'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
+        'addLocation', 'removeLocation', 'setUserQuota',
+    ], true)) {
+        $storageLock = fopen($DB . '.storage.lock', 'c');
+        if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
+            throw new FileManagerException('Não foi possível bloquear o armazenamento.', 503);
+        }
+    }
     if ($userId !== null) {
         $fm->ensureUserHome($userId);
     }
@@ -150,7 +161,38 @@ try {
 
         case 'listUsers': {
             needAdmin();
-            echo json_encode(['ok' => true, 'users' => $auth->listUsers()]);
+            $limits = $fm->userHomeLimits();
+            $users = [];
+            foreach ($auth->listUsers() as $user) {
+                $limit = $limits[$user['id']] ?? null;
+                $users[] = $user + ['quotaKB' => $limit === null ? null : (int)$limit];
+            }
+            echo json_encode(['ok' => true, 'users' => $users]);
+            break;
+        }
+
+        case 'setUserQuota': {
+            needAdmin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para atualizar a cota.', 405);
+            }
+            $mime = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            if ($mime !== 'application/json') {
+                throw new FileManagerException('Envie os dados em JSON.', 415);
+            }
+            $data = body();
+            $id = $data['id'] ?? null;
+            $limit = $data['quotaKB'] ?? null;
+            if (!is_int($id) || !in_array($id, array_column($auth->listUsers(), 'id'), true)) {
+                throw new FileManagerException('Usuário não encontrado.', 404);
+            }
+            if (!array_key_exists('quotaKB', $data) || ($limit !== null &&
+                (!is_int($limit) || $limit < 1 || $limit > intdiv(PHP_INT_MAX, 1024)))) {
+                throw new FileManagerException('Informe uma cota válida em KiB ou use ilimitada.', 400);
+            }
+            $fm->setUserHomeLimit($id, $limit);
+            echo json_encode(['ok' => true]);
             break;
         }
 
@@ -385,4 +427,6 @@ try {
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode(['ok' => false, 'error' => 'Erro interno: ' . $e->getMessage()]);
+} finally {
+    if (is_resource($storageLock)) fclose($storageLock);
 }
