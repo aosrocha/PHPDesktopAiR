@@ -354,10 +354,10 @@ function renderListing(items) {
     let ops = '';
     if (it.isDir) {
       ops = `<button class="btn link" data-op="open">Abrir</button>
-             <button class="btn link" data-op="zip">${uiIcon('012-fecho-eclair.png')} ZIP</button>`;
+             ${it.remote ? '' : `<button class="btn link" data-op="zip">${uiIcon('012-fecho-eclair.png')} ZIP</button>`}`;
     } else {
       ops = `<button class="btn link" data-op="download" title="Baixar" aria-label="Baixar">${uiIcon('119-baixar.png')}</button>
-             <button class="btn link" data-op="view" title="Visualizar" aria-label="Visualizar">${uiIcon('120-procurar.png')}</button>`;
+             ${it.remote ? '' : `<button class="btn link" data-op="view" title="Visualizar" aria-label="Visualizar">${uiIcon('120-procurar.png')}</button>`}`;
     }
     if (it.canShare) {
       ops += `<button class="btn link" data-op="share">${uiIcon('103-compartilhar.png')} Compartilhar</button>`;
@@ -377,12 +377,13 @@ function renderListing(items) {
     const checkbox = tr.querySelector('input');
     checkbox.value = it.vpath;
     checkbox.dataset.file = String(!it.isDir);
+    checkbox.disabled = Boolean(it.remote);
     checkbox.onchange = () => {
       const selected = [...tbody.querySelectorAll('input:checked')];
       $('#btnZip').disabled = selected.length === 0;
       $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
     };
-    tr.querySelector('.name-cell').onclick = () => it.isDir ? navigate(it.vpath) : viewFile(it);
+    tr.querySelector('.name-cell').onclick = () => itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
     tr.querySelectorAll('[data-op]').forEach(btn => {
       btn.onclick = () => itemOp(btn.dataset.op, it);
     });
@@ -402,7 +403,9 @@ async function navigate(vpath) {
     if (state.path !== vpath) return;
     renderListing(data.items);
     renderQuota(data.quota);
-    const playlist = folderPlaylist(data.items);
+    $('#btnNewFolder').disabled = Boolean(data.remote);
+    $('#btnUpload').disabled = Boolean(data.remote);
+    const playlist = data.remote ? [] : folderPlaylist(data.items);
     if (playlist.length > 0) {
       playlistButton.classList.remove('hidden');
       playlistButton.onclick = () => openPlaylist(playlist);
@@ -612,6 +615,7 @@ async function viewFile(it) {
 // ---------- upload ----------
 async function doUpload(files) {
   if (state.path === '/') { toast('Entre em um local antes de enviar.', true); return; }
+  if ($('#btnUpload').disabled) { toast('Este local é somente leitura.', true); return; }
   for (const file of files) {
     const fd = new FormData();
     fd.append('file', file);
@@ -1019,6 +1023,63 @@ function showFactorEnrollment(enrollment) {
     return true;
   }, 'Ativar');
 }
+
+async function openRemoteDavManager() {
+  try {
+    const { servers, mounts } = await api('remoteDavMounts');
+    const rows = mounts.map((mount, index) => `
+      <li>${esc(mount.name)} <button type="button" class="btn link danger"
+        data-remove-dav="${index}">Remover conexão</button></li>`).join('');
+    const options = servers.map(server => `<option value="${esc(server.id)}">${esc(server.name)}</option>`).join('');
+    const form = options ? `
+      <label for="remoteDavServer">Servidor</label>
+      <select id="remoteDavServer">${options}</select>
+      <label for="remoteDavName">Nome na raiz virtual</label>
+      <input type="text" id="remoteDavName" maxlength="100" required>
+      <label for="remoteDavUser">Usuário do servidor</label>
+      <input type="text" id="remoteDavUser" autocomplete="off">
+      <label for="remoteDavPassword">Senha do servidor</label>
+      <input type="password" id="remoteDavPassword" autocomplete="new-password">
+    ` : '<p>Nenhum servidor WebDAV foi autorizado pelo administrador.</p>';
+    openModal('Conexões WebDAV', `${rows ? `<ul>${rows}</ul>` : ''}${form}`, async () => {
+      if (!options) return false;
+      const name = $('#remoteDavName');
+      if (!name.reportValidity()) return true;
+      const button = $('#modalOk');
+      button.disabled = true;
+      try {
+        await api('addRemoteDav', { method: 'POST', data: {
+          server: $('#remoteDavServer').value, name: name.value.trim(),
+          username: $('#remoteDavUser').value, password: $('#remoteDavPassword').value,
+        } });
+        toast('Conexão adicionada à raiz virtual.');
+        await refreshAll();
+        if (name.isConnected) await openRemoteDavManager();
+      } finally {
+        button.disabled = false;
+      }
+      return true;
+    }, options ? 'Adicionar conexão' : 'Fechar');
+    for (const button of $('#modalBody').querySelectorAll('[data-remove-dav]')) {
+      const mount = mounts[Number(button.dataset.removeDav)];
+      button.onclick = async () => {
+        if (!confirm(`Remover a conexão "${mount.name}" da raiz virtual?`)) return;
+        try {
+          await api('removeRemoteDav', { method: 'POST', data: { id: mount.id } });
+          if (state.path.split('/')[1] === mount.id) state.path = '/';
+          await refreshAll();
+          if (button.isConnected) await openRemoteDavManager();
+        } catch (error) {
+          toast(error.message, true);
+        }
+      };
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+$('#btnRemoteDav').onclick = openRemoteDavManager;
 
 async function openWebDavSettings() {
   try {

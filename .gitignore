@@ -1,3 +1,5 @@
 /config/database.local.php
 /config/*.storage.lock
 /config/totp.key
+/config/webdav-servers.local.php
+/config/webdav.key

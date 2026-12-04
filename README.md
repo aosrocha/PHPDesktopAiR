@@ -310,3 +310,21 @@ Apache após a alteração.
 
 O Apache usa essa diretiva para encaminhar o cabeçalho de autenticação
 a scripts CGI e FastCGI. [Documentação do Apache](https://httpd.apache.org/docs/2.4/mod/core.html#cgipassauth)
+
+## Montar um WebDAV externo na raiz virtual
+
+O administrador copia `config/webdav-servers.example.php` para
+`config/webdav-servers.local.php` e cadastra os endereços autorizados.
+Use a URL HTTPS da pasta WebDAV. Para teste no próprio servidor,
+também é permitido HTTP em `127.0.0.1` ou `[::1]`.
+
+Em **Conexões WebDAV**, cada usuário escolhe um desses servidores,
+indica um nome para a montagem e informa as suas credenciais. O local
+aparece na raiz virtual e permite navegar e baixar arquivos. Remover a
+conexão retira o cadastro do PHPFileMan.
+
+Habilite `curl`, `openssl` e `dom` no PHP. Use um certificado que o
+cURL reconheça para servidores HTTPS. Em MySQL ou MariaDB, importe
+novamente `database/mysql.sql` para criar a tabela de conexões.
+Guarde `config/webdav.key` junto ao backup privado para preservar
+as conexões ao migrar a instalação.

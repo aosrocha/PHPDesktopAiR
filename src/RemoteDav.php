@@ -1,0 +1,292 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Database.php';
+
+final class RemoteDav
+{
+    private PDO $db;
+    private const CONFIG = __DIR__ . '/../config/webdav-servers.local.php';
+    private const KEY = __DIR__ . '/../config/webdav.key';
+
+    public function __construct(string $dbFile)
+    {
+        $this->db = Database::connect($dbFile);
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->db->exec(
+                'CREATE TABLE IF NOT EXISTS remote_dav_mounts (
+                    id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, name TEXT NOT NULL,
+                    server_id TEXT NOT NULL, endpoint TEXT NOT NULL, credentials TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS remote_dav_mounts_by_owner ON remote_dav_mounts (owner_id)'
+            );
+        }
+    }
+
+    private function servers(): array
+    {
+        if (!is_file(self::CONFIG)) return [];
+        $config = require self::CONFIG;
+        if (!is_array($config)) throw new RuntimeException('Configuração de servidores WebDAV inválida.');
+        $servers = [];
+        foreach ($config as $id => $server) {
+            if (!is_string($id) || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $id)
+                || !is_array($server) || !is_string($server['name'] ?? null) || !is_string($server['url'] ?? null)) {
+                throw new RuntimeException('Servidor WebDAV configurado de forma inválida.');
+            }
+            $url = rtrim($server['url'], '/') . '/';
+            $parts = parse_url($url);
+            $host = $parts['host'] ?? '';
+            $scheme = $parts['scheme'] ?? '';
+            $loopback = in_array($host, ['127.0.0.1', '[::1]'], true);
+            if (filter_var($url, FILTER_VALIDATE_URL) === false || $host === ''
+                || ($scheme !== 'https' && !($scheme === 'http' && $loopback))
+                || isset($parts['user']) || isset($parts['pass'])
+                || isset($parts['query']) || isset($parts['fragment'])) {
+                throw new RuntimeException('O servidor WebDAV precisa de uma URL HTTPS sem credenciais, consulta ou fragmento.');
+            }
+            $this->pathParts($parts['path'] ?? '/');
+            $servers[$id] = ['name' => $server['name'], 'url' => $url];
+        }
+        return $servers;
+    }
+
+    public function availableServers(): array
+    {
+        $out = [];
+        foreach ($this->servers() as $id => $server) {
+            $out[] = ['id' => $id, 'name' => $server['name']];
+        }
+        return $out;
+    }
+
+    public function mounts(int $owner): array
+    {
+        $st = $this->db->prepare('SELECT id, name, server_id FROM remote_dav_mounts WHERE owner_id = ? ORDER BY name');
+        $st->execute([$owner]);
+        return array_map(static fn(array $row): array => $row + [
+            'type' => 'webdav', 'access' => 'RO', 'supported' => true,
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function add(int $owner, string $server, string $name, string $username, string $password): void
+    {
+        $endpoint = $this->servers()[$server]['url'] ?? null;
+        if ($endpoint === null) throw new FileManagerException('Escolha um servidor WebDAV autorizado.', 400);
+        if ($name === '' || strlen($name) > 100 || strlen($username) > 255 || strlen($password) > 512
+            || str_contains($username, ':') || preg_match('/[\x00-\x1f]/', $username . $password)) {
+            throw new FileManagerException('Nome ou credenciais da conexão inválidos.', 400);
+        }
+        $st = $this->db->prepare(
+            'INSERT INTO remote_dav_mounts (id, owner_id, name, server_id, endpoint, credentials) VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $st->execute([
+            'webdav-' . bin2hex(random_bytes(12)), $owner, $name, $server, $endpoint,
+            $this->encrypt(json_encode([$username, $password], JSON_THROW_ON_ERROR)),
+        ]);
+    }
+
+    public function remove(int $owner, string $id): void
+    {
+        $st = $this->db->prepare('DELETE FROM remote_dav_mounts WHERE id = ? AND owner_id = ?');
+        $st->execute([$id, $owner]);
+        if ($st->rowCount() === 0) throw new FileManagerException('Conexão não encontrada.', 404);
+    }
+
+    private function key(bool $create): string
+    {
+        if (!$create && !is_file(self::KEY)) throw new RuntimeException('Chave das conexões WebDAV ausente.');
+        $file = fopen(self::KEY, $create ? 'c+b' : 'rb');
+        if ($file === false) throw new RuntimeException('Não foi possível abrir a chave WebDAV.');
+        try {
+            if (!flock($file, $create ? LOCK_EX : LOCK_SH)) throw new RuntimeException('Não foi possível ler a chave WebDAV.');
+            $key = stream_get_contents($file);
+            if ($key === '' && $create) {
+                if (PHP_OS_FAMILY !== 'Windows' && !chmod(self::KEY, 0600)) {
+                    throw new RuntimeException('Não foi possível proteger a chave WebDAV.');
+                }
+                $key = random_bytes(32);
+                if (fwrite($file, $key) !== 32 || !fflush($file)) throw new RuntimeException('Não foi possível gravar a chave WebDAV.');
+            }
+            if ($key === false || strlen($key) !== 32) throw new RuntimeException('Chave WebDAV inválida.');
+            return $key;
+        } finally {
+            fclose($file);
+        }
+    }
+
+    private function encrypt(string $plain): string
+    {
+        $nonce = random_bytes(12);
+        $tag = '';
+        $data = openssl_encrypt($plain, 'aes-256-gcm', $this->key(true), OPENSSL_RAW_DATA, $nonce, $tag);
+        if ($data === false) throw new RuntimeException('Não foi possível proteger as credenciais WebDAV.');
+        return base64_encode($nonce . $tag . $data);
+    }
+
+    private function decrypt(string $stored): array
+    {
+        $data = base64_decode($stored, true);
+        if ($data === false || strlen($data) <= 28) throw new RuntimeException('Credenciais WebDAV inválidas.');
+        $plain = openssl_decrypt(
+            substr($data, 28), 'aes-256-gcm', $this->key(false), OPENSSL_RAW_DATA,
+            substr($data, 0, 12), substr($data, 12, 16)
+        );
+        if ($plain === false) throw new RuntimeException('Não foi possível abrir as credenciais WebDAV.');
+        return json_decode($plain, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public static function isRemotePath(string $path): bool
+    {
+        return preg_match('#^/webdav-[a-f0-9]{24}(?:/|$)#D', $path) === 1;
+    }
+
+    private static function validName(string $name): bool
+    {
+        return $name !== '' && $name !== '.' && $name !== '..' && preg_match('//u', $name)
+            && !preg_match('~[/\\\\\x00-\x1f]~', $name);
+    }
+
+    private function pathParts(string $path): array
+    {
+        $path = trim($path, '/');
+        if ($path === '') return [];
+        $parts = array_map('rawurldecode', explode('/', $path));
+        foreach ($parts as $part) {
+            if (!self::validName($part)) throw new FileManagerException('Caminho WebDAV inválido.', 400);
+        }
+        return $parts;
+    }
+
+    private function target(int $owner, string $virtual): array
+    {
+        $parts = explode('/', ltrim($virtual, '/'));
+        $id = array_shift($parts);
+        if (end($parts) === '') array_pop($parts);
+        foreach ($parts as $part) {
+            if (!self::validName($part)) throw new FileManagerException('Caminho WebDAV inválido.', 400);
+        }
+        $st = $this->db->prepare('SELECT * FROM remote_dav_mounts WHERE id = ? AND owner_id = ?');
+        $st->execute([$id, $owner]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new FileManagerException('Conexão WebDAV não encontrada.', 404);
+        $endpoint = $this->servers()[$row['server_id']]['url'] ?? null;
+        if ($endpoint !== $row['endpoint']) {
+            throw new FileManagerException('O endereço autorizado mudou. Cadastre novamente a conexão.', 409);
+        }
+        $baseParts = $this->pathParts(parse_url($endpoint, PHP_URL_PATH) ?: '/');
+        return [$id, $row, $parts, $baseParts];
+    }
+
+    private function transfer(array $mount, string $url, string $method, $output): void
+    {
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        [$user, $password] = $this->decrypt($mount['credentials']);
+        $curl = curl_init($url);
+        $received = 0;
+        try {
+            curl_setopt_array($curl, [
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROXY => '',
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => $method === 'PROPFIND' ? 20 : 300,
+                CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+                CURLOPT_USERPWD => $user . ':' . $password,
+                CURLOPT_HTTPHEADER => $method === 'PROPFIND' ? ['Depth: 1'] : [],
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use ($output, $method, &$received): int {
+                    $received += strlen($data);
+                    if ($method === 'PROPFIND' && $received > 2 * 1024 * 1024) return 0;
+                    return fwrite($output, $data) ?: 0;
+                },
+            ]);
+            $ok = curl_exec($curl);
+            $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($status === 401 || $status === 403) {
+                throw new FileManagerException('O servidor WebDAV recusou o acesso. Confira as credenciais da conexão.', 502);
+            }
+            if ($status === 404) throw new FileManagerException('O item não foi encontrado no WebDAV remoto.', 404);
+            if ($ok === false || $status !== ($method === 'PROPFIND' ? 207 : 200)) {
+                throw new FileManagerException('O servidor WebDAV não respondeu como esperado.', 502);
+            }
+            rewind($output);
+        } finally {
+            curl_close($curl);
+        }
+    }
+
+    public function listing(int $owner, string $virtual): array
+    {
+        [$id, $mount, $parts, $base] = $this->target($owner, $virtual);
+        if (!class_exists(DOMDocument::class)) throw new FileManagerException('Habilite a extensão DOM do PHP.', 501);
+        $url = $mount['endpoint'] . ($parts === [] ? '' : implode('/', array_map('rawurlencode', $parts)) . '/');
+        $stream = tmpfile();
+        if ($stream === false) throw new RuntimeException('Não foi possível criar o arquivo temporário.');
+        try {
+            $this->transfer($mount, $url, 'PROPFIND', $stream);
+            $dom = new DOMDocument();
+            if (!@$dom->loadXML(stream_get_contents($stream) ?: '', LIBXML_NONET)
+                || $dom->doctype !== null || $dom->documentElement?->namespaceURI !== 'DAV:'
+                || $dom->documentElement?->localName !== 'multistatus') {
+                throw new FileManagerException('Resposta XML WebDAV inválida.', 502);
+            }
+            $xp = new DOMXPath($dom);
+            $xp->registerNamespace('d', 'DAV:');
+            $items = [];
+            $prefix = [...$base, ...$parts];
+            $origin = parse_url($mount['endpoint']);
+            foreach ($xp->query('/d:multistatus/d:response') as $response) {
+                $href = parse_url($xp->evaluate('string(d:href)', $response));
+                if (!$href || !isset($href['path']) || !str_starts_with($href['path'], '/')) continue;
+                if (isset($href['host']) &&
+                    (strcasecmp($href['host'], $origin['host']) !== 0
+                     || ($href['scheme'] ?? $origin['scheme']) !== $origin['scheme']
+                     || ($href['port'] ?? (isset($href['scheme']) && $href['scheme'] === 'http' ? 80 : 443))
+                        !== ($origin['port'] ?? ($origin['scheme'] === 'http' ? 80 : 443)))) {
+                    continue;
+                }
+                try {
+                    $child = $this->pathParts($href['path']);
+                } catch (FileManagerException $e) {
+                    continue;
+                }
+                if (count($child) !== count($prefix) + 1 || array_slice($child, 0, -1) !== $prefix) continue;
+                $property = $xp->query('d:propstat[contains(d:status, " 200 ")]/d:prop', $response)->item(0);
+                if ($property === null) continue;
+                $name = end($child);
+                $dir = $xp->evaluate('boolean(d:resourcetype/d:collection)', $property);
+                $modified = $xp->evaluate('string(d:getlastmodified)', $property);
+                $length = $xp->evaluate('string(d:getcontentlength)', $property);
+                $items[$name] = [
+                    'name' => $name, 'vpath' => '/' . $id . '/' . implode('/', [...$parts, $name]),
+                    'isDir' => $dir, 'size' => $dir || !preg_match('/^[0-9]+$/D', $length) ? null : (int)$length,
+                    'mtime' => $modified === '' ? null : (strtotime($modified) ?: null),
+                    'readable' => true, 'writable' => false, 'remote' => true,
+                ];
+            }
+            return ['vpath' => $virtual, 'items' => array_values($items)];
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    public function download(int $owner, string $virtual): void
+    {
+        [, $mount, $parts] = $this->target($owner, $virtual);
+        if ($parts === []) throw new FileManagerException('Escolha um arquivo WebDAV.', 400);
+        $stream = tmpfile();
+        if ($stream === false) throw new RuntimeException('Não foi possível criar o arquivo temporário.');
+        try {
+            $url = $mount['endpoint'] . implode('/', array_map('rawurlencode', $parts));
+            $this->transfer($mount, $url, 'GET', $stream);
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename*=UTF-8\'\'' . rawurlencode(end($parts)));
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . fstat($stream)['size']);
+            fpassthru($stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+}

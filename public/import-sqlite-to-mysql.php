@@ -57,6 +57,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 $labels = [
     'users' => 'Usuários',
+    'remote_dav_mounts' => 'Conexões WebDAV',
     'dav_tokens' => 'Senhas de aplicativo WebDAV',
     'user_status' => 'Situações de contas',
     'locations' => 'Locais',

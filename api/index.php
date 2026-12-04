@@ -12,6 +12,7 @@ require_once dirname(__DIR__) . '/src/FileManager.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/TwoFactor.php';
 require_once dirname(__DIR__) . '/src/DavTokens.php';
+require_once dirname(__DIR__) . '/src/RemoteDav.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 
@@ -528,6 +529,31 @@ try {
         }
 
         // ---------------- raiz virtual ----------------
+        case 'remoteDavMounts': {
+            needLogin();
+            $dav = new RemoteDav($DB);
+            echo json_encode(['ok' => true, 'servers' => $dav->availableServers(), 'mounts' => $dav->mounts($userId)]);
+            break;
+        }
+
+        case 'addRemoteDav':
+        case 'removeRemoteDav': {
+            needLogin();
+            $data = jsonPost();
+            $dav = new RemoteDav($DB);
+            if ($action === 'removeRemoteDav') {
+                if (!is_string($data['id'] ?? null)) throw new FileManagerException('Conexão inválida.', 400);
+                $dav->remove($userId, $data['id']);
+            } else {
+                foreach (['server', 'name', 'username', 'password'] as $field) {
+                    if (!is_string($data[$field] ?? null)) throw new FileManagerException('Conexão inválida.', 400);
+                }
+                $dav->add($userId, $data['server'], trim($data['name']), $data['username'], $data['password']);
+            }
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
         case 'locations': {
             needLogin();
             $locs = [];
@@ -537,7 +563,8 @@ try {
                     'receivedShare' => $l->userID !== null && $l->userID !== $userId,
                 ];
             }
-            echo json_encode(['ok' => true, 'locations' => $locs]);
+            $dav = new RemoteDav($DB);
+            echo json_encode(['ok' => true, 'locations' => array_merge($locs, $dav->mounts($userId))]);
             break;
         }
 
@@ -562,10 +589,23 @@ try {
                         'quota'    => $fm->getQuota($l, false),
                     ];
                 }
+                $dav = new RemoteDav($DB);
+                foreach ($dav->mounts($userId) as $mount) {
+                    $items[] = [
+                        'name' => $mount['name'], 'vpath' => '/' . $mount['id'], 'isDir' => true,
+                        'size' => null, 'mtime' => null, 'readable' => true, 'writable' => false,
+                        'remote' => true, 'mount' => $mount,
+                    ];
+                }
                 echo json_encode(['ok' => true, 'vpath' => '/', 'items' => $items, 'virtualRoot' => true]);
                 break;
             }
-            echo json_encode(['ok' => true] + $fm->listDir($vpath, $userId));
+            if (RemoteDav::isRemotePath($vpath)) {
+                session_write_close();
+                echo json_encode(['ok' => true, 'remote' => true] + (new RemoteDav($DB))->listing($userId, $vpath));
+            } else {
+                echo json_encode(['ok' => true] + $fm->listDir($vpath, $userId));
+            }
             break;
         }
 
@@ -750,8 +790,13 @@ try {
 
         case 'download': {
             needLogin();
-            header('Content-Type: application/octet-stream'); // sobrescrito dentro de sendDownload
-            $fm->sendDownload((string)($_GET['path'] ?? ''), $userId);
+            $path = (string)($_GET['path'] ?? '');
+            if (RemoteDav::isRemotePath($path)) {
+                session_write_close();
+                (new RemoteDav($DB))->download($userId, $path);
+            } else {
+                $fm->sendDownload($path, $userId);
+            }
             break;
         }
 

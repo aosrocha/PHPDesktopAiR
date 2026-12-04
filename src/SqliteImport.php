@@ -8,6 +8,7 @@ final class SqliteImport
 {
     private const TABLES = [
         'users' => 'id,username,password,is_admin,created_at',
+        'remote_dav_mounts' => 'id,owner_id,name,server_id,endpoint,credentials',
         'dav_tokens' => 'id,user_id,label,token_hash,session_version,created_at',
         'user_status' => 'user_id,deleted_at,session_version',
         'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',

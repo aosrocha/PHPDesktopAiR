@@ -142,3 +142,14 @@ CREATE TABLE IF NOT EXISTS dav_tokens (
     INDEX dav_tokens_by_user (user_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS remote_dav_mounts (
+    id CHAR(31) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    owner_id BIGINT UNSIGNED NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    server_id VARCHAR(64) NOT NULL,
+    endpoint TEXT NOT NULL,
+    credentials TEXT NOT NULL,
+    INDEX remote_dav_mounts_by_owner (owner_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
