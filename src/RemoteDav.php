@@ -181,11 +181,58 @@ final class RemoteDav
     private function transfer(array $mount, string $url, string $method, $output): void
     {
         if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
-        [$user, $password] = $this->decrypt($mount['credentials']);
+        $credentials = $this->decrypt($mount['credentials']);
+        $response = $this->request($credentials, $url, $method, $output);
+        if ($method === 'PROPFIND' && str_ends_with($url, '/')
+            && parse_url($url, PHP_URL_PATH) !== '/'
+            && ($response['status'] === 404 || (
+                in_array($response['status'], [301, 302, 307, 308], true)
+                && in_array($response['redirect'], [
+                    rtrim($url, '/'), rtrim((string)parse_url($url, PHP_URL_PATH), '/'),
+                ], true)
+            ))) {
+            // Repete somente o mesmo recurso autorizado, sem a barra final.
+            if (!ftruncate($output, 0) || !rewind($output)) {
+                throw new RuntimeException('Não foi possível preparar a nova resposta WebDAV.');
+            }
+            $response = $this->request($credentials, rtrim($url, '/'), $method, $output);
+        }
+        $status = $response['status'];
+        if ($status === 401 || $status === 403) {
+            throw new FileManagerException("O servidor WebDAV recusou o acesso (HTTP $status). Confira as credenciais e as permissões.", 502);
+        }
+        if ($status === 404) {
+            throw new FileManagerException('Caminho WebDAV não encontrado (HTTP 404). Confira a URL configurada.', 404);
+        }
+        if ($response['error'] !== 0) {
+            $reason = match ($response['error']) {
+                6 => 'o nome do servidor não foi resolvido',
+                7 => 'não foi possível conectar ao servidor',
+                23 => 'não foi possível receber a resposta completa',
+                28 => 'o servidor excedeu o tempo de resposta',
+                35 => 'a negociação TLS falhou',
+                60, 77 => 'o PHP/cURL não conseguiu validar o certificado TLS. Confira o arquivo de certificados CA em curl.cainfo',
+                default => 'a transferência falhou',
+            };
+            throw new FileManagerException("WebDAV: $reason (cURL {$response['error']}).", 502);
+        }
+        if ($status !== ($method === 'PROPFIND' ? 207 : 200)) {
+            $reason = $status >= 300 && $status < 400
+                ? 'o servidor redirecionou para outro endereço. Configure a URL WebDAV final'
+                : "resposta inesperada para $method";
+            throw new FileManagerException("WebDAV: $reason (HTTP $status).", 502);
+        }
+        rewind($output);
+    }
+
+    private function request(array $credentials, string $url, string $method, $output): array
+    {
+        [$user, $password] = $credentials;
         $curl = curl_init($url);
         $received = 0;
+        $location = '';
         try {
-            curl_setopt_array($curl, [
+            $options = [
                 CURLOPT_CUSTOMREQUEST => $method,
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
                 CURLOPT_FOLLOWLOCATION => false,
@@ -194,23 +241,30 @@ final class RemoteDav
                 CURLOPT_TIMEOUT => $method === 'PROPFIND' ? 20 : 300,
                 CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
                 CURLOPT_USERPWD => $user . ':' . $password,
-                CURLOPT_HTTPHEADER => $method === 'PROPFIND' ? ['Depth: 1'] : [],
+                CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$location): int {
+                    if (str_starts_with($line, 'HTTP/')) $location = '';
+                    if (strncasecmp($line, 'Location:', 9) === 0) $location = trim(substr($line, 9));
+                    return strlen($line);
+                },
                 CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use ($output, $method, &$received): int {
                     $received += strlen($data);
                     if ($method === 'PROPFIND' && $received > 2 * 1024 * 1024) return 0;
                     return fwrite($output, $data) ?: 0;
                 },
-            ]);
-            $ok = curl_exec($curl);
-            $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-            if ($status === 401 || $status === 403) {
-                throw new FileManagerException('O servidor WebDAV recusou o acesso. Confira as credenciais da conexão.', 502);
+            ];
+            if ($method === 'PROPFIND') {
+                $options[CURLOPT_HTTPHEADER] = ['Depth: 1', 'Content-Type: application/xml; charset=utf-8'];
+                $options[CURLOPT_POSTFIELDS] = '<?xml version="1.0" encoding="UTF-8"?>'
+                    . '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/>'
+                    . '<D:getlastmodified/></D:prop></D:propfind>';
             }
-            if ($status === 404) throw new FileManagerException('O item não foi encontrado no WebDAV remoto.', 404);
-            if ($ok === false || $status !== ($method === 'PROPFIND' ? 207 : 200)) {
-                throw new FileManagerException('O servidor WebDAV não respondeu como esperado.', 502);
-            }
-            rewind($output);
+            curl_setopt_array($curl, $options);
+            curl_exec($curl);
+            return [
+                'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
+                'redirect' => $location !== '' ? $location : curl_getinfo($curl, CURLINFO_REDIRECT_URL),
+                'error' => curl_errno($curl),
+            ];
         } finally {
             curl_close($curl);
         }

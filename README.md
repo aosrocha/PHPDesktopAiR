@@ -328,3 +328,9 @@ cURL reconheça para servidores HTTPS. Em MySQL ou MariaDB, importe
 novamente `database/mysql.sql` para criar a tabela de conexões.
 Guarde `config/webdav.key` junto ao backup privado para preservar
 as conexões ao migrar a instalação.
+
+Para o Koofr, use `https://app.koofr.net/dav/Koofr` como endereço,
+o e-mail cadastrado no serviço e uma senha de aplicativo gerada no Koofr.
+Se alterar a URL de um servidor autorizado, remova a montagem antiga e
+cadastre-a novamente para associar as credenciais ao novo endereço.
+[Configuração WebDAV do Koofr](https://koofr.eu/help/koofr_with_webdav/how-do-i-connect-a-service-to-koofr-through-webdav/)
