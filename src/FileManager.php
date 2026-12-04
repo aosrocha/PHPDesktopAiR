@@ -406,6 +406,25 @@ class FileManager
         return count($private);
     }
 
+    public function listLocationSettings(): array
+    {
+        $settings = [];
+        $scopes = $this->accessDirectory()->locationScopes(null);
+        $rows = $this->db()->query('SELECT * FROM locations ORDER BY name')->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $loc = $this->locationFromRow($row);
+            if (str_starts_with($loc->id, 'pessoal-')) continue;
+            $settings[] = $loc->toArray() + [
+                'source' => 'database',
+                'groupOnly' => isset($scopes[$loc->id]),
+            ];
+        }
+        foreach ($this->loadJsonLocations() as $loc) {
+            $settings[] = $loc->toArray() + ['source' => 'json', 'groupOnly' => false];
+        }
+        return $settings;
+    }
+
     public function removeLocation(string $id): bool
     {
         if (str_starts_with(FileLocation::normalizeIdPublic($id), 'pessoal-')) {
@@ -654,10 +673,13 @@ class FileManager
         );
         $st->execute([':prefix' => $parent]);
         $icons = $st->fetchAll(PDO::FETCH_KEY_PAIR);
-        $dh = opendir($real);
+        $dh = @opendir($real);
+        if ($dh === false) {
+            throw new FileManagerException('O PHP não conseguiu abrir este diretório.', 403);
+        }
         while (($entry = readdir($dh)) !== false) {
             if ($entry === '.' || $entry === '..') continue;
-            $full = $real . '/' . $entry;
+            $full = rtrim($real, '/\\') . '/' . $entry;
             if ($sharedRoot !== null && ($sharedRoot === false || !$this->isInsideMount($full, $sharedRoot))) {
                 continue;
             }
@@ -668,8 +690,8 @@ class FileManager
                 'isDir'     => $isDir,
                 'icon'      => $isDir ? ($icons[$this->iconPath($parent . $entry)] ?? null) : null,
                 'canShare'  => $isDir && $userId !== null && $loc->userID === $userId,
-                'size'      => $isDir ? null : (filesize($full) ?: 0),
-                'mtime'     => filemtime($full) ?: null,
+                'size'      => $isDir ? null : (@filesize($full) ?: 0),
+                'mtime'     => @filemtime($full) ?: null,
                 'readable'  => is_readable($full),
                 'writable'  => !$loc->isReadOnly() && (!$isDir || is_writable($full)),
             ];
@@ -688,20 +710,23 @@ class FileManager
         ];
     }
 
-    /** Estatísticas de cota de um local */
-    public function getQuota(FileLocation $loc): array
+    /** Estatísticas de cota. A listagem de locais não mede o conteúdo de cada pasta. */
+    public function getQuota(FileLocation $loc, bool $measure = true): array
     {
-        $used = 0;
-        if (is_dir($loc->path)) {
-            $used = $this->dirSize($loc->path);
-        }
         $limit = $loc->limitBytes();
+        $used = null;
+        if ($measure && $limit !== null && is_dir($loc->path)) {
+            try {
+                $used = $this->dirSize($loc->path);
+            } catch (RuntimeException $e) {
+                // A pasta ainda pode ser navegada quando uma subpasta impede a medição.
+            }
+        }
         return [
             'limitKB' => $limit === null ? null : (int)($limit / 1024),
-            'usedKB'  => (int)($used / 1024),
-            'freeKB'  => $limit === null ? null : max(0, (int)(($limit - $used) / 1024)),
-            'percent' => $limit === null || $limit === 0 ? 0.0
-                : round(min(100, $used / $limit * 100), 1),
+            'usedKB' => $used === null ? null : (int)($used / 1024),
+            'freeKB' => $used === null ? null : max(0, (int)(($limit - $used) / 1024)),
+            'percent' => $used === null ? null : round(min(100, $used / $limit * 100), 1),
         ];
     }
 
@@ -729,7 +754,11 @@ class FileManager
     {
         $limit = $loc->limitBytes();
         if ($limit === null || $extraBytes <= 0) return;
-        $used = is_dir($loc->path) ? $this->dirSize($loc->path) : 0;
+        try {
+            $used = is_dir($loc->path) ? $this->dirSize($loc->path) : 0;
+        } catch (RuntimeException $e) {
+            throw new FileManagerException('Não foi possível verificar a cota deste local.', 503);
+        }
         if ($used + $extraBytes > $limit) {
             throw new FileManagerException(
                 'Limite de armazenamento atingido (' .

@@ -193,10 +193,11 @@ function renderQuota(quota) {
   const bar = $('#quotaBar');
   if (!quota || quota.limitKB === null || quota.limitKB === undefined) { bar.classList.add('hidden'); return; }
   bar.classList.remove('hidden');
-  $('#quotaText').textContent =
-    `${fmtSize(quota.usedKB * 1024)} usados de ${fmtSize(quota.limitKB * 1024)} (${quota.percent}%)`;
+  $('#quotaText').textContent = quota.usedKB === null
+    ? `Uso indisponível · limite de ${fmtSize(quota.limitKB * 1024)}`
+    : `${fmtSize(quota.usedKB * 1024)} usados de ${fmtSize(quota.limitKB * 1024)} (${quota.percent}%)`;
   const fill = $('#quotaFill');
-  fill.style.width = Math.min(100, quota.percent) + '%';
+  fill.style.width = Math.min(100, quota.percent ?? 0) + '%';
   fill.className = 'quota-fill' + (quota.percent >= 100 ? ' full' : quota.percent >= 85 ? ' warn' : '');
 }
 
@@ -617,13 +618,22 @@ async function doUpload(files) {
 }
 
 // ---------- gestão de locais (admin) ----------
-function openLocationsManager() {
-  const rows = state.locations.map(l => `
+async function openLocationsManager() {
+  let locations;
+  try {
+    ({ locations } = await api('locationSettings'));
+  } catch (error) {
+    toast(error.message, true);
+    return;
+  }
+  const rows = locations.map(l => `
     <div class="loc-row">
-      <span class="grow"><b>${esc(l.name)}</b> <span class="muted">/${esc(l.id)} · ${esc(l.type)} · ${esc(l.access)}${l.shared ? ' · shared' : ''}</span><br>
+      <span class="grow"><b>${esc(l.name)}</b> <span class="muted">/${esc(l.id)} · ${esc(l.type)} · ${esc(l.access)}${l.groupOnly ? ' · grupos' : l.shared ? ' · compartilhado' : ''}</span><br>
       <span class="muted small">${esc(l.path || '')}</span></span>
       <span class="muted small">${l.limitKB ? fmtSize(l.limitKB * 1024) : 'livre'}</span>
-      <button class="btn link danger" data-del="${esc(l.id)}">remover</button>
+      ${l.source === 'database'
+        ? `<button class="btn link danger" data-del="${esc(l.id)}">Remover local</button>`
+        : '<span class="muted small">locations.json</span>'}
     </div>`).join('');
 
   openModal('Locais (montagens da raiz virtual)', `
@@ -667,12 +677,13 @@ function openLocationsManager() {
 
   $('#modalBody').querySelectorAll('[data-del]').forEach(b => {
     b.onclick = async () => {
-      if (!confirm(`Remover local "${b.dataset.del}" do banco? (JSON não é afetado)`)) return;
+      if (!confirm(`Remover a montagem "${b.dataset.del}" da raiz virtual? Os arquivos serão preservados.`)) return;
       try {
         await api('removeLocation', { method: 'POST', data: { id: b.dataset.del } });
         toast('Local removido.');
-        closeModal();
+        if (state.path.split('/')[1] === b.dataset.del) state.path = '/';
         await refreshAll();
+        if (b.isConnected) await openLocationsManager();
       } catch (e) { toast(e.message, true); }
     };
   });

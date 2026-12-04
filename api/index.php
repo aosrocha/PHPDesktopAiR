@@ -441,7 +441,7 @@ try {
             needLogin();
             $locs = [];
             foreach ($fm->getVisibleLocations($userId) as $l) {
-                $locs[] = $l->toArray() + ['quota' => $fm->getQuota($l)];
+                $locs[] = $l->toArray() + ['quota' => $fm->getQuota($l, false)];
             }
             echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
@@ -464,7 +464,7 @@ try {
                         'writable' => !$l->isReadOnly(),
                         'mount'    => $l->toArray(),
                         'canShare' => $l->userID === $userId,
-                        'quota'    => $fm->getQuota($l),
+                        'quota'    => $fm->getQuota($l, false),
                     ];
                 }
                 echo json_encode(['ok' => true, 'vpath' => '/', 'items' => $items, 'virtualRoot' => true]);
@@ -661,6 +661,12 @@ try {
         }
 
         // ---------------- administração de locais ----------------
+        case 'locationSettings': {
+            needAdmin();
+            echo json_encode(['ok' => true, 'locations' => $fm->listLocationSettings()]);
+            break;
+        }
+
         case 'addLocation': {
             needAdmin();
             $b = body();
