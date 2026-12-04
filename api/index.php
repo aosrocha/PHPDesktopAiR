@@ -11,6 +11,7 @@ ini_set('display_errors', '0');
 require_once dirname(__DIR__) . '/src/FileManager.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
+require_once dirname(__DIR__) . '/src/MediaAds.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -42,6 +43,11 @@ if (PHP_SAPI === 'cli-server' && $action === '') {
             'json' => 'application/json; charset=utf-8',
             'svg'  => 'image/svg+xml',
             'png'  => 'image/png',
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            'mp4'  => 'video/mp4',
+            'webm' => 'video/webm',
             'ico'  => 'image/x-icon',
         ];
         header('Content-Type: ' . ($mimes[strtolower(pathinfo($candidate, PATHINFO_EXTENSION))] ?? 'application/octet-stream'));
@@ -430,7 +436,7 @@ try {
             }
             $shares = new MediaShares($DB, $fm);
             if ($action === 'publicShare') {
-                echo json_encode(['ok' => true] + $shares->describe($token));
+                echo json_encode(['ok' => true, 'ads' => (object)MediaAds::load(dirname(__DIR__))] + $shares->describe($token));
                 break;
             }
             $index = filter_var($_GET['item'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);

@@ -1,0 +1,13 @@
+{
+    "banner": {
+        "file": "patrocinio.webp",
+        "link": "https://exemplo.com/"
+    },
+    "beforeVideo": {
+        "file": "abertura.mp4"
+    },
+    "duringVideo": {
+        "file": "intervalo.mp4",
+        "atSeconds": 30
+    }
+}

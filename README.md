@@ -184,3 +184,20 @@ Para abrir novamente o link ou revogá-lo, use **Links de mídia**.
 Arquivos movidos, excluídos ou alterados podem ficar indisponíveis no link
 original. Para acesso externo, use o endereço público do seu servidor na
 hora de gerar o link.
+
+## Patrocínios na página pública
+
+Crie `public/anuncios/` e coloque ali as artes e os vídeos da campanha.
+Copie `config/media-ads.json.example` para `config/media-ads.json` e
+preencha apenas os blocos desejados:
+
+| Bloco | Uso |
+| --- | --- |
+| `banner` | Imagem PNG, JPG ou WebP. O campo `link` é opcional e aceita HTTPS. |
+| `beforeVideo` | Vídeo MP4 ou WebM, exibido antes do primeiro vídeo da sessão de visualização. |
+| `duringVideo` | Vídeo MP4 ou WebM, exibido uma vez por faixa de vídeo ao atingir `atSeconds`. |
+
+O anúncio pode ser pulado, e o player retoma o conteúdo do ponto em que
+parou. A configuração vale para os links públicos, inclusive em iframe.
+Sem `config/media-ads.json`, os links são exibidos sem anúncios.
+A funcionalidade serve campanhas próprias com arquivos locais.
