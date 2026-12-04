@@ -291,11 +291,11 @@ Se a instalação usa MySQL ou MariaDB, importe novamente
 
 ### Diagnosticar HTTP 401 no AirLiveDrive
 
-Abra o mesmo endereço WebDAV diretamente no navegador. Na caixa de
-autenticação, informe seu usuário do PHPFileMan e a senha gerada em
-**Segurança → Acesso WebDAV**. A mensagem **Autenticação WebDAV confirmada**
-mostra que o servidor recebeu e aceitou a credencial. Se o navegador
-aproveitar uma credencial anterior, tente em uma janela anônima.
+Abra **Segurança → Acesso WebDAV → Testar autenticação WebDAV**, ou
+acesse `/webdav-check.html` no mesmo domínio. Use seu nome de usuário
+do PHPFileMan e uma senha gerada em **Acesso WebDAV**. O testador
+distingue credenciais rejeitadas de um cabeçalho Basic que não chegou
+ao PHP, sem abrir a janela de autenticação do navegador.
 
 Se o PHPFileMan informar que não recebeu autenticação Basic mesmo depois
 de você digitá-la, acrescente o bloco abaixo à configuração do Apache do

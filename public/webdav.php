@@ -46,6 +46,24 @@ try {
     if (!$secure && !$local) throw new FileManagerException('Use HTTPS para acessar o WebDAV.', 403);
 
     $method = $_SERVER['REQUEST_METHOD'] ?? '';
+    if (($_GET['diagnostico'] ?? null) === '1') {
+        if ($method !== 'POST' || ($_SERVER['HTTP_X_PHPFILEMAN_DIAGNOSTIC'] ?? '') !== '1') {
+            header('Allow: POST');
+            throw new FileManagerException('Abra a página webdav-check.html para testar.', 405);
+        }
+
+        $credentials = webDavCredentials();
+        if ($credentials === null) {
+            $result = 'missing';
+        } else {
+            $tokens = new DavTokens(dirname(__DIR__) . '/config/filemanager.sqlite');
+            $result = $tokens->authenticate(...$credentials) === null ? 'invalid' : 'accepted';
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['result' => $result]);
+        exit;
+    }
+
     header('Allow: OPTIONS, PROPFIND, GET, HEAD');
     header('DAV: 1');
     if (!in_array($method, ['OPTIONS', 'PROPFIND', 'GET', 'HEAD'], true)) {

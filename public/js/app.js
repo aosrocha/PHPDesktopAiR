@@ -1029,6 +1029,7 @@ async function openWebDavSettings() {
     openModal('Acesso WebDAV', `
       <label for="davUrl">Endereço WebDAV · Minha pasta, somente leitura</label>
       <input type="text" id="davUrl" readonly value="${esc(url)}">
+      <p><a href="webdav-check.html" target="_blank" rel="noopener">Testar autenticação WebDAV</a></p>
       ${rows ? `<ul>${rows}</ul>` : '<p>Nenhuma senha de aplicativo criada.</p>'}
       <label for="davLabel">Nome do aplicativo ou dispositivo</label>
       <input type="text" id="davLabel" maxlength="100" required>
