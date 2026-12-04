@@ -69,9 +69,9 @@ function uiIcon(filename, className = 'ui-icon') {
   return `<img class="${className}" src="icones/${filename}" alt="" width="20" height="20">`;
 }
 
-function folderIcon(name, selected) {
+function folderIcon(name, selected, received = false) {
   const [badge] = folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder');
-  return `<span class="folder-icon">${uiIcon('028-pasta.png')}${badge ? uiIcon(badge, 'folder-icon-badge') : ''}</span>`;
+  return `<span class="folder-icon${received ? ' folder-icon-received' : ''}">${uiIcon('028-pasta.png')}${badge ? uiIcon(badge, 'folder-icon-badge') : ''}</span>`;
 }
 
 const fileIcons = new Map([
@@ -212,7 +212,7 @@ async function renderTree() {
     if (loc.access === 'RO') badges.push('RO');
     if (loc.shared) badges.push('shared');
     if (!loc.supported) badges.push(loc.type);
-    node.innerHTML = `<span>${loc.type === 'local' ? folderIcon(loc.name) : uiIcon('146-computacao-em-nuvem.png')}</span>
+    node.innerHTML = `<span>${loc.type === 'local' ? folderIcon(loc.name, null, loc.receivedShare) : uiIcon('146-computacao-em-nuvem.png')}</span>
       <span class="grow">${esc(loc.name)}</span>
       ${badges.map(b => `<span class="badge">${esc(b)}</span>`).join('')}`;
     node.onclick = () => navigate('/' + loc.id);
@@ -369,7 +369,7 @@ function renderListing(items) {
     }
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
-      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon) : fileIcon(it.name)} ${esc(it.name)}
+      <td class="name-cell">${it.isDir ? folderIcon(it.name, it.icon, it.receivedShare) : fileIcon(it.name)} ${esc(it.name)}
         ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>
@@ -724,9 +724,16 @@ async function openUsersManager() {
     const { users, groups } = await api('listUsers');
     const rows = users.map(user => `
       <li><strong>${esc(user.username)}</strong>
-        <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}</span>
-        <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
-        <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
+        <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}${user.deleted ? ' · excluído' : ''}</span>
+        ${user.deleted ? `
+          <button class="btn link" data-user-state="${user.id}">Reativar</button>
+          <button class="btn link danger" data-purge-user="${user.id}">Apagar pasta pessoal</button>
+        ` : `
+          <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
+          <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
+          ${user.username === $('#whoami').textContent ? '' :
+            `<button class="btn link danger" data-user-state="${user.id}">Marcar como excluído</button>`}
+        `}
       </li>`).join('');
     openModal('Usuários locais', `
       <ul>${rows}</ul>
@@ -763,6 +770,14 @@ async function openUsersManager() {
       }
       return true;
     }, 'Cadastrar');
+    for (const button of $('#modalBody').querySelectorAll('[data-user-state]')) {
+      const user = users.find(item => item.id === Number(button.dataset.userState));
+      button.onclick = () => openUserState(user);
+    }
+    for (const button of $('#modalBody').querySelectorAll('[data-purge-user]')) {
+      const user = users.find(item => item.id === Number(button.dataset.purgeUser));
+      button.onclick = () => openPurgeDialog(user);
+    }
     for (const button of $('#modalBody').querySelectorAll('[data-profile-user]')) {
       const user = users.find(item => item.id === Number(button.dataset.profileUser));
       button.onclick = () => openUserProfile(user, groups);
@@ -775,6 +790,46 @@ async function openUsersManager() {
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+function openUserState(user) {
+  openModal(user.deleted ? 'Reativar conta' : 'Marcar conta como excluída', `
+    <p><strong>${esc(user.username)}</strong> ${user.deleted
+      ? 'voltará a ter acesso ao sistema com suas permissões.'
+      : 'perderá o acesso ao sistema. Sua pasta pessoal será preservada.'}</p>
+  `, async () => {
+    await api('setUserDeleted', { method: 'POST', data: { id: user.id, deleted: !user.deleted } });
+    toast(user.deleted ? 'Conta reativada.' : 'Conta marcada como excluída.');
+    await refreshAll();
+    await openUsersManager();
+    return true;
+  }, user.deleted ? 'Reativar' : 'Marcar como excluído');
+}
+
+function openPurgeDialog(user) {
+  openModal('Apagar pasta pessoal', `
+    <p>Esta ação apaga definitivamente os arquivos dentro de <strong>data/user/${user.id}/</strong>.</p>
+    <label for="purgeUsername">Digite ${esc(user.username)} para confirmar</label>
+    <input type="text" id="purgeUsername" autocomplete="off" required>
+    <label for="purgePassword">Sua senha de administrador</label>
+    <input type="password" id="purgePassword" autocomplete="current-password" required>
+  `, async () => {
+    const name = $('#purgeUsername').value;
+    const password = $('#purgePassword').value;
+    if (name !== user.username || !password) throw new Error('Confira o nome da conta e sua senha.');
+    const button = $('#modalOk');
+    button.disabled = true;
+    try {
+      const { removed } = await api('purgeUserHome', {
+        method: 'POST', data: { id: user.id, confirmation: name, password },
+      });
+      toast(removed ? 'Pasta pessoal apagada.' : 'A pasta pessoal já está ausente.');
+      await openUsersManager();
+      return true;
+    } finally {
+      button.disabled = false;
+    }
+  }, 'Apagar pasta');
 }
 
 function openUserProfile(user, groups) {

@@ -113,14 +113,14 @@ try {
         if (($_SESSION['databaseKey'] ?? null) !== $databaseKey) {
             $_SESSION = ['databaseKey' => $databaseKey];
         }
-        $userId = Auth::userID();
+        $userId = $auth->validateSession();
     }
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile',
-        'loginSecondFactor', 'confirmTwoFactor', 'disableTwoFactor',
+        'loginSecondFactor', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
@@ -128,7 +128,8 @@ try {
         }
     }
     if ($userId !== null) {
-        $fm->ensureUserHome($userId);
+        $userId = $auth->validateSession();
+        if ($userId !== null) $fm->ensureUserHome($userId);
     }
     switch ($action) {
 
@@ -160,12 +161,17 @@ try {
                 unset($_SESSION['totpAuth']);
                 throw new FileManagerException('A confirmação expirou. Entre novamente.', 401);
             }
+            $identity = $auth->activeIdentity((int)$pending['user']['id']);
+            if ($identity === null || (int)$identity['session_version'] !== (int)$pending['user']['session_version']) {
+                unset($_SESSION['totpAuth']);
+                throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+            }
             $totp = new TwoFactor(Database::connect($DB));
             $code = is_string($data['code'] ?? null) ? $data['code'] : '';
-            if (!$totp->verify((int)$pending['user']['id'], $code)) {
+            if (!$totp->verify((int)$identity['id'], $code)) {
                 throw new FileManagerException('Código inválido ou já utilizado.', 401);
             }
-            $auth->signIn($pending['user']);
+            $auth->signIn($identity);
             echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
             break;
         }
@@ -368,13 +374,42 @@ try {
             break;
         }
 
+        case 'setUserDeleted':
+        case 'purgeUserHome': {
+            $data = adminJson();
+            $id = $data['id'] ?? null;
+            $target = null;
+            foreach ($auth->listUsers(true) as $user) {
+                if ($user['id'] === $id) $target = $user;
+            }
+            if ($target === null) throw new FileManagerException('Conta não encontrada.', 404);
+            if ($id === $userId) throw new FileManagerException('Você não pode marcar sua própria conta como excluída.', 403);
+            if ($action === 'purgeUserHome') {
+                $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+                if ($auth->credentials(Auth::username(), $password) === null
+                    || ($data['confirmation'] ?? null) !== $target['username']) {
+                    throw new FileManagerException('Confira a senha de administrador e o nome da conta.', 403);
+                }
+                $removed = $fm->purgeDeletedUserHome($id);
+                (new MediaShares($DB, $fm))->revokeHomeLinks($id);
+                echo json_encode(['ok' => true, 'removed' => $removed]);
+                break;
+            }
+            if (!is_bool($data['deleted'] ?? null)) {
+                throw new FileManagerException('Informe a situação da conta.', 400);
+            }
+            $auth->setDeleted($id, $data['deleted']);
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
         case 'listUsers': {
             needAdmin();
             $limits = $fm->userHomeLimits();
             $directory = $fm->accessDirectory();
             $profiles = $directory->profiles();
             $users = [];
-            foreach ($auth->listUsers() as $user) {
+            foreach ($auth->listUsers(true) as $user) {
                 $limit = $limits[$user['id']] ?? null;
                 $users[] = $user + ['quotaKB' => $limit === null ? null : (int)$limit]
                     + ($profiles[$user['id']] ?? []) + ['groupIds' => []];
@@ -456,7 +491,10 @@ try {
             needLogin();
             $locs = [];
             foreach ($fm->getVisibleLocations($userId) as $l) {
-                $locs[] = $l->toArray() + ['quota' => $fm->getQuota($l, false)];
+                $locs[] = $l->toArray() + [
+                    'quota' => $fm->getQuota($l, false),
+                    'receivedShare' => $l->userID !== null && $l->userID !== $userId,
+                ];
             }
             echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
@@ -478,6 +516,7 @@ try {
                         'readable' => true,
                         'writable' => !$l->isReadOnly(),
                         'mount'    => $l->toArray(),
+                        'receivedShare' => $l->userID !== null && $l->userID !== $userId,
                         'canShare' => $l->userID === $userId,
                         'quota'    => $fm->getQuota($l, false),
                     ];

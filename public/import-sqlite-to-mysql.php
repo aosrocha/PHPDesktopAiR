@@ -57,6 +57,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 $labels = [
     'users' => 'Usuários',
+    'user_status' => 'Situações de contas',
     'locations' => 'Locais',
     'folder_recipients' => 'Permissões de compartilhamento',
     'folder_icons' => 'Ícones de pasta',

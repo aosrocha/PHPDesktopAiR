@@ -15,6 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/FileLocation.php';
 require_once __DIR__ . '/AccessDirectory.php';
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/UserStatus.php';
 
 class FileManagerException extends RuntimeException
 {
@@ -80,6 +81,7 @@ class FileManager
 
     private function initDb(): void
     {
+        UserStatus::init($this->db());
         if ($this->usesMysql()) return; // Esquema instalado por database/mysql.sql.
         $this->db()->exec(<<<SQL
         CREATE TABLE IF NOT EXISTS locations (
@@ -138,6 +140,7 @@ class FileManager
         $db = $connection ?? $this->db();
         $id = 'pessoal-' . $userId;
         $path = '../data/user/' . $userId;
+        $root = dirname($this->configDir) . '/data/user/' . $userId;
         $find = $db->prepare('SELECT path, userID, type, shared, access FROM locations WHERE id = ?');
         $find->execute([$id]);
         $existing = $find->fetch(PDO::FETCH_ASSOC);
@@ -147,10 +150,9 @@ class FileManager
                 || $existing['access'] !== 'RW') {
                 throw new FileManagerException('O identificador do local pessoal já está em uso.', 409);
             }
-            return;
+            if (is_dir($root)) return;
         }
 
-        $root = dirname($this->configDir) . '/data/user/' . $userId;
         foreach (['Documentos', 'Fotos', 'Músicas', 'Vídeos'] as $folder) {
             $directory = $root . '/' . $folder;
             if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
@@ -165,6 +167,64 @@ class FileManager
         );
         $insert->execute([$id, $path, $userId]);
         $this->locations = null;
+    }
+
+    public function purgeDeletedUserHome(int $userId): bool
+    {
+        if (!UserStatus::deleted($this->db(), $userId)) {
+            throw new FileManagerException('Marque a conta como excluída antes de apagar sua pasta.', 409);
+        }
+        $project = realpath(dirname($this->configDir));
+        if ($project === false) throw new FileManagerException('Diretório do projeto indisponível.', 404);
+        $expected = $project . '/data/user/' . $userId;
+        if (!file_exists($expected) && !is_link($expected)) {
+            $this->clearHomeShares($userId);
+            return false;
+        }
+        $real = realpath($expected);
+        if ($real === false || !is_dir($real) || is_link($expected) || $this->iconPath($real) !== $this->iconPath($expected)) {
+            throw new FileManagerException('O caminho da pasta pessoal não é seguro para exclusão.', 409);
+        }
+
+        $mounts = array_values($this->loadJsonLocations());
+        foreach ($this->db()->query('SELECT * FROM locations')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($row['id'] !== 'pessoal-' . $userId) $mounts[] = $this->locationFromRow($row);
+        }
+        foreach ($mounts as $mount) {
+            if ($mount->isSupported() && $mount->path !== '' && $this->isInsideMount($mount->path, $real)) {
+                throw new FileManagerException('Existe outra montagem dentro da pasta pessoal ou no mesmo caminho.', 409);
+            }
+        }
+
+        $this->assertPlainMoveTree($real);
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($real, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($entries as $entry) {
+            $path = $entry->getPathname();
+            $resolved = realpath($path);
+            if ($entry->isLink() || $resolved === false || $this->iconPath($path) !== $this->iconPath($resolved)) {
+                throw new FileManagerException('A pasta mudou durante a exclusão.', 409);
+            }
+            $removed = $entry->isDir() ? @rmdir($path) : @unlink($path);
+            if (!$removed) {
+                throw new FileManagerException('A exclusão ficou incompleta. Confira as permissões e tente novamente.', 409);
+            }
+        }
+        if (!@rmdir($real)) {
+            throw new FileManagerException('Não foi possível remover a pasta pessoal. Tente novamente.', 409);
+        }
+        $this->clearHomeShares($userId);
+        return true;
+    }
+
+    private function clearHomeShares(int $userId): void
+    {
+        $this->db()->prepare('DELETE FROM folder_recipients WHERE owner_id = ? AND location_id = ?')
+            ->execute([$userId, 'pessoal-' . $userId]);
+        $this->db()->prepare('DELETE FROM folder_group_recipients WHERE owner_id = ? AND location_id = ?')
+            ->execute([$userId, 'pessoal-' . $userId]);
     }
 
     public function userHomeLimits(): array
@@ -578,10 +638,12 @@ class FileManager
         );
         $st->execute([$recipient, $recipient, $recipient]);
         $mounts = [];
+        $deleted = UserStatus::deletedIds($this->db());
         $sources = $this->getLocations();
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $share) {
             $source = $sources[$share['location_id']] ?? null;
-            if ($source === null || !$source->isSupported() || $source->userID !== (int)$share['owner_id']) {
+            if (isset($deleted[$share['owner_id']]) || $source === null || !$source->isSupported()
+                || $source->userID !== (int)$share['owner_id']) {
                 continue;
             }
             $relative = $share['relative_path'];
@@ -623,9 +685,11 @@ class FileManager
     public function getVisibleLocations(?int $userId): array
     {
         $out = [];
+        $deleted = UserStatus::deletedIds($this->db());
+        if (isset($deleted[$userId])) return $out;
         $scopes = $this->accessDirectory()->locationScopes($userId);
         foreach ($this->getLocations() as $loc) {
-            if (!$loc->isSupported()) continue;
+            if (!$loc->isSupported() || isset($deleted[$loc->userID])) continue;
             if (isset($scopes[$loc->id])) {
                 if ($userId !== null && $scopes[$loc->id] && $loc->isSystemFolder()) {
                     $restricted = clone $loc;
@@ -1049,7 +1113,7 @@ class FileManager
             $path = $entry->getPathname();
             $resolved = realpath($path);
             if ($entry->isLink() || $resolved === false || $this->iconPath($path) !== $this->iconPath($resolved)) {
-                throw new FileManagerException('A pasta contém um link ou ponto de montagem e não pode ser movida.', 409);
+                throw new FileManagerException('A operação foi bloqueada porque a pasta contém um link ou ponto de montagem.', 409);
             }
         }
     }

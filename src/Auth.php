@@ -9,6 +9,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/UserStatus.php';
 
 class Auth
 {
@@ -29,6 +30,7 @@ class Auth
             );
             SQL);
         }
+        UserStatus::init($this->db);
         // usuário inicial
         $n = (int)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
         if ($n === 0) {
@@ -49,7 +51,11 @@ class Auth
 
     public function credentials(string $username, string $password): ?array
     {
-        $st = $this->db->prepare('SELECT id, username, password, is_admin FROM users WHERE username = ?');
+        $st = $this->db->prepare(
+            'SELECT u.id, u.username, u.password, u.is_admin, COALESCE(s.session_version, 0) AS session_version
+             FROM users u LEFT JOIN user_status s ON s.user_id = u.id
+             WHERE u.username = ? AND s.deleted_at IS NULL'
+        );
         $st->execute([$username]);
         $user = $st->fetch(PDO::FETCH_ASSOC);
         if (!$user || !password_verify($password, $user['password'])) return null;
@@ -65,6 +71,36 @@ class Auth
         $_SESSION['userID'] = (int)$user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['isAdmin'] = (bool)$user['is_admin'];
+        $_SESSION['userVersion'] = (int)$user['session_version'];
+    }
+
+    public function activeIdentity(int $id): ?array
+    {
+        $st = $this->db->prepare(
+            'SELECT u.id, u.username, u.is_admin, COALESCE(s.session_version, 0) AS session_version
+             FROM users u LEFT JOIN user_status s ON s.user_id = u.id
+             WHERE u.id = ? AND s.deleted_at IS NULL'
+        );
+        $st->execute([$id]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function validateSession(): ?int
+    {
+        $id = self::userID();
+        if ($id === null) return null;
+        $identity = $this->activeIdentity($id);
+        if ($identity === null || (int)$identity['session_version'] !== (int)($_SESSION['userVersion'] ?? 0)) {
+            unset($_SESSION['userID'], $_SESSION['username'], $_SESSION['isAdmin'], $_SESSION['userVersion'],
+                $_SESSION['totpAuth'], $_SESSION['totpSetup']);
+            return null;
+        }
+        return $id;
+    }
+
+    public function setDeleted(int $id, bool $deleted): void
+    {
+        UserStatus::setDeleted($this->db, $id, $deleted);
     }
 
     public function logout(): void
@@ -92,16 +128,20 @@ class Auth
         return $_SESSION['username'] ?? null;
     }
 
-    public function listUsers(): array
+    public function listUsers(bool $includeDeleted = false): array
     {
+        $filter = $includeDeleted ? '' : 'WHERE s.deleted_at IS NULL';
         $rows = $this->db->query(
-            'SELECT id, username, is_admin FROM users ORDER BY LOWER(username), id'
+            "SELECT u.id, u.username, u.is_admin, s.deleted_at
+             FROM users u LEFT JOIN user_status s ON s.user_id = u.id
+             $filter ORDER BY LOWER(u.username), u.id"
         )->fetchAll(PDO::FETCH_ASSOC);
 
         return array_map(static fn(array $row): array => [
             'id' => (int)$row['id'],
             'username' => $row['username'],
             'isAdmin' => (bool)$row['is_admin'],
+            'deleted' => $row['deleted_at'] !== null,
         ], $rows);
     }
 

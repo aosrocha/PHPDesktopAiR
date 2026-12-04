@@ -108,6 +108,9 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
 }
 .ui-icon, .folder-icon-badge { object-fit: contain; }
 .folder-icon { position: relative; }
+.folder-icon-received > .ui-icon {
+  filter: grayscale(1) sepia(1) saturate(5) hue-rotate(170deg) brightness(.88);
+}
 .folder-icon-badge {
   position: absolute;
   width: .75rem;

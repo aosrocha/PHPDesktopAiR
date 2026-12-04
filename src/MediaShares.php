@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/UserStatus.php';
 
 final class MediaShares
 {
@@ -75,12 +76,30 @@ final class MediaShares
         }
     }
 
+    public function revokeHomeLinks(int $owner): void
+    {
+        $st = $this->db->prepare('SELECT token, items FROM media_shares WHERE owner_id = ?');
+        $st->execute([$owner]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        $delete = $this->db->prepare('DELETE FROM media_shares WHERE token = ? AND owner_id = ?');
+        foreach ($rows as $row) {
+            $items = json_decode($row['items'], true, 512, JSON_THROW_ON_ERROR);
+            foreach ($items as $item) {
+                $virtual = trim(str_replace('\\', '/', $item['virtual']), '/');
+                if (explode('/', $virtual, 2)[0] === 'pessoal-' . $owner) {
+                    $delete->execute([$row['token'], $owner]);
+                    break;
+                }
+            }
+        }
+    }
+
     private function get(string $token): array
     {
         $st = $this->db->prepare('SELECT owner_id, title, items FROM media_shares WHERE token = ?');
         $st->execute([$token]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
+        if (!$row || UserStatus::deleted($this->db, (int)$row['owner_id'])) {
             throw new FileManagerException('Link indisponível ou revogado.', 404);
         }
         $row['items'] = json_decode($row['items'], true, 512, JSON_THROW_ON_ERROR);

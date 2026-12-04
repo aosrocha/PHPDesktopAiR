@@ -253,3 +253,20 @@ grupo.
 
 No MySQL ou MariaDB, execute novamente `database/mysql.sql` no phpMyAdmin
 para criar a tabela de compartilhamentos de pastas para grupos.
+
+## Contas excluídas e pastas recebidas
+
+Em **Usuários**, um administrador pode **Marcar como excluído** ou
+**Reativar** outra conta. A marcação bloqueia novos logins, invalida as
+sessões existentes e suspende os compartilhamentos da conta. Seus
+arquivos continuam na pasta pessoal até uma limpeza explícita.
+
+Para uma conta marcada como excluída, **Apagar pasta pessoal** exige o
+nome da conta e a senha atual do administrador. O comando só age sobre
+`data/user/<id>/` e é bloqueado se houver outra montagem ou um link
+simbólico no caminho. Se a conta for reativada depois da limpeza, sua
+pasta será recriada vazia, com as subpastas padrão.
+
+Pastas recebidas de outros usuários aparecem em azul na raiz virtual
+e na barra lateral. No MySQL ou MariaDB, importe novamente
+`database/mysql.sql` para acrescentar a tabela de situação das contas.

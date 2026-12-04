@@ -8,6 +8,7 @@ final class SqliteImport
 {
     private const TABLES = [
         'users' => 'id,username,password,is_admin,created_at',
+        'user_status' => 'user_id,deleted_at,session_version',
         'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',
         'folder_recipients' => 'owner_id,location_id,relative_path,recipient_id,real_path',
         'folder_icons' => 'folder_path,icon',
@@ -41,7 +42,10 @@ final class SqliteImport
                 throw new RuntimeException('O SQLite de origem não contém a tabela de usuários.');
             }
             if ($admin !== null) {
-                $st = $sqlite->prepare('SELECT id, password FROM users WHERE username = ? AND is_admin = 1');
+                $status = in_array('user_status', $existing, true)
+                    ? 'AND NOT EXISTS (SELECT 1 FROM user_status WHERE user_id = users.id AND deleted_at IS NOT NULL)'
+                    : '';
+                $st = $sqlite->prepare("SELECT id, password FROM users WHERE username = ? AND is_admin = 1 $status");
                 $st->execute([$admin['username']]);
                 $record = $st->fetch(PDO::FETCH_ASSOC);
                 if (!$record || !password_verify($admin['password'], $record['password'])) {
