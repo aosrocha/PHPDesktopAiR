@@ -202,3 +202,21 @@ O anúncio pode ser pulado, e o player retoma o conteúdo do ponto em que
 parou. A configuração vale para os links públicos, inclusive em iframe.
 Sem `config/media-ads.json`, os links são exibidos sem anúncios.
 A funcionalidade serve campanhas próprias com arquivos locais.
+
+## Grupos de acesso e cadastro de usuários
+
+Em **Grupos**, crie um grupo e escolha seus **Locais**. Em **Usuários → Editar
+cadastro**, informe nome completo, e-mail, celular e WhatsApp e selecione
+os grupos da conta. O perfil administrativo continua separado dos grupos.
+
+Para cadastrar um local restrito desde o início, marque **Restringir a
+grupos** em **Locais**, deixe o dono individual em branco e atribua o local
+aos grupos desejados. Os membros recebem o acesso RO ou RW definido no
+local. Se o último grupo for removido, o local continua restrito e fica
+indisponível até receber outra atribuição. Locais do JSON e pastas pessoais
+continuam com suas próprias permissões.
+
+Em uma instalação MySQL ou MariaDB existente, importe novamente
+`database/mysql.sql` pelo phpMyAdmin para acrescentar as tabelas de grupos
+e cadastro. O script usa `CREATE TABLE IF NOT EXISTS`. No SQLite as novas
+tabelas são criadas no primeiro acesso.

@@ -640,6 +640,7 @@ function openLocationsManager() {
     <label>Acesso</label><select id="locAccess"><option>RW</option><option>RO</option></select>
     <label>Limite (KB — vazio = livre)</label><input type="number" id="locLimit" min="0">
     <label><input type="checkbox" id="locShared" style="width:auto"> Compartilhada (shared)</label>
+    <label><input type="checkbox" id="locGroupOnly"> Restringir a grupos</label>
     <label>userID dono (vazio = sistema)</label><input type="number" id="locUser" min="0">
     <label>ownerUserID (se pasta compartilhada de outro usuário)</label><input type="number" id="locOwner" min="0">
   `, async () => {
@@ -654,6 +655,7 @@ function openLocationsManager() {
         access: $('#locAccess').value,
         limitKB: numOrNull('locLimit'),
         shared: $('#locShared').checked,
+        groupOnly: $('#locGroupOnly').checked,
         userID: numOrNull('locUser'),
         ownerUserID: numOrNull('locOwner'),
       }
@@ -678,10 +680,11 @@ function openLocationsManager() {
 
 async function openUsersManager() {
   try {
-    const { users } = await api('listUsers');
+    const { users, groups } = await api('listUsers');
     const rows = users.map(user => `
       <li><strong>${esc(user.username)}</strong>
         <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}</span>
+        <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
         <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
       </li>`).join('');
     openModal('Usuários locais', `
@@ -704,7 +707,7 @@ async function openUsersManager() {
       const submit = $('#modalOk');
       submit.disabled = true;
       try {
-        await api('createUser', {
+        const { user } = await api('createUser', {
           method: 'POST',
           data: {
             username: username.value.trim(),
@@ -713,12 +716,16 @@ async function openUsersManager() {
           },
         });
         toast('Usuário cadastrado.');
-        if (username.isConnected) closeModal();
+        if (username.isConnected) openUserProfile({ ...user, groupIds: [] }, groups);
       } finally {
         submit.disabled = false;
       }
       return true;
     }, 'Cadastrar');
+    for (const button of $('#modalBody').querySelectorAll('[data-profile-user]')) {
+      const user = users.find(item => item.id === Number(button.dataset.profileUser));
+      button.onclick = () => openUserProfile(user, groups);
+    }
     for (const button of $('#modalBody').querySelectorAll('[data-quota-user]')) {
       const user = users.find(item => item.id === Number(button.dataset.quotaUser));
       button.onclick = () => openQuotaEditor(user);
@@ -727,6 +734,104 @@ async function openUsersManager() {
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+function openUserProfile(user, groups) {
+  const fields = [
+    ['full_name', 'Nome completo', 'text', 160],
+    ['email', 'E-mail', 'email', 254],
+    ['mobile', 'Celular', 'tel', 40],
+    ['whatsapp', 'WhatsApp', 'tel', 40],
+  ];
+  const inputs = fields.map(([key, label, type, max]) => `
+    <label for="profile-${key}">${label}</label>
+    <input type="${type}" id="profile-${key}" maxlength="${max}" value="${esc(user[key] ?? '')}">
+  `).join('');
+  const options = groups.map(group => `
+    <label><input type="checkbox" data-profile-group value="${group.id}"
+      ${user.groupIds.includes(group.id) ? 'checked' : ''}> ${esc(group.name)}</label>
+  `).join('');
+
+  openModal(`Cadastro de ${user.username}`, `
+    ${inputs}
+    <h4>Grupos de acesso</h4>
+    ${options || '<p>Nenhum grupo cadastrado.</p>'}
+  `, async () => {
+    const data = { id: user.id };
+    for (const [key] of fields) {
+      const field = $('#profile-' + key);
+      if (!field.reportValidity()) return true;
+      data[key] = field.value;
+    }
+    data.groupIds = [...$('#modalBody').querySelectorAll('[data-profile-group]:checked')]
+      .map(field => Number(field.value));
+    await api('saveUserProfile', { method: 'POST', data });
+    toast('Cadastro atualizado.');
+    await openUsersManager();
+    await refreshAll();
+    return true;
+  }, 'Salvar');
+}
+
+async function openGroupsManager() {
+  try {
+    const { groups, locations, grants } = await api('accessGroups');
+    const rows = groups.map(group => `
+      <li>
+        <strong>${esc(group.name)}</strong>
+        <button class="btn link" data-group-edit="${group.id}">Editar nome</button>
+        <button class="btn link" data-group-locations="${group.id}">Locais</button>
+      </li>`).join('');
+    openModal('Grupos de acesso', `
+      ${rows ? `<ul>${rows}</ul>` : '<p>Nenhum grupo cadastrado.</p>'}
+      <label for="groupName">Nome do novo grupo</label>
+      <input id="groupName" type="text" required maxlength="100">
+    `, () => saveGroupName(null), 'Criar grupo');
+    for (const button of $('#modalBody').querySelectorAll('[data-group-edit]')) {
+      const group = groups.find(item => item.id === Number(button.dataset.groupEdit));
+      button.onclick = () => openModal('Editar grupo', `
+        <label for="groupName">Nome</label>
+        <input id="groupName" type="text" value="${esc(group.name)}" required maxlength="100">
+      `, () => saveGroupName(group.id), 'Salvar');
+    }
+    for (const button of $('#modalBody').querySelectorAll('[data-group-locations]')) {
+      const group = groups.find(item => item.id === Number(button.dataset.groupLocations));
+      button.onclick = () => openGroupLocations(group, locations, grants);
+    }
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function saveGroupName(id) {
+  const input = $('#groupName');
+  if (!input.reportValidity()) return true;
+  await api('saveAccessGroup', { method: 'POST', data: { id, name: input.value } });
+  toast('Grupo salvo.');
+  await openGroupsManager();
+  return true;
+}
+
+function openGroupLocations(group, locations, grants) {
+  const selected = new Set(grants.filter(grant => Number(grant.group_id) === group.id)
+    .map(grant => grant.location_id));
+  const options = locations.map(location => `
+    <label><input type="checkbox" data-group-location value="${esc(location.id)}"
+      ${selected.has(location.id) ? 'checked' : ''}>
+      ${esc(location.name)} · ${esc(location.access)}
+    </label>`).join('');
+  openModal(`Locais de ${group.name}`, `
+    <p>Selecionar um local restringe o acesso aos grupos autorizados.</p>
+    ${options || '<p>Cadastre um local no banco pelo painel Locais.</p>'}
+  `, async () => {
+    const locations = [...$('#modalBody').querySelectorAll('[data-group-location]:checked')]
+      .map(field => field.value);
+    await api('saveGroupLocations', { method: 'POST', data: { id: group.id, locations } });
+    toast('Acesso do grupo atualizado.');
+    await refreshAll();
+    await openGroupsManager();
+    return true;
+  }, 'Salvar');
 }
 
 function openQuotaEditor(user) {
@@ -782,6 +887,7 @@ $('#btnUpload').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = (e) => { doUpload([...e.target.files]); e.target.value = ''; };
 $('#btnLocations').onclick = openLocationsManager;
 $('#btnUsers').onclick = openUsersManager;
+$('#btnGroups').onclick = openGroupsManager;
 $('#modalCancel').onclick = closeModal;
 
 // drag & drop
@@ -802,6 +908,7 @@ async function bootApp() {
     $('#whoami').textContent = me.user || '';
     $('#btnLocations').classList.toggle('hidden', !me.isAdmin);
     $('#btnUsers').classList.toggle('hidden', !me.isAdmin);
+    $('#btnGroups').classList.toggle('hidden', !me.isAdmin);
   } catch (e) { showLogin(); return; }
   await refreshAll();
 }

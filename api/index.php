@@ -83,6 +83,20 @@ function needAdmin(): void
     }
 }
 
+function adminJson(): array
+{
+    needAdmin();
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        header('Allow: POST');
+        throw new FileManagerException('Use POST para salvar.', 405);
+    }
+    $mime = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+    if ($mime !== 'application/json') {
+        throw new FileManagerException('Envie os dados em JSON.', 415);
+    }
+    return body();
+}
+
 $storageLock = null;
 try {
     $auth = new Auth($DB);
@@ -98,7 +112,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if ($userId !== null && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
-        'addLocation', 'removeLocation', 'setUserQuota',
+        'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
@@ -174,15 +188,90 @@ try {
             break;
         }
 
+        case 'accessGroups': {
+            needAdmin();
+            $directory = $fm->accessDirectory();
+            echo json_encode([
+                'ok' => true, 'groups' => $directory->groups(),
+                'locations' => $fm->groupEligibleLocations(), 'grants' => $directory->groupGrants(),
+            ]);
+            break;
+        }
+
+        case 'saveAccessGroup': {
+            $data = adminJson();
+            $directory = $fm->accessDirectory();
+            $id = $data['id'] ?? null;
+            if ($id !== null && !in_array($id, array_column($directory->groups(), 'id'), true)) {
+                throw new FileManagerException('Grupo não encontrado.', 404);
+            }
+            $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
+            $directory->saveGroup($id, $name);
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'saveGroupLocations': {
+            $data = adminJson();
+            $directory = $fm->accessDirectory();
+            $id = $data['id'] ?? null;
+            if (!in_array($id, array_column($directory->groups(), 'id'), true)) {
+                throw new FileManagerException('Grupo não encontrado.', 404);
+            }
+            $locations = $data['locations'] ?? null;
+            if (!is_array($locations)) throw new FileManagerException('Seleção inválida.', 400);
+            $allowed = array_column($fm->groupEligibleLocations(), 'id');
+            foreach ($locations as $location) {
+                if (!is_string($location) || !in_array($location, $allowed, true)) {
+                    throw new FileManagerException('Escolha apenas locais de grupo cadastrados no banco.', 400);
+                }
+            }
+            $directory->setGroupLocations($id, array_unique($locations));
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'saveUserProfile': {
+            $data = adminJson();
+            $id = $data['id'] ?? null;
+            if (!in_array($id, array_column($auth->listUsers(), 'id'), true)) {
+                throw new FileManagerException('Usuário não encontrado.', 404);
+            }
+            $profile = [];
+            foreach (['full_name' => 160, 'email' => 254, 'mobile' => 40, 'whatsapp' => 40] as $key => $max) {
+                $value = $data[$key] ?? '';
+                if (!is_string($value) || strlen(trim($value)) > $max) {
+                    throw new FileManagerException('Dados de contato inválidos.', 400);
+                }
+                $profile[$key] = trim($value);
+            }
+            if ($profile['email'] !== '' && !filter_var($profile['email'], FILTER_VALIDATE_EMAIL)) {
+                throw new FileManagerException('Informe um e-mail válido.', 400);
+            }
+            $directory = $fm->accessDirectory();
+            $groups = $data['groupIds'] ?? null;
+            if (!is_array($groups)) throw new FileManagerException('Seleção de grupos inválida.', 400);
+            $allowed = array_column($directory->groups(), 'id');
+            foreach ($groups as $group) {
+                if (!in_array($group, $allowed, true)) throw new FileManagerException('Grupo não encontrado.', 400);
+            }
+            $directory->saveProfile($id, $profile, array_unique($groups));
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
         case 'listUsers': {
             needAdmin();
             $limits = $fm->userHomeLimits();
+            $directory = $fm->accessDirectory();
+            $profiles = $directory->profiles();
             $users = [];
             foreach ($auth->listUsers() as $user) {
                 $limit = $limits[$user['id']] ?? null;
-                $users[] = $user + ['quotaKB' => $limit === null ? null : (int)$limit];
+                $users[] = $user + ['quotaKB' => $limit === null ? null : (int)$limit]
+                    + ($profiles[$user['id']] ?? []) + ['groupIds' => []];
             }
-            echo json_encode(['ok' => true, 'users' => $users]);
+            echo json_encode(['ok' => true, 'users' => $users, 'groups' => $directory->groups()]);
             break;
         }
 
@@ -489,6 +578,7 @@ try {
                 'path'        => $b['path'] ?? '',
                 'access'      => $b['access'] ?? 'RO',
                 'shared'      => !empty($b['shared']),
+                'groupOnly'   => !empty($b['groupOnly']),
                 'userID'      => $b['userID'] ?? null,
                 'limitKB'     => $b['limitKB'] ?? null,
                 'ownerUserID' => $b['ownerUserID'] ?? null,

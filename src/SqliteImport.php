@@ -10,6 +10,11 @@ final class SqliteImport
         'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',
         'folder_recipients' => 'owner_id,location_id,relative_path,recipient_id,real_path',
         'folder_icons' => 'folder_path,icon',
+        'user_profiles' => 'user_id,full_name,email,mobile,whatsapp',
+        'access_groups' => 'id,name',
+        'access_group_users' => 'group_id,user_id',
+        'group_locations' => 'location_id',
+        'access_group_locations' => 'group_id,location_id',
         'media_shares' => 'token,owner_id,title,items',
     ];
 

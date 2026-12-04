@@ -13,6 +13,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FileLocation.php';
+require_once __DIR__ . '/AccessDirectory.php';
 require_once __DIR__ . '/Database.php';
 
 class FileManagerException extends RuntimeException
@@ -22,6 +23,7 @@ class FileManagerException extends RuntimeException
 class FileManager
 {
     private ?PDO $pdo = null;
+    private ?AccessDirectory $directory = null;
 
     /** @var FileLocation[]|null cache de locais indexados por id */
     private ?array $locations = null;
@@ -53,6 +55,19 @@ class FileManager
             if (!$this->usesMysql()) $this->pdo->exec('PRAGMA journal_mode=WAL');
         }
         return $this->pdo;
+    }
+
+    public function accessDirectory(): AccessDirectory
+    {
+        return $this->directory ??= new AccessDirectory($this->db());
+    }
+
+    public function groupEligibleLocations(): array
+    {
+        $json = $this->loadJsonLocations();
+        $rows = $this->db()->query("SELECT id, name, type, access FROM locations WHERE userID IS NULL AND shared = 0 ORDER BY name")
+            ->fetchAll(PDO::FETCH_ASSOC);
+        return array_values(array_filter($rows, static fn(array $row): bool => !isset($json[$row['id']])));
     }
 
     private function usesMysql(): bool
@@ -257,7 +272,25 @@ class FileManager
             throw new FileManagerException('Local requer um "path" real.');
         }
 
-        $this->saveLocation($loc, $cfg);
+        $directory = $this->accessDirectory();
+        $scoped = !empty($cfg['groupOnly']) || isset($directory->locationScopes(null)[$loc->id]);
+        if (!$scoped) {
+            $this->saveLocation($loc, $cfg);
+            return $loc;
+        }
+        if (!$loc->isSystemFolder() || $loc->shared || isset($this->loadJsonLocations()[$loc->id])) {
+            throw new FileManagerException('Crie o local de grupo no banco, sem dono individual e sem acesso geral.', 400);
+        }
+        $db = $this->db();
+        $db->beginTransaction();
+        try {
+            $this->saveLocation($loc, $cfg);
+            $directory->restrictLocation($loc->id);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
         return $loc;
     }
 
@@ -378,10 +411,22 @@ class FileManager
         if (str_starts_with(FileLocation::normalizeIdPublic($id), 'pessoal-')) {
             throw new FileManagerException('Locais pessoais não podem ser removidos pelo painel de locais.', 403);
         }
-        $st = $this->db()->prepare('DELETE FROM locations WHERE id = :id');
-        $st->execute([':id' => FileLocation::normalizeIdPublic($id)]);
+        $id = FileLocation::normalizeIdPublic($id);
+        $directory = $this->accessDirectory();
+        $db = $this->db();
+        $db->beginTransaction();
+        try {
+            $st = $db->prepare('DELETE FROM locations WHERE id = :id');
+            $st->execute([':id' => $id]);
+            $removed = $st->rowCount() > 0;
+            if ($removed) $directory->clearLocation($id);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
         $this->locations = null;
-        return $st->rowCount() > 0;
+        return $removed;
     }
 
     private function ownedFolder(string $path, int $ownerId): array
@@ -485,8 +530,17 @@ class FileManager
     public function getVisibleLocations(?int $userId): array
     {
         $out = [];
+        $scopes = $this->accessDirectory()->locationScopes($userId);
         foreach ($this->getLocations() as $loc) {
-            if (!$loc->isSupported()) continue;          // ex.: webdav ainda não implementado
+            if (!$loc->isSupported()) continue;
+            if (isset($scopes[$loc->id])) {
+                if ($userId !== null && $scopes[$loc->id] && $loc->isSystemFolder()) {
+                    $restricted = clone $loc;
+                    $restricted->groupScoped = true;
+                    $out[$loc->id] = $restricted;
+                }
+                continue;
+            }
             if ($loc->isSystemFolder()) { $out[$loc->id] = $loc; continue; }
             if ($userId !== null && $loc->userID === $userId) { $out[$loc->id] = $loc; continue; }
             if ($loc->shared) { $out[$loc->id] = $loc; continue; }
@@ -540,6 +594,18 @@ class FileManager
         if ($real !== $loc->path && !str_starts_with($real, $base . '/')) {
             throw new FileManagerException('Caminho fora da raiz do local.');
         }
+        if ($loc->groupScoped) {
+            $mountRoot = realpath($loc->path);
+            $ancestor = $real;
+            while (!file_exists($ancestor) && !is_link($ancestor) && $ancestor !== $loc->path) {
+                $parent = dirname($ancestor);
+                if ($parent === $ancestor) break;
+                $ancestor = $parent;
+            }
+            if ($mountRoot === false || !$this->isInsideMount($ancestor, $mountRoot)) {
+                throw new FileManagerException('Item indisponível no local do grupo.', 404);
+            }
+        }
         if ($loc->grantsReadTo($userId)) {
             $mountRoot = realpath($loc->path);
             if ($mountRoot === false || !$this->isInsideMount($real, $mountRoot)) {
@@ -581,7 +647,7 @@ class FileManager
             throw new FileManagerException("Diretório não encontrado: {$vpath}", 404);
         }
         $items = [];
-        $sharedRoot = $loc->grantsReadTo($userId) ? realpath($loc->path) : null;
+        $sharedRoot = ($loc->groupScoped || $loc->grantsReadTo($userId)) ? realpath($loc->path) : null;
         $parent = rtrim($this->iconPath(realpath($real) ?: $real), '/') . '/';
         $st = $this->db()->prepare(
             'SELECT folder_path, icon FROM folder_icons WHERE substr(folder_path, 1, length(:prefix)) = :prefix'

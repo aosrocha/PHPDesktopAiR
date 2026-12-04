@@ -66,3 +66,39 @@ CREATE TABLE IF NOT EXISTS media_shares (
     INDEX media_shares_by_owner (owner_id),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id BIGINT UNSIGNED PRIMARY KEY,
+    full_name VARCHAR(160) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    mobile VARCHAR(40) NOT NULL,
+    whatsapp VARCHAR(40) NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS access_groups (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) COLLATE utf8mb4_bin NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS access_group_users (
+    group_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (group_id, user_id),
+    INDEX access_memberships_by_user (user_id),
+    FOREIGN KEY (group_id) REFERENCES access_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_locations (
+    location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS access_group_locations (
+    group_id BIGINT UNSIGNED NOT NULL,
+    location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (group_id, location_id),
+    INDEX access_grants_by_location (location_id),
+    FOREIGN KEY (group_id) REFERENCES access_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (location_id) REFERENCES group_locations(location_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

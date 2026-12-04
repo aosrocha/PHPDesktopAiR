@@ -30,6 +30,7 @@ class FileLocation
     /** @var list<int> */
     public array $sharedWith;
     public bool $shared;
+    public bool $groupScoped = false;
     public ?int $userID;      // null/0 => pasta do sistema
     public ?int $limitKB;     // null/0 => livre
     public ?int $ownerUserID; // dono real quando shared

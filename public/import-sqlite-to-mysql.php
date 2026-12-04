@@ -59,6 +59,11 @@ $labels = [
     'locations' => 'Locais',
     'folder_recipients' => 'Permissões de compartilhamento',
     'folder_icons' => 'Ícones de pasta',
+    'user_profiles' => 'Cadastros complementares',
+    'access_groups' => 'Grupos',
+    'access_group_users' => 'Usuários por grupo',
+    'group_locations' => 'Locais restritos a grupos',
+    'access_group_locations' => 'Permissões de grupos',
     'media_shares' => 'Links públicos de mídia',
 ];
 ?>
