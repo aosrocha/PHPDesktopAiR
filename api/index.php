@@ -10,12 +10,11 @@ ini_set('display_errors', '0');
 
 require_once dirname(__DIR__) . '/src/FileManager.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
+require_once dirname(__DIR__) . '/src/MediaShares.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
-
-Auth::startSession();
 
 $DB = dirname(__DIR__) . '/config/filemanager.sqlite';
 $auth = new Auth($DB);
@@ -46,12 +45,14 @@ if (PHP_SAPI === 'cli-server' && $action === '') {
             'ico'  => 'image/x-icon',
         ];
         header('Content-Type: ' . ($mimes[strtolower(pathinfo($candidate, PATHINFO_EXTENSION))] ?? 'application/octet-stream'));
+        if ($reqPath === '/share.html') header_remove('X-Frame-Options');
         readfile($candidate);
         exit;
     }
 }
 
-$userId = Auth::userID();
+$publicShare = $action === 'publicShare' || $action === 'publicMedia';
+$userId = $publicShare ? null : Auth::userID();
 
 function body(): array
 {
@@ -384,6 +385,64 @@ try {
             break;
         }
 
+        case 'listMediaShares':
+        case 'createMediaShare':
+        case 'revokeMediaShare': {
+            needLogin();
+            $shares = new MediaShares($DB, $fm);
+            if ($action === 'listMediaShares') {
+                echo json_encode(['ok' => true, 'shares' => $shares->list($userId)]);
+                break;
+            }
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                header('Allow: POST');
+                throw new FileManagerException('Use POST para alterar links.', 405);
+            }
+            $mime = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            if ($mime !== 'application/json') {
+                throw new FileManagerException('Envie os dados em JSON.', 415);
+            }
+            $b = body();
+            if ($action === 'revokeMediaShare') {
+                $shares->revoke($userId, (string)($b['token'] ?? ''));
+                echo json_encode(['ok' => true]);
+                break;
+            }
+            if (!is_array($b['paths'] ?? null)) {
+                throw new FileManagerException('Seleção inválida.', 400);
+            }
+            http_response_code(201);
+            echo json_encode(['ok' => true, 'share' => $shares->create($userId, $b['paths'])]);
+            break;
+        }
+
+        case 'publicShare':
+        case 'publicMedia': {
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            if ($method !== 'GET' && $method !== 'HEAD') {
+                header('Allow: GET, HEAD');
+                throw new FileManagerException('Método inválido para este link.', 405);
+            }
+            header('Referrer-Policy: no-referrer');
+            $token = $_GET['key'] ?? '';
+            if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
+                throw new FileManagerException('Link indisponível ou revogado.', 404);
+            }
+            $shares = new MediaShares($DB, $fm);
+            if ($action === 'publicShare') {
+                echo json_encode(['ok' => true] + $shares->describe($token));
+                break;
+            }
+            $index = filter_var($_GET['item'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($index === false) {
+                throw new FileManagerException('Mídia indisponível.', 404);
+            }
+            $range = $method === 'HEAD' || isset($_SERVER['HTTP_IF_RANGE'])
+                ? null : ($_SERVER['HTTP_RANGE'] ?? null);
+            $shares->stream($token, $index, $method === 'HEAD', $range);
+            break;
+        }
+
         case 'preview': {
             needLogin();
             $method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -440,7 +499,7 @@ try {
     echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => 'Erro interno: ' . $e->getMessage()]);
+    echo json_encode(['ok' => false, 'error' => $publicShare ? 'Erro interno.' : 'Erro interno: ' . $e->getMessage()]);
 } finally {
     if (is_resource($storageLock)) fclose($storageLock);
 }

@@ -267,10 +267,85 @@ const selectedPaths = () => [...document.querySelectorAll('#listing tbody input:
   .map(input => input.value);
 $('#btnZip').onclick = () => downloadZip(selectedPaths());
 
+function mediaShareUrl(token) {
+  const url = new URL('share.html', location.href);
+  url.searchParams.set('key', token);
+  return url.href;
+}
+
+function showMediaLink(share) {
+  const link = mediaShareUrl(share.token);
+  const embed = `<iframe src="${link}" title="Mídias compartilhadas" width="640" height="480" allowfullscreen></iframe>`;
+  openModal('Link de mídia', `
+    <label for="mediaPublicUrl">Link público</label>
+    <input type="text" id="mediaPublicUrl" readonly value="${esc(link)}">
+    <label for="mediaEmbedCode">Código para incorporar</label>
+    <textarea id="mediaEmbedCode" readonly>${esc(embed)}</textarea>
+    <p><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir link público</a></p>
+  `, () => false, 'Fechar');
+  for (const field of [$('#mediaPublicUrl'), $('#mediaEmbedCode')]) {
+    field.onfocus = () => field.select();
+  }
+  $('#mediaPublicUrl').select();
+}
+
+async function openMediaLinks() {
+  try {
+    const { shares } = await api('listMediaShares');
+    const rows = shares.map((share, index) => `
+      <li>
+        <button class="btn link" data-media-show="${index}">${esc(share.title)}</button>
+        <button class="btn link danger" data-media-revoke="${index}">Revogar</button>
+      </li>`).join('');
+    openModal('Links de mídia', rows ? `<ul>${rows}</ul>` : '<p>Nenhum link publicado.</p>',
+      () => false, 'Fechar');
+    const body = $('#modalBody');
+    for (const button of body.querySelectorAll('[data-media-show]')) {
+      button.onclick = () => showMediaLink(shares[Number(button.dataset.mediaShow)]);
+    }
+    for (const button of body.querySelectorAll('[data-media-revoke]')) {
+      const share = shares[Number(button.dataset.mediaRevoke)];
+      button.onclick = async () => {
+        if (!confirm(`Revogar o link de "${share.title}"?`)) return;
+        button.disabled = true;
+        try {
+          await api('revokeMediaShare', { method: 'POST', data: { token: share.token } });
+          toast('Link revogado.');
+          if (button.isConnected) await openMediaLinks();
+        } catch (error) {
+          toast(error.message, true);
+        } finally {
+          button.disabled = false;
+        }
+      };
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+$('#btnMediaLinks').onclick = openMediaLinks;
+$('#btnPublishMedia').onclick = () => {
+  const paths = selectedPaths();
+  openModal('Publicar mídias', '<p>Qualquer pessoa com o link poderá ver os arquivos selecionados.</p>',
+    async () => {
+      const button = $('#modalOk');
+      button.disabled = true;
+      try {
+        const { share } = await api('createMediaShare', { method: 'POST', data: { paths } });
+        showMediaLink(share);
+      } finally {
+        button.disabled = false;
+      }
+      return true;
+    }, 'Criar link');
+};
+
 function renderListing(items) {
   const tbody = $('#listing tbody');
   tbody.innerHTML = '';
   $('#btnZip').disabled = true;
+  $('#btnPublishMedia').disabled = true;
   $('#emptyMsg').classList.toggle('hidden', items.length > 0);
   for (const it of items) {
     const tr = document.createElement('tr');
@@ -300,7 +375,12 @@ function renderListing(items) {
       <td>${ops}</td>`;
     const checkbox = tr.querySelector('input');
     checkbox.value = it.vpath;
-    checkbox.onchange = () => { $('#btnZip').disabled = selectedPaths().length === 0; };
+    checkbox.dataset.file = String(!it.isDir);
+    checkbox.onchange = () => {
+      const selected = [...tbody.querySelectorAll('input:checked')];
+      $('#btnZip').disabled = selected.length === 0;
+      $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
+    };
     tr.querySelector('.name-cell').onclick = () => it.isDir ? navigate(it.vpath) : viewFile(it);
     tr.querySelectorAll('[data-op]').forEach(btn => {
       btn.onclick = () => itemOp(btn.dataset.op, it);

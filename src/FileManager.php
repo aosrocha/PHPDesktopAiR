@@ -1004,9 +1004,12 @@ class FileManager
         $entries[$entry] = true;
     }
 
-    public function sendPreview(string $vpath, int $userId, bool $head, ?string $range): void
+    public function previewFile(string $vpath, int $userId, bool $ownerOnly = false): array
     {
         [$location, , $path] = $this->resolveVirtualPath($vpath, $userId);
+        if ($ownerOnly && $location->userID !== $userId) {
+            throw new FileManagerException('Compartilhe apenas mídias de locais que lhe pertencem.', 403);
+        }
         $root = realpath($location->path);
         if ($root === false || !is_file($path) || !$this->isInsideMount($path, $root)) {
             throw new FileManagerException('Arquivo indisponível para visualização.', 404);
@@ -1023,6 +1026,23 @@ class FileManager
         if (!in_array($mime, $supported, true)) {
             throw new FileManagerException('O formato não tem visualização integrada.', 415);
         }
+        return [realpath($path), $mime, basename($path)];
+    }
+
+    public function sendPreview(string $vpath, int $userId, bool $head, ?string $range): void
+    {
+        [$path, $mime, $name] = $this->previewFile($vpath, $userId);
+        $this->streamPreview($path, $mime, $name, $head, $range);
+    }
+
+    public function streamPreview(
+        string $path,
+        string $mime,
+        string $name,
+        bool $head,
+        ?string $range,
+        bool $embeddable = false
+    ): void {
         $stream = fopen($path, 'rb');
         if ($stream === false) {
             throw new FileManagerException('Não foi possível abrir o arquivo.', 404);
@@ -1040,12 +1060,17 @@ class FileManager
             }
             $remaining = $end - $start + 1;
             header('Content-Type: ' . $mime);
-            header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode(basename($path)));
+            header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode($name));
             header('Content-Length: ' . $remaining);
             header('Accept-Ranges: bytes');
-            header('X-Frame-Options: SAMEORIGIN');
             header('X-Content-Type-Options: nosniff');
-            header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'");
+            if ($embeddable) {
+                header_remove('X-Frame-Options');
+                header("Content-Security-Policy: default-src 'none'");
+            } else {
+                header('X-Frame-Options: SAMEORIGIN');
+                header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'");
+            }
             if ($interval !== null) {
                 http_response_code(206);
                 header("Content-Range: bytes $start-$end/$size");

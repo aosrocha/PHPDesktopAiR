@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'">
+  <title>Mídias compartilhadas</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/share.js" defer></script>
+</head>
+<body class="share-page">
+  <main>
+    <h1 id="shareTitle">Mídias compartilhadas</h1>
+    <p id="shareStatus" role="status">Carregando…</p>
+    <section id="shareGallery" class="hidden" aria-label="Galeria e playlist">
+      <div id="sharePlayer" class="media-preview"></div>
+      <div id="shareControls" class="share-controls">
+        <button type="button" class="btn" id="sharePrevious">Anterior</button>
+        <label for="shareItem">Arquivo</label>
+        <select id="shareItem"></select>
+        <button type="button" class="btn" id="shareNext">Próximo</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

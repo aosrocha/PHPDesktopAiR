@@ -139,3 +139,16 @@ A lista inclui os arquivos de mídia diretamente na pasta e os ordena
 pelo nome, em ordem numérica quando houver números. Use **Anterior**,
 **Próximo** ou a caixa **Faixa** para navegar. Ao terminar uma faixa,
 a próxima começa automaticamente se o navegador permitir.
+
+## Links públicos de mídia
+
+Selecione imagens, áudios ou vídeos em um local que lhe pertence e
+clique em **Publicar mídias**. Qualquer pessoa que receber o link poderá
+abrir a seleção sem uma conta. A página permite passar pelas imagens
+e reproduzir áudio e vídeo na ordem da lista. O código de incorporação
+usa um iframe com essa mesma página.
+
+Para abrir novamente o link ou revogá-lo, use **Links de mídia**.
+Arquivos movidos, excluídos ou alterados podem ficar indisponíveis no link
+original. Para acesso externo, use o endereço público do seu servidor na
+hora de gerar o link.
