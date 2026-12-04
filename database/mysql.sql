@@ -1,7 +1,7 @@
 -- Execute em um banco MySQL previamente selecionado.
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(64) COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    username VARCHAR(255) COLLATE utf8mb4_bin NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE,
     quota_bytes BIGINT UNSIGNED NULL,
@@ -33,26 +33,36 @@ CREATE TABLE IF NOT EXISTS locations (
     limitKB BIGINT UNSIGNED NULL,
     ownerUserID BIGINT UNSIGNED NULL,
     connection_id BIGINT UNSIGNED NULL,
+    options_json JSON NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (userID) REFERENCES users(id),
     FOREIGN KEY (ownerUserID) REFERENCES users(id),
     FOREIGN KEY (connection_id) REFERENCES storage_connections(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS folder_shares (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS folder_recipients (
+    owner_id BIGINT UNSIGNED NOT NULL,
     location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    owner_user_id BIGINT UNSIGNED NOT NULL,
-    relative_path TEXT COLLATE utf8mb4_bin NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
-    FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+    relative_path VARBINARY(2600) NOT NULL,
+    recipient_id BIGINT UNSIGNED NOT NULL,
+    real_path TEXT NOT NULL,
+    PRIMARY KEY (owner_id, location_id, relative_path, recipient_id),
+    INDEX folder_recipients_by_recipient (recipient_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS folder_share_recipients (
-    share_id BIGINT UNSIGNED NOT NULL,
-    user_id BIGINT UNSIGNED NOT NULL,
-    PRIMARY KEY (share_id, user_id),
-    FOREIGN KEY (share_id) REFERENCES folder_shares(id) ON DELETE CASCADE,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS folder_icons (
+    folder_path VARBINARY(3072) PRIMARY KEY,
+    icon VARCHAR(32) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS media_shares (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    owner_id BIGINT UNSIGNED NOT NULL,
+    title TEXT NOT NULL,
+    items JSON NOT NULL,
+    INDEX media_shares_by_owner (owner_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -226,7 +226,7 @@ try {
             try {
                 $id = $auth->createUser($username, $password, $isAdmin, [$fm, 'ensureUserHome']);
             } catch (PDOException $e) {
-                if ((int)($e->errorInfo[1] ?? 0) === 19) {
+                if (in_array((int)($e->errorInfo[1] ?? 0), [19, 1062], true)) {
                     throw new FileManagerException('Esse nome de usuário já está em uso.', 409);
                 }
                 throw $e;

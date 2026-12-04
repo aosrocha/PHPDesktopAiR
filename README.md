@@ -88,13 +88,45 @@ php scripts/create-test-users.php
 O comando imprime uma senha aleatória para cada conta nova. Contas com os
 mesmos nomes são preservadas em execuções posteriores.
 
-## Estrutura inicial do MySQL
+## Usar MySQL ou MariaDB
 
-`database/mysql.sql` contém o esquema inicial para contas, cotas, locais,
-conexões de armazenamento e compartilhamentos com vários destinatários.
-O aplicativo desta versão continua usando SQLite. As conexões futuras
-podem registrar provedores como WebDAV, FTP e SFTP em `provider`. O campo
-`credentials_encrypted` está reservado para credenciais cifradas pelo aplicativo.
+O SQLite continua sendo o padrão. Para testar a outra conexão, crie um banco
+vazio e habilite `pdo_mysql` no PHP. Para importar dados existentes, mantenha
+habilitado também o `pdo_sqlite`.
+
+No PowerShell, configure o ambiente do processo que executará o PHP:
+
+```powershell
+$env:PHPFILEMAN_MYSQL_DSN = 'mysql:host=127.0.0.1;port=3306;dbname=phpfileman;charset=utf8mb4'
+$env:PHPFILEMAN_MYSQL_USER = 'phpfileman'
+$env:PHPFILEMAN_MYSQL_PASSWORD = '<senha>'
+php scripts/setup-mysql.php
+```
+
+Se quiser aproveitar as contas de teste e os dados atuais, execute o comando
+a seguir **antes do primeiro acesso pelo navegador**, com a instalação de
+origem parada:
+
+```powershell
+php scripts/import-sqlite-to-mysql.php
+```
+
+A importação exige um destino vazio e lê `config/filemanager.sqlite`.
+Você também pode informar outro arquivo SQLite como primeiro argumento.
+São copiados usuários e hashes de senha, locais, cotas, permissões,
+ícones e links de mídia. Os arquivos físicos continuam no mesmo lugar.
+Em caso de erro na importação, o destino reverte a operação.
+
+Para usar o banco configurado, inicie o PHP no mesmo ambiente:
+
+```powershell
+php -S 127.0.0.1:8000 -t public
+```
+
+Se o servidor for Apache ou outro serviço, defina as variáveis de ambiente
+para o processo do PHP desse serviço. Reinicie sem
+`PHPFILEMAN_MYSQL_DSN` para voltar ao SQLite. Alterações feitas depois da
+troca ficam no banco que estava em uso.
 
 ## Compartilhar pela interface
 

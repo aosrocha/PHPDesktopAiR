@@ -13,6 +13,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FileLocation.php';
+require_once __DIR__ . '/Database.php';
 
 class FileManagerException extends RuntimeException
 {
@@ -20,7 +21,7 @@ class FileManagerException extends RuntimeException
 
 class FileManager
 {
-    private static ?PDO $pdo = null;
+    private ?PDO $pdo = null;
 
     /** @var FileLocation[]|null cache de locais indexados por id */
     private ?array $locations = null;
@@ -43,21 +44,25 @@ class FileManager
 
     private function db(): PDO
     {
-        if (self::$pdo === null) {
+        if ($this->pdo === null) {
             $dir = dirname($this->dbFile);
             if (!is_dir($dir)) {
                 @mkdir($dir, 0775, true);
             }
-            self::$pdo = new PDO('sqlite:' . $this->dbFile, null, null, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            ]);
-            self::$pdo->exec('PRAGMA journal_mode=WAL');
+            $this->pdo = Database::connect($this->dbFile);
+            if (!$this->usesMysql()) $this->pdo->exec('PRAGMA journal_mode=WAL');
         }
-        return self::$pdo;
+        return $this->pdo;
+    }
+
+    private function usesMysql(): bool
+    {
+        return $this->db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
     }
 
     private function initDb(): void
     {
+        if ($this->usesMysql()) return; // Esquema instalado por database/mysql.sql.
         $this->db()->exec(<<<SQL
         CREATE TABLE IF NOT EXISTS locations (
             id           TEXT PRIMARY KEY,
@@ -126,9 +131,10 @@ class FileManager
             }
         }
 
+        $conflict = $this->usesMysql() ? 'ON DUPLICATE KEY UPDATE id = id' : 'ON CONFLICT(id) DO NOTHING';
         $insert = $db->prepare(
             "INSERT INTO locations (id, name, type, path, access, shared, userID)
-             VALUES (?, 'Minha pasta', 'local', ?, 'RW', 0, ?) ON CONFLICT(id) DO NOTHING"
+             VALUES (?, 'Minha pasta', 'local', ?, 'RW', 0, ?) $conflict"
         );
         $insert->execute([$id, $path, $userId]);
         $this->locations = null;
@@ -136,9 +142,8 @@ class FileManager
 
     public function userHomeLimits(): array
     {
-        $st = $this->db()->query(
-            "SELECT userID, limitKB FROM locations WHERE id = 'pessoal-' || userID"
-        );
+        $homeId = $this->usesMysql() ? "CONCAT('pessoal-', userID)" : "'pessoal-' || userID";
+        $st = $this->db()->query("SELECT userID, limitKB FROM locations WHERE id = $homeId");
         return $st->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
@@ -212,7 +217,7 @@ class FileManager
 
     private function locationFromRow(array $row): FileLocation
     {
-        $options = json_decode($row['options_json'], true, 512, JSON_THROW_ON_ERROR);
+        $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
         return new FileLocation([
             'id'          => $row['id'],
             'name'        => $row['name'],
@@ -259,13 +264,15 @@ class FileManager
     private function saveLocation(FileLocation $loc, array $cfg): void
     {
         $options = array_intersect_key($cfg, array_flip(['pathWindows', 'pathUnix', 'sharedWith']));
+        $update = $this->usesMysql()
+            ? 'ON DUPLICATE KEY UPDATE name=VALUES(name), type=VALUES(type), path=VALUES(path),
+                access=VALUES(access), shared=VALUES(shared), userID=VALUES(userID), limitKB=VALUES(limitKB),
+                ownerUserID=VALUES(ownerUserID), options_json=VALUES(options_json)'
+            : 'ON CONFLICT(id) DO UPDATE SET name=excluded.name, type=excluded.type, path=excluded.path,
+                access=excluded.access, shared=excluded.shared, userID=excluded.userID, limitKB=excluded.limitKB,
+                ownerUserID=excluded.ownerUserID, options_json=excluded.options_json';
         $sql = 'INSERT INTO locations (id,name,type,path,access,shared,userID,limitKB,ownerUserID,options_json)
-                VALUES (:id,:name,:type,:path,:access,:shared,:userID,:limitKB,:ownerUserID,:options)
-                ON CONFLICT(id) DO UPDATE SET
-                    name=excluded.name, type=excluded.type, path=excluded.path,
-                    access=excluded.access, shared=excluded.shared,
-                    userID=excluded.userID, limitKB=excluded.limitKB,
-                    ownerUserID=excluded.ownerUserID, options_json=excluded.options_json';
+                VALUES (:id,:name,:type,:path,:access,:shared,:userID,:limitKB,:ownerUserID,:options) ' . $update;
         $st = $this->db()->prepare($sql);
         $st->execute([
             ':id'         => $loc->id,
@@ -689,10 +696,10 @@ class FileManager
             $st->execute([$path]);
             return;
         }
-        $st = $this->db()->prepare(
-            'INSERT INTO folder_icons (folder_path, icon) VALUES (?, ?)
-             ON CONFLICT(folder_path) DO UPDATE SET icon = excluded.icon'
-        );
+        $update = $this->usesMysql()
+            ? 'ON DUPLICATE KEY UPDATE icon = VALUES(icon)'
+            : 'ON CONFLICT(folder_path) DO UPDATE SET icon = excluded.icon';
+        $st = $this->db()->prepare("INSERT INTO folder_icons (folder_path, icon) VALUES (?, ?) $update");
         $st->execute([$path, $icon]);
     }
 
@@ -710,6 +717,30 @@ class FileManager
 
     private function moveFolderIcons(string $from, string $to): void
     {
+        if ($this->usesMysql()) {
+            $source = $this->iconPath($from);
+            $target = $this->iconPath($to);
+            if ($source === $target) return;
+            $db = $this->db();
+            $db->beginTransaction();
+            try {
+                $delete = $db->prepare(
+                    "DELETE FROM folder_icons WHERE folder_path = :target
+                     OR SUBSTR(folder_path, 1, LENGTH(:target) + 1) = CONCAT(:target, '/')"
+                );
+                $delete->execute([':target' => $target]);
+                $update = $db->prepare(
+                    "UPDATE folder_icons SET folder_path = CONCAT(:target, SUBSTR(folder_path, LENGTH(:source) + 1))
+                     WHERE folder_path = :source OR SUBSTR(folder_path, 1, LENGTH(:source) + 1) = CONCAT(:source, '/')"
+                );
+                $update->execute([':source' => $source, ':target' => $target]);
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
+            return;
+        }
         $st = $this->db()->prepare(
             "UPDATE OR REPLACE folder_icons
              SET folder_path = :target || substr(folder_path, length(:source) + 1)

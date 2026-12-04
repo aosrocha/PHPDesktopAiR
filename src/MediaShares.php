@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/Database.php';
+
 final class MediaShares
 {
     private PDO $db;
@@ -9,16 +11,18 @@ final class MediaShares
     public function __construct(string $dbFile, FileManager $files)
     {
         $this->files = $files;
-        $this->db = new PDO('sqlite:' . $dbFile, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $this->db->exec(
-            'CREATE TABLE IF NOT EXISTS media_shares (
-                token TEXT PRIMARY KEY,
-                owner_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                items TEXT NOT NULL
+        $this->db = Database::connect($dbFile);
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->db->exec(
+                'CREATE TABLE IF NOT EXISTS media_shares (
+                    token TEXT PRIMARY KEY,
+                    owner_id INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    items TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS media_shares_by_owner ON media_shares (owner_id)'
-        );
+            );
+        }
     }
 
     public function create(int $owner, array $paths): array
@@ -56,7 +60,8 @@ final class MediaShares
 
     public function list(int $owner): array
     {
-        $st = $this->db->prepare('SELECT token, title FROM media_shares WHERE owner_id = ? ORDER BY rowid DESC');
+        $order = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'id' : 'rowid';
+        $st = $this->db->prepare("SELECT token, title FROM media_shares WHERE owner_id = ? ORDER BY $order DESC");
         $st->execute([$owner]);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }

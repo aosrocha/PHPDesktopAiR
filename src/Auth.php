@@ -8,6 +8,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/Database.php';
+
 class Auth
 {
     private PDO $db;
@@ -15,16 +17,18 @@ class Auth
     public function __construct(string $dbFile)
     {
         if (!is_dir(dirname($dbFile))) @mkdir(dirname($dbFile), 0775, true);
-        $this->db = new PDO('sqlite:' . $dbFile, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $this->db->exec(<<<SQL
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL,
-            is_admin INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-        SQL);
+        $this->db = Database::connect($dbFile);
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->db->exec(<<<SQL
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                is_admin INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            SQL);
+        }
         // usuário inicial
         $n = (int)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
         if ($n === 0) {
@@ -87,7 +91,7 @@ class Auth
     public function listUsers(): array
     {
         $rows = $this->db->query(
-            'SELECT id, username, is_admin FROM users ORDER BY username COLLATE NOCASE, id'
+            'SELECT id, username, is_admin FROM users ORDER BY LOWER(username), id'
         )->fetchAll(PDO::FETCH_ASSOC);
 
         return array_map(static fn(array $row): array => [
