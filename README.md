@@ -288,3 +288,25 @@ no Explorador. O HTTP é aceito apenas em conexões locais de loopback.
 
 Se a instalação usa MySQL ou MariaDB, importe novamente
 `database/mysql.sql` para acrescentar a tabela `dav_tokens`.
+
+### Diagnosticar HTTP 401 no AirLiveDrive
+
+Abra o mesmo endereço WebDAV diretamente no navegador. Na caixa de
+autenticação, informe seu usuário do PHPFileMan e a senha gerada em
+**Segurança → Acesso WebDAV**. A mensagem **Autenticação WebDAV confirmada**
+mostra que o servidor recebeu e aceitou a credencial. Se o navegador
+aproveitar uma credencial anterior, tente em uma janela anônima.
+
+Se o PHPFileMan informar que não recebeu autenticação Basic mesmo depois
+de você digitá-la, acrescente o bloco abaixo à configuração do Apache do
+LampRabit, ajustando o caminho da pasta `public` se necessário. Reinicie o
+Apache após a alteração.
+
+```apache
+<Directory "C:/lampRabit/www/PHPFileMan/public">
+    CGIPassAuth On
+</Directory>
+```
+
+O Apache usa essa diretiva para encaminhar o cabeçalho de autenticação
+a scripts CGI e FastCGI. [Documentação do Apache](https://httpd.apache.org/docs/2.4/mod/core.html#cgipassauth)

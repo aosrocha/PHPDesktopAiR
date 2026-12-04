@@ -10,6 +10,36 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Content-Type: text/plain; charset=utf-8');
 
+/** @return array{string, string}|null */
+function webDavCredentials(): ?array
+{
+    if (isset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'])) {
+        return [$_SERVER['PHP_AUTH_USER'], trim($_SERVER['PHP_AUTH_PW'])];
+    }
+    $headers = [$_SERVER['HTTP_AUTHORIZATION'] ?? '', $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''];
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() ?: [] as $name => $value) {
+            if (strcasecmp($name, 'Authorization') === 0) $headers[] = $value;
+        }
+    }
+    foreach ($headers as $value) {
+        if (!preg_match('/^Basic[ \t]+([A-Za-z0-9+\/=]{1,512})$/iD', trim($value), $parts)) continue;
+
+        $decoded = base64_decode($parts[1], true);
+        if ($decoded !== false && str_contains($decoded, ':')) {
+            [$username, $password] = explode(':', $decoded, 2);
+            return [$username, trim($password)];
+        }
+    }
+    return null;
+}
+
+function webDavChallenge(string $message): void
+{
+    header('WWW-Authenticate: Basic realm="PHPFileMan WebDAV", charset="UTF-8"');
+    throw new FileManagerException($message, 401);
+}
+
 try {
     $secure = in_array(strtolower($_SERVER['HTTPS'] ?? ''), ['on', '1'], true);
     $local = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true);
@@ -17,32 +47,25 @@ try {
 
     $method = $_SERVER['REQUEST_METHOD'] ?? '';
     header('Allow: OPTIONS, PROPFIND, GET, HEAD');
-    if ($method === 'OPTIONS') {
-        header('DAV: 1');
-        http_response_code(204);
-        exit;
-    }
-    if (!in_array($method, ['PROPFIND', 'GET', 'HEAD'], true)) {
+    header('DAV: 1');
+    if (!in_array($method, ['OPTIONS', 'PROPFIND', 'GET', 'HEAD'], true)) {
         throw new FileManagerException('O WebDAV é somente leitura.', 405);
     }
 
-    $username = $_SERVER['PHP_AUTH_USER'] ?? '';
-    $password = $_SERVER['PHP_AUTH_PW'] ?? '';
-    if ($username === '' && $password === '') {
-        $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-        if (preg_match('/^Basic ([A-Za-z0-9+\/=]{1,512})$/iD', $authorization, $parts)) {
-            $decoded = base64_decode($parts[1], true);
-            if ($decoded !== false && str_contains($decoded, ':')) {
-                [$username, $password] = explode(':', $decoded, 2);
-            }
-        }
+    $credentials = webDavCredentials();
+    if ($credentials === null) {
+        webDavChallenge('O PHPFileMan não recebeu autenticação Basic. Confira o cliente e o encaminhamento no Apache.');
     }
+    [$username, $password] = $credentials;
     $db = dirname(__DIR__) . '/config/filemanager.sqlite';
     $tokens = new DavTokens($db);
     $user = $tokens->authenticate($username, $password);
     if ($user === null) {
-        header('WWW-Authenticate: Basic realm="PHPFileMan WebDAV", charset="UTF-8"');
-        throw new FileManagerException('Use seu usuário e uma senha de aplicativo WebDAV.', 401);
+        webDavChallenge('Usuário ou senha de aplicativo WebDAV inválidos.');
+    }
+    if ($method === 'OPTIONS') {
+        http_response_code(204);
+        exit;
     }
 
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
@@ -61,8 +84,12 @@ try {
         throw new FileManagerException('Pasta pessoal indisponível.', 404);
     }
 
-    header('DAV: 1');
-    (new PersonalWebDav($normalized, $match[1]))->serve($method, $match[2] ?? '', $fm);
+    $suffix = $match[2] ?? '';
+    if ($method === 'GET' && ($suffix === '' || $suffix === '/')) {
+        echo 'Autenticação WebDAV confirmada. Abra este endereço no AirLiveDrive para acessar Minha pasta.';
+        exit;
+    }
+    (new PersonalWebDav($normalized, $match[1]))->serve($method, $suffix, $fm);
 } catch (FileManagerException $error) {
     $code = $error->getCode();
     http_response_code($code >= 400 && $code <= 599 ? $code : 400);
