@@ -16,13 +16,18 @@ final class CrossLocationTransfer
         private RemoteDav $dav,
         private ?GoogleDrive $drive,
         private int $owner,
+        private ?OneDrive $oneDrive = null,
     ) {
     }
 
     public function run(string $from, string $to, bool $move): array
     {
         $this->deadline = microtime(true) + 120;
-        $this->fileLimit = $this->kind($to) === 'drive' ? self::DRIVE_FILE_LIMIT : self::MAX_BYTES;
+        $this->fileLimit = match ($this->kind($to)) {
+            'drive' => self::DRIVE_FILE_LIMIT,
+            'onedrive' => OneDrive::MAX_UPLOAD_BYTES,
+            default => self::MAX_BYTES,
+        };
         if ($to === '/' || count(explode('/', trim($from, '/'))) < 2) {
             throw new FileManagerException('Selecione um item e uma pasta de destino gravável.', 400);
         }
@@ -67,7 +72,7 @@ final class CrossLocationTransfer
                 return $result;
             }
             try {
-                $this->remove($from);
+                $this->remove($from, is_string($plan['version']) ? $plan['version'] : null);
             } catch (Throwable) {
                 $result['warning'] = 'A cópia foi salva, mas a remoção da origem não foi confirmada. Confira a pasta de origem.';
             }
@@ -77,6 +82,7 @@ final class CrossLocationTransfer
 
     private function kind(string $path): string
     {
+        if (OneDrive::contains($path)) return 'onedrive';
         if (GoogleDrive::contains($path)) return 'drive';
         return RemoteDav::isRemotePath($path) ? 'dav' : 'local';
     }
@@ -92,6 +98,7 @@ final class CrossLocationTransfer
     {
         $this->checkTime();
         return match ($this->kind($path)) {
+            'onedrive' => $this->oneDrive->listing($path),
             'drive' => $this->drive->listing($path),
             'dav' => $this->dav->listing($this->owner, $path),
             default => $this->local->listDir($path, $this->owner),
@@ -129,6 +136,14 @@ final class CrossLocationTransfer
             throw new FileManagerException('Documentos nativos do Google não podem ser transferidos para outro local mantendo o formato original.', 415);
         }
         $version = $item['version'] ?? null;
+        if ($this->kind($path) === 'onedrive') {
+            if (empty($item['transferSupported'])) {
+                throw new FileManagerException('A origem contém um item que não pode ser transferido pelo OneDrive.', 403);
+            }
+            if ($move && $depth === 0 && (!is_string($version) || $version === '')) {
+                throw new FileManagerException('O OneDrive não confirmou a versão da origem. Tente copiar o item.', 409);
+            }
+        }
         if ($this->kind($path) === 'local') {
             $real = $this->local->transferPath($path, $this->owner);
             clearstatcache(true, $real);
@@ -184,6 +199,7 @@ final class CrossLocationTransfer
             $remaining -= $stat['size'];
             $this->checkTime();
             return match ($this->kind($directory)) {
+                'onedrive' => $this->oneDrive->storeTransferFile($directory, $name, $stream, 45),
                 'drive' => $this->drive->storeTransferFile($directory, $name, $stream),
                 'dav' => $this->dav->storeTransferFile($this->owner, $directory, $name, $stream, 45),
                 default => $this->local->storeTransferFile($directory, $name, $stream, $this->owner),
@@ -196,6 +212,9 @@ final class CrossLocationTransfer
     private function fetch(string $path, $output, int $limit): void
     {
         switch ($this->kind($path)) {
+            case 'onedrive':
+                $this->oneDrive->fetchTransferFile($path, $output, $limit);
+                return;
             case 'drive':
                 $this->drive->fetchTransferFile($path, $output);
                 return;
@@ -219,6 +238,7 @@ final class CrossLocationTransfer
     {
         $path = rtrim($parent, '/') . '/' . $name;
         switch ($this->kind($parent)) {
+            case 'onedrive': return $this->oneDrive->createTransferFolder($parent, $name);
             case 'drive': return $this->drive->createTransferFolder($parent, $name);
             case 'dav': $this->dav->makeDirectory($this->owner, $path); break;
             default:
@@ -231,15 +251,17 @@ final class CrossLocationTransfer
     private function publish(string $path, string $directory): array
     {
         return match ($this->kind($path)) {
+            'onedrive' => $this->oneDrive->moveItem($path, $directory),
             'drive' => $this->drive->transferItem($path, $directory, true),
             'dav' => $this->dav->transferItem($this->owner, $path, $directory, true),
             default => $this->local->move($path, $directory, $this->owner),
         };
     }
 
-    private function remove(string $path): void
+    private function remove(string $path, ?string $version = null): void
     {
         switch ($this->kind($path)) {
+            case 'onedrive': $this->oneDrive->deleteItem($path, $version); break;
             case 'drive': $this->drive->deleteItem($path); break;
             case 'dav': $this->dav->deleteItem($this->owner, $path); break;
             default: $this->local->removeTransferTree($path, $this->owner);

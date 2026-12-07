@@ -4,6 +4,7 @@ declare(strict_types=1);
 final class OneDrive
 {
     private const ROOT = '/~onedrive';
+    public const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
 
     private function __construct(private array $config, private string $token, private bool $writable)
     {
@@ -59,7 +60,7 @@ final class OneDrive
 
     public function listing(string $path): array
     {
-        $next = self::resource($path) . '/children?%24select=id,name,size,lastModifiedDateTime,file,folder,package&%24top=200';
+        $next = self::resource($path) . '/children?%24select=id,name,size,lastModifiedDateTime,eTag,file,folder,package,remoteItem&%24top=200';
         $items = [];
         for ($page = 0; $next !== '' && $page < 50; $page++) {
             $result = MicrosoftIdentity::graph($this->config, $this->token, $next);
@@ -72,7 +73,9 @@ final class OneDrive
                 $items[] = [
                     'name' => $item['name'], 'vpath' => $path . '/' . $item['id'],
                     'isDir' => $folder, 'readable' => true, 'writable' => $this->writable,
-                    'remote' => true, 'transferSupported' => false, 'canDownload' => isset($item['file']),
+                    'remote' => true, 'transferSupported' => ($folder || isset($item['file'])) && !isset($item['remoteItem']),
+                    'canDownload' => isset($item['file']), 'canStream' => isset($item['file']) && !isset($item['remoteItem']),
+                    'version' => $item['eTag'] ?? null,
                     'size' => !$folder && isset($item['size']) ? (int)$item['size'] : null,
                     'mtime' => strtotime($item['lastModifiedDateTime'] ?? '') ?: null,
                 ];
@@ -123,10 +126,19 @@ final class OneDrive
         $split = strrpos($path, '/');
         $directory = substr($path, 0, $split);
         $name = substr($path, $split + 1);
+        $this->createTransferFolder($directory, $name);
+    }
+
+    public function createTransferFolder(string $directory, string $name): string
+    {
+        $this->assertWritable();
         self::validateName($name);
-        $this->mutate(self::resource($directory) . '/children', 'POST', [
+        $folder = $this->mutate(self::resource($directory) . '/children', 'POST', [
             'name' => $name, 'folder' => (object)[], '@microsoft.graph.conflictBehavior' => 'fail',
         ]);
+        $id = $folder['id'] ?? '';
+        self::id($id);
+        return rtrim($directory, '/') . '/' . $id;
     }
 
     public function renameItem(string $path, string $name): void
@@ -136,10 +148,36 @@ final class OneDrive
         $this->mutate(self::itemResource($path), 'PATCH', ['name' => $name]);
     }
 
-    public function deleteItem(string $path): void
+    public function moveItem(string $path, string $destination): array
     {
         $this->assertWritable();
-        $this->mutate(self::itemResource($path), 'DELETE');
+        $source = self::itemResource($path);
+        if ($destination === $path || str_starts_with($destination, $path . '/')) {
+            throw new FileManagerException('O destino está dentro da origem.', 400);
+        }
+        $parent = MicrosoftIdentity::graph($this->config, $this->token, self::resource($destination) . '?%24select=id,folder');
+        if (!isset($parent['folder']) || !is_string($parent['id'] ?? null)) {
+            throw new FileManagerException('O destino precisa ser uma pasta do OneDrive.', 400);
+        }
+        $item = $this->mutate($source, 'PATCH', ['parentReference' => ['id' => $parent['id']]]);
+        $id = $item['id'] ?? '';
+        self::id($id);
+        return ['ok' => true, 'vpath' => rtrim($destination, '/') . '/' . $id];
+    }
+
+    public function deleteItem(string $path, ?string $version = null): void
+    {
+        $this->assertWritable();
+        if ($version === null) {
+            $this->mutate(self::itemResource($path), 'DELETE');
+            return;
+        }
+        if ($version === '' || preg_match('/[[:cntrl:]]/', $version)) {
+            throw new FileManagerException('O OneDrive não confirmou a versão atual da origem.', 409);
+        }
+        MicrosoftIdentity::graph($this->config, $this->token, self::itemResource($path), [
+            CURLOPT_CUSTOMREQUEST => 'DELETE', CURLOPT_HTTPHEADER => ['If-Match: ' . $version],
+        ]);
     }
 
     public function upload(string $directory, array $file): array
@@ -150,72 +188,123 @@ final class OneDrive
         if (!is_string($name) || !is_string($temp) || !is_uploaded_file($temp)) {
             throw new FileManagerException('Arquivo enviado inválido.', 400);
         }
+        $input = fopen($temp, 'rb');
+        if ($input === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        try {
+            $this->storeTransferFile($directory, $name, $input);
+            return ['name' => $name];
+        } finally {
+            fclose($input);
+        }
+    }
+
+    public function storeTransferFile(string $directory, string $name, $input, int $timeout = 90): string
+    {
+        $this->assertWritable();
         self::validateName($name);
-        $size = filesize($temp);
-        if ($size === false || $size > 32 * 1024 * 1024) {
+        $stat = fstat($input);
+        if ($stat === false || !rewind($input)) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        $size = $stat['size'];
+        if ($size > self::MAX_UPLOAD_BYTES) {
             throw new FileManagerException('O envio ao OneDrive aceita arquivos de até 32 MiB.', 413);
         }
         $parent = MicrosoftIdentity::graph($this->config, $this->token, self::resource($directory) . '?%24select=id,folder');
         if (!isset($parent['folder']) || !is_string($parent['id'] ?? null)) {
             throw new FileManagerException('O destino do upload precisa ser uma pasta do OneDrive.', 400);
         }
-        $parentResource = '/me/drive/items/' . self::id($parent['id']);
-        $input = fopen($temp, 'rb');
-        if ($input === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
-        $temporaryName = 'phpfileman-upload-' . bin2hex(random_bytes(16)) . '.tmp';
-        try {
-            // O PUT simples pode substituir o conteúdo. Use um nome temporário exclusivo.
-            $created = MicrosoftIdentity::graph($this->config, $this->token,
-                $parentResource . ':/' . rawurlencode($temporaryName) . ':/content', [
-                    CURLOPT_CUSTOMREQUEST => 'PUT',
-                    CURLOPT_UPLOAD => true,
-                    CURLOPT_INFILE => $input,
-                    CURLOPT_INFILESIZE => $size,
-                    CURLOPT_TIMEOUT => 90,
-                    CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'If-None-Match: *'],
-                ]);
-        } finally {
-            fclose($input);
-        }
-        $id = $created['id'] ?? null;
-        if (!is_string($id)) throw new FileManagerException('O OneDrive não confirmou o item enviado.', 502);
-        $resource = '/me/drive/items/' . self::id($id);
-        try {
-            $result = $this->mutate($resource, 'PATCH', ['name' => $name]);
-        } catch (Throwable $error) {
-            try {
-                // Se a renomeação foi concluída no servidor, preserve o arquivo final.
-                $item = MicrosoftIdentity::graph($this->config, $this->token, $resource . '?%24select=name,eTag');
-                $etag = $item['eTag'] ?? null;
-                if (($item['name'] ?? '') === $temporaryName && is_string($etag) && !preg_match('/[[:cntrl:]]/', $etag)) {
-                    MicrosoftIdentity::graph($this->config, $this->token, $resource, [
-                        CURLOPT_CUSTOMREQUEST => 'DELETE', CURLOPT_HTTPHEADER => ['If-Match: ' . $etag],
-                    ]);
-                }
-            } catch (Throwable) {
-                throw new FileManagerException('O envio não foi confirmado. Confira o destino e o arquivo temporário no OneDrive.', 502);
-            }
-            throw $error;
-        }
-        return ['name' => $result['name'] ?? $name];
+        $resource = '/me/drive/items/' . self::id($parent['id']) . ':/' . rawurlencode($name) . ':/content';
+        $created = MicrosoftIdentity::graph($this->config, $this->token, $resource . '?%40microsoft.graph.conflictBehavior=fail', [
+            CURLOPT_CUSTOMREQUEST => 'PUT',
+            CURLOPT_UPLOAD => true,
+            CURLOPT_INFILE => $input,
+            CURLOPT_INFILESIZE => $size,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'If-None-Match: *'],
+        ]);
+        $id = $created['id'] ?? '';
+        self::id($id);
+        return rtrim($directory, '/') . '/' . $id;
     }
 
     public function download(string $path): void
     {
-        if ($path === self::ROOT) throw new FileManagerException('Escolha um arquivo do OneDrive.', 400);
-        $item = MicrosoftIdentity::graph($this->config, $this->token,
-            self::resource($path) . '?%24select=file,%40microsoft.graph.downloadUrl');
-        $url = $item['@microsoft.graph.downloadUrl'] ?? null;
-        if (!isset($item['file']) || !is_string($url) || !filter_var($url, FILTER_VALIDATE_URL)) {
-            throw new FileManagerException('Esse item não está disponível para download no OneDrive.', 403);
-        }
-        $parts = parse_url($url);
-        $host = strtolower($parts['host'] ?? '');
-        if (($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['pass'])
-            || isset($parts['port']) || !preg_match('/(?:^|\.)(?:1drv\.com|live\.com|sharepoint\.com|onedrive\.com)$/D', $host)) {
-            throw new FileManagerException('O OneDrive retornou um endereço de download inesperado.', 502);
-        }
+        $url = $this->downloadUrl($path);
         header('Referrer-Policy: no-referrer');
         header('Location: ' . $url, true, 303);
+    }
+
+    public function fetchTransferFile(string $path, $output, int $limit): void
+    {
+        $url = $this->downloadUrl($path);
+        $ca = $this->config['ca_file'] ?? '';
+        if (!is_string($ca) || ($ca !== '' && (!is_file($ca) || !is_readable($ca)))) {
+            throw new FileManagerException('Confira o pacote PEM da Microsoft em ca_file.', 502);
+        }
+        $deadline = microtime(true) + 40;
+        for ($hop = 0; $hop < 3; $hop++) {
+            self::assertDownloadUrl($url);
+            if (!ftruncate($output, 0) || !rewind($output)) {
+                throw new FileManagerException('Não foi possível preparar o download do OneDrive.', 503);
+            }
+            $remaining = (int)ceil($deadline - microtime(true));
+            if ($remaining < 1) throw new FileManagerException('O download do OneDrive excedeu o tempo permitido.', 504);
+            $received = 0;
+            $curl = curl_init($url);
+            try {
+                $options = [
+                    CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_CONNECTTIMEOUT => 5,
+                    CURLOPT_TIMEOUT => $remaining,
+                    CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use ($output, $limit, &$received): int {
+                        $received += strlen($chunk);
+                        if ($received > $limit) return 0;
+                        return fwrite($output, $chunk) ?: 0;
+                    },
+                ];
+                if ($ca !== '') $options[CURLOPT_CAINFO] = $ca;
+                curl_setopt_array($curl, $options);
+                if (curl_exec($curl) === false) {
+                    if ($received > $limit) throw new FileManagerException('O arquivo do OneDrive excedeu o limite da transferência.', 413);
+                    $error = curl_errno($curl);
+                    throw new FileManagerException("Não foi possível baixar o arquivo do OneDrive (cURL $error).", 502);
+                }
+                $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+                if ($status === 200) return;
+                $redirect = curl_getinfo($curl, CURLINFO_REDIRECT_URL);
+                if (!in_array($status, [301, 302, 303, 307, 308], true) || !is_string($redirect) || $redirect === '') {
+                    throw new FileManagerException("O OneDrive recusou o download (HTTP $status).", 502);
+                }
+                $url = $redirect;
+            } finally {
+                curl_close($curl);
+            }
+        }
+        throw new FileManagerException('O download do OneDrive excedeu o limite de redirecionamentos.', 502);
+    }
+
+    private function downloadUrl(string $path): string
+    {
+        $item = MicrosoftIdentity::graph($this->config, $this->token,
+            self::itemResource($path) . '?%24select=file,%40microsoft.graph.downloadUrl');
+        $url = $item['@microsoft.graph.downloadUrl'] ?? null;
+        if (!isset($item['file']) || !is_string($url)) {
+            throw new FileManagerException('Esse item não está disponível para download no OneDrive.', 403);
+        }
+        self::assertDownloadUrl($url);
+        return $url;
+    }
+
+    private static function assertDownloadUrl(string $url): void
+    {
+        $parts = parse_url($url);
+        $host = strtolower($parts['host'] ?? '');
+        if (!filter_var($url, FILTER_VALIDATE_URL) || ($parts['scheme'] ?? '') !== 'https'
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])
+            || !preg_match('/(?:^|\.)(?:1drv\.com|live\.com|sharepoint\.com|onedrive\.com)$/D', $host)) {
+            throw new FileManagerException('O OneDrive retornou um endereço de download inesperado.', 502);
+        }
     }
 }

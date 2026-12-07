@@ -514,7 +514,7 @@ function isOneDrivePath(path) {
 }
 
 function canTransferTo(paths, destination) {
-  return destination.startsWith('/') && destination !== '/' && !isOneDrivePath(destination) && paths.every(path =>
+  return destination.startsWith('/') && destination !== '/' && paths.every(path =>
     destination !== path && !destination.startsWith(path + '/'));
 }
 
@@ -837,7 +837,7 @@ function folderContextEntries(folder) {
       fromAction('Enviar arquivos', '088-transferir.png', () => chooseUploadFolder(folder.vpath)),
     );
   }
-  if (folder.writable && folder.canReceive !== false && folder.vpath !== '/' && !isOneDrivePath(folder.vpath)) {
+  if (folder.writable && folder.canReceive !== false && folder.vpath !== '/') {
     entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath),
       !fileClipboard || !canTransferTo(fileClipboard.paths, folder.vpath) || transferRunning));
   }

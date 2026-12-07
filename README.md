@@ -435,7 +435,7 @@ A tela de login continua solicitando apenas a identidade do Google.
 
 No menu de contexto de um item, ou em **Ações** após marcar itens,
 use **Copiar** ou **Recortar** e abra uma pasta gravável para **Colar**.
-Os comandos aceitam destinos locais, WebDAV e Google Drive com gravação
+Os comandos aceitam destinos locais, WebDAV, Google Drive e OneDrive com gravação
 habilitada. A origem precisa ser legível e, para mover, também deve permitir
 a remoção. Na transferência entre provedores, o arquivo é copiado primeiro
 para uma pasta temporária dentro do destino. No recorte, o PHPFileMan
@@ -443,7 +443,8 @@ confere a origem novamente antes de removê-la.
 
 Transferências entre locais aceitam até 200 itens, 20 níveis de pastas e
 256 MiB por operação. Um arquivo destinado ao Drive continua limitado a
-5 MiB. Documentos nativos do Google podem ser copiados dentro do Drive;
+5 MiB e um arquivo destinado ao OneDrive, a 32 MiB. A cópia dentro do
+OneDrive usa os mesmos limites de transferência. Documentos nativos do Google podem ser copiados dentro do Drive;
 para levá-los a outro local, use a exportação disponível no download.
 A área de transferência do PHPFileMan vale até recarregar a página.
 No menu de contexto, **Copiar para…** e **Mover para…** abrem submenus

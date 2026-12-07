@@ -1062,31 +1062,33 @@ try {
             if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
                 throw new FileManagerException('Informe a origem e a pasta de destino.', 400);
             }
-            if (OneDrive::contains($from) || OneDrive::contains($to)) {
-                throw new FileManagerException('Use o download para salvar arquivos do OneDrive nesta versão.', 403);
-            }
+            $fromOneDrive = OneDrive::contains($from);
+            $toOneDrive = OneDrive::contains($to);
             $fromDrive = GoogleDrive::contains($from);
             $toDrive = GoogleDrive::contains($to);
             $fromDav = RemoteDav::isRemotePath($from);
             $toDav = RemoteDav::isRemotePath($to);
-            if ($fromDrive || $toDrive || $fromDav || $toDav) {
+            if ($fromDrive || $toDrive || $fromDav || $toDav || $fromOneDrive || $toOneDrive) {
                 $sameDrive = $fromDrive && $toDrive;
                 $sameDav = $fromDav && $toDav && explode('/', $from)[1] === explode('/', $to)[1];
-                $bothRemote = ($fromDrive || $fromDav) && ($toDrive || $toDav);
+                $bothRemote = ($fromDrive || $fromDav || $fromOneDrive) && ($toDrive || $toDav || $toOneDrive);
                 if ($bothRemote && is_resource($storageLock)) {
                     fclose($storageLock);
                     $storageLock = null;
                 }
                 $drive = ($fromDrive || $toDrive) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
+                $oneDrive = ($fromOneDrive || $toOneDrive) ? OneDrive::open($userId, Database::connect($DB)) : null;
                 session_write_close();
                 @set_time_limit(240);
                 $move = $action === 'move';
                 if ($sameDrive) {
                     $result = $drive->transferItem($from, $to, $move);
+                } elseif ($move && $fromOneDrive && $toOneDrive) {
+                    $result = $oneDrive->moveItem($from, $to);
                 } else {
                     $dav = new RemoteDav($DB);
                     $result = $sameDav ? $dav->transferItem($userId, $from, $to, $move)
-                        : (new CrossLocationTransfer($fm, $dav, $drive, $userId))->run($from, $to, $move);
+                        : (new CrossLocationTransfer($fm, $dav, $drive, $userId, $oneDrive))->run($from, $to, $move);
                 }
                 echo json_encode($result);
                 break;
