@@ -356,7 +356,7 @@ function contextActions(it, atRoot) {
   }
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
   if (it.writable !== false && !atRoot) {
-    if (it.isDir) actions.push(['icon', 'Alterar ícone']);
+    if (it.isDir) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
     actions.push(['rename', 'Renomear', '112-lapis.png'], ['delete', 'Excluir', '095-remover.png']);
   }
   return actions;
