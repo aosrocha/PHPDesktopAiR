@@ -175,6 +175,8 @@ const state = {
 };
 
 // ---------- render ----------
+const driveNames = new Map();
+
 function renderBreadcrumbs() {
   const bc = $('#breadcrumbs');
   const parts = state.path.split('/').filter(Boolean);
@@ -182,7 +184,7 @@ function renderBreadcrumbs() {
   let acc = '';
   for (const p of parts) {
     acc += '/' + p;
-    const name = state.locations.find(l => l.id === p)?.name || decodeURIComponent(p);
+    const name = driveNames.get(acc) || state.locations.find(l => l.id === p)?.name || decodeURIComponent(p);
     html += ` / <a data-vpath="${esc(acc)}">${esc(name)}</a>`;
   }
   bc.innerHTML = html;
@@ -351,7 +353,7 @@ function contextActions(it, atRoot) {
     actions.push(['open', 'Abrir', '028-pasta.png']);
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
-    actions.push(['download', 'Baixar', '119-baixar.png']);
+    if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
@@ -370,9 +372,11 @@ function closeItemContextMenu(restoreFocus = false) {
 }
 
 function openItemContextMenu(it, trigger, x, y) {
+  const actions = contextActions(it, state.path === '/');
+  if (actions.length === 0) { closeItemContextMenu(); return; }
   itemContextTrigger = trigger;
   itemContextMenu.setAttribute('aria-label', `Ações para ${it.name}`);
-  itemContextMenu.replaceChildren(...contextActions(it, state.path === '/').map(([op, label, icon]) => {
+  itemContextMenu.replaceChildren(...actions.map(([op, label, icon]) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = op === 'delete' ? 'btn danger' : 'btn';
@@ -448,7 +452,13 @@ function renderListing(items) {
       $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
     };
     const name = tr.querySelector('.item-name');
-    name.onclick = () => itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
+    name.onclick = () => {
+      if (!it.isDir && it.canDownload === false) {
+        toast('Este item não está disponível para download no PHPFileMan.', true);
+        return;
+      }
+      itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
+    };
     tr.addEventListener('contextmenu', event => {
       event.preventDefault();
       if (event.clientX || event.clientY) {
@@ -479,6 +489,12 @@ async function navigate(vpath) {
   try {
     const data = await fetchJson(`?action=list&path=${encodeURIComponent(vpath)}`);
     if (state.path !== vpath) return;
+    if (vpath === '/~google-drive' || vpath.startsWith('/~google-drive/')) {
+      for (const item of data.items) {
+        if (item.isDir) driveNames.set(item.vpath, item.name);
+      }
+      renderBreadcrumbs();
+    }
     renderListing(data.items);
     renderQuota(data.quota);
     $('#btnNewFolder').disabled = Boolean(data.remote);
@@ -1323,6 +1339,35 @@ function readAvatar(file) {
   });
 }
 
+$('#btnGoogleDrive').onclick = async () => {
+  try {
+    const { linked, connected } = await api('googleDriveAccess');
+    if (!linked) {
+      openModal('Google Drive', '<p>Vincule sua conta em <strong>Conta Google</strong> para autorizar o Drive.</p>',
+        () => false, 'Fechar');
+      return;
+    }
+    openModal('Google Drive', connected
+      ? '<p>A pasta <strong>Google</strong> está disponível na raiz virtual para leitura e download durante esta sessão.</p>'
+      : '<p>Autorize a leitura do <strong>Meu Drive</strong> da conta Google já vinculada. A autorização vale para esta sessão e precisa ser renovada ao expirar.</p>',
+    async () => {
+      const operation = connected ? 'disconnect' : 'connect';
+      const { url } = await api('googleDriveAccess', { method: 'POST', data: { operation } });
+      if (!connected) {
+        location.assign(url);
+        return true;
+      }
+      driveNames.clear();
+      if (state.path === '/~google-drive' || state.path.startsWith('/~google-drive/')) state.path = '/';
+      await refreshAll();
+      toast('Pasta Google desconectada desta sessão.');
+      return false;
+    }, connected ? 'Desconectar' : 'Autorizar leitura');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
 $('#btnGoogleAccount').onclick = async () => {
   try {
     const { linked } = await api('googleAccount');
@@ -1512,6 +1557,7 @@ async function bootApp() {
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
+    $('#btnGoogleDrive').classList.toggle('hidden', !me.googleEnabled);
     try {
       const { profile, avatar, google } = await api('ownProfile');
       account.profile = profile;

@@ -37,12 +37,13 @@ final class GoogleIdentity
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
-    public static function begin(array $config, ?int $owner): string
+    public static function begin(array $config, ?int $owner, bool $drive = false): string
     {
         $flow = [
             'state' => self::base64Url(random_bytes(32)),
             'verifier' => self::base64Url(random_bytes(32)),
             'owner' => $owner,
+            'drive' => $drive,
             'expires' => time() + 300,
         ];
         $_SESSION['googleFlow'] = $flow;
@@ -50,7 +51,7 @@ final class GoogleIdentity
             'client_id' => $config['client_id'],
             'redirect_uri' => $config['redirect_uri'],
             'response_type' => 'code',
-            'scope' => 'openid profile',
+            'scope' => $drive ? 'openid profile https://www.googleapis.com/auth/drive.readonly' : 'openid profile',
             'state' => $flow['state'],
             'code_challenge' => self::base64Url(hash('sha256', $flow['verifier'], true)),
             'code_challenge_method' => 'S256',
@@ -67,11 +68,7 @@ final class GoogleIdentity
             || !is_string($query['code'] ?? null) || $query['code'] === '' || strlen($query['code']) > 4096) {
             throw new FileManagerException('Confirmação do Google inválida, cancelada ou expirada.', 400);
         }
-        $caFile = $config['ca_file'] ?? '';
-        if (!is_string($caFile) || ($caFile !== '' && (!is_file($caFile) || !is_readable($caFile)))) {
-            throw new FileManagerException('Google: o PHP não conseguiu ler o arquivo PEM indicado em ca_file.', 502);
-        }
-        $tls = $caFile === '' ? [] : [CURLOPT_CAINFO => $caFile];
+        $tls = self::tlsOptions($config);
         $tokens = self::request('https://oauth2.googleapis.com/token', 'troca do código', $tls + [
             CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
             CURLOPT_POSTFIELDS => http_build_query([
@@ -90,16 +87,47 @@ final class GoogleIdentity
         if (!is_string($profile['sub'] ?? null) || !preg_match('/^[0-9]{1,64}$/D', $profile['sub'])) {
             throw new FileManagerException('O Google não confirmou o identificador da conta.', 502);
         }
-        return [
-            'sub' => $profile['sub'],
-            'picture' => self::picture($profile['picture'] ?? null),
-        ];
+        $identity = ['sub' => $profile['sub'], 'picture' => self::picture($profile['picture'] ?? null)];
+        if ($flow['drive'] ?? false) {
+            $scopes = explode(' ', (string)($tokens['scope'] ?? ''));
+            if (!in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true)) {
+                throw new FileManagerException('Autorize a leitura do Google Drive para abrir a pasta Google.', 403);
+            }
+            $identity['drive'] = [
+                'token' => $access,
+                'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30)),
+                'owner' => $owner,
+                'subject' => $profile['sub'],
+            ];
+        }
+        return $identity;
     }
 
-    private static function request(string $url, string $stage, array $options): array
+    private static function tlsOptions(array $config): array
+    {
+        $caFile = $config['ca_file'] ?? '';
+        if (!is_string($caFile) || ($caFile !== '' && (!is_file($caFile) || !is_readable($caFile)))) {
+            throw new FileManagerException('Google: o PHP não conseguiu ler o arquivo PEM indicado em ca_file.', 502);
+        }
+        return $caFile === '' ? [] : [CURLOPT_CAINFO => $caFile];
+    }
+
+    public static function driveRequest(array $config, string $token, string $resource, array $query, mixed $stream = null): array
+    {
+        return self::request(
+            'https://www.googleapis.com/drive/v3/files' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
+            'Google Drive',
+            self::tlsOptions($config) + [CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]],
+            $stream
+        );
+    }
+
+    private static function request(string $url, string $stage, array $options, mixed $stream = null): array
     {
         $curl = curl_init($url);
         $body = '';
+        $bytes = 0;
+        $limitReached = false;
         try {
             curl_setopt_array($curl, $options + [
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
@@ -107,14 +135,20 @@ final class GoogleIdentity
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_CONNECTTIMEOUT => 5,
-                CURLOPT_TIMEOUT => 15,
-                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
-                    if (strlen($body) + strlen($chunk) > 65536) return 0;
+                CURLOPT_TIMEOUT => $stream === null ? 15 : 180,
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$bytes, &$limitReached, $stream): int {
+                    $bytes += strlen($chunk);
+                    if ($bytes > ($stream === null ? 4 * 1024 * 1024 : 256 * 1024 * 1024)) {
+                        $limitReached = true;
+                        return 0;
+                    }
+                    if ($stream !== null) return fwrite($stream, $chunk) ?: 0;
                     $body .= $chunk;
                     return strlen($chunk);
                 },
             ]);
             if (curl_exec($curl) === false) {
+                if ($limitReached) throw new FileManagerException('A resposta do Google ultrapassou o limite permitido.', 413);
                 $code = curl_errno($curl);
                 $detail = match ($code) {
                     60, 77 => 'Falha na validação do certificado TLS. Confira curl.cainfo no PHP ou ca_file em config/google.local.php',
@@ -127,6 +161,7 @@ final class GoogleIdentity
                 throw new FileManagerException("Google ($stage): $detail (cURL $code).", 502);
             }
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($stream !== null && $status === 200) return [];
             $data = json_decode($body, true);
             if ($status !== 200) {
                 $detail = match ($data['error'] ?? null) {

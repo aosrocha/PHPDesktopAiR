@@ -396,3 +396,19 @@ integração com Google, configure `ca_file` em `config/google.local.php`
 com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
 
 [Documentação do Google sobre OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
+
+## Pasta Google Drive
+
+1. No projeto do cliente OAuth já configurado, habilite a **Google Drive API**
+   e inclua o escopo `https://www.googleapis.com/auth/drive.readonly` na
+   configuração de acesso a dados da tela de consentimento.
+2. No PHPFileMan, com a conta Google vinculada, abra **Menu da conta →
+   Google Drive → Autorizar leitura**. Escolha a mesma conta Google.
+3. Abra **Google** na raiz virtual. A pasta mostra o Meu Drive em modo de
+   leitura. É possível navegar, baixar arquivos comuns de até 256 MiB e
+   exportar Documentos, Planilhas e Apresentações Google para PDF, dentro
+   dos limites da API do Google.
+
+A autorização do Drive fica na sessão local por até uma hora e precisa ser
+renovada depois de expirar. **Desconectar** remove o acesso da sessão atual.
+A tela de login continua solicitando apenas a identidade do Google.

@@ -16,6 +16,7 @@ require_once dirname(__DIR__) . '/src/RemoteDav.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
+require_once dirname(__DIR__) . '/src/GoogleDrive.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -112,7 +113,7 @@ function adminJson(): array
 
 function beginSignIn(Auth $auth, string $db, array $user): bool
 {
-    unset($_SESSION['googleFlow'], $_SESSION['totpAuth']);
+    unset($_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['totpAuth']);
     if (!(new TwoFactor(Database::connect($db)))->enabled((int)$user['id'])) {
         $auth->signIn($user);
         return false;
@@ -230,6 +231,30 @@ try {
             break;
         }
 
+        case 'googleDriveAccess': {
+            needLogin();
+            $config = GoogleIdentity::config();
+            if ($config === null) throw new FileManagerException('Configure a integração com Google primeiro.', 404);
+            $db = Database::connect($DB);
+            $linked = (new GoogleIdentity($db))->linked($userId) !== null;
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                echo json_encode(['ok' => true, 'linked' => $linked,
+                    'connected' => GoogleDrive::authorization($userId, $db) !== null]);
+                break;
+            }
+            $data = jsonPost();
+            if (($data['operation'] ?? null) === 'disconnect') {
+                unset($_SESSION['googleDrive'], $_SESSION['googleFlow']);
+                echo json_encode(['ok' => true]);
+                break;
+            }
+            if (!$linked || ($data['operation'] ?? null) !== 'connect') {
+                throw new FileManagerException('Vincule a conta Google antes de autorizar o Drive.', 403);
+            }
+            echo json_encode(['ok' => true, 'url' => GoogleIdentity::begin($config, $userId, true)]);
+            break;
+        }
+
         case 'googleCallback': {
             header('Referrer-Policy: no-referrer');
             try {
@@ -237,7 +262,14 @@ try {
                 if ($config === null) throw new FileManagerException('O login com Google ainda não foi configurado.', 404);
                 $profile = GoogleIdentity::complete($config, $userId, $_GET);
                 $google = new GoogleIdentity(Database::connect($DB));
-                if ($userId !== null) {
+                if (isset($profile['drive'])) {
+                    if ($userId === null || $auth->validateSession() !== $userId
+                        || !$google->matches($userId, $profile['sub'])) {
+                        throw new FileManagerException('Autorize o Drive usando a conta Google já vinculada.', 403);
+                    }
+                    $_SESSION['googleDrive'] = $profile['drive'];
+                    $_SESSION['googleNotice'] = ['text' => 'Google Drive disponível na raiz virtual.', 'error' => false];
+                } elseif ($userId !== null) {
                     if ($auth->validateSession() !== $userId) {
                         throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
                     }
@@ -278,7 +310,7 @@ try {
             }
             googlePassword($auth, $userId, jsonPost());
             $google->unlink($userId);
-            unset($_SESSION['googleFlow']);
+            unset($_SESSION['googleFlow'], $_SESSION['googleDrive']);
             echo json_encode(['ok' => true]);
             break;
         }
@@ -748,7 +780,11 @@ try {
                 ];
             }
             $dav = new RemoteDav($DB);
-            echo json_encode(['ok' => true, 'locations' => array_merge($locs, $dav->mounts($userId))]);
+            $locs = array_merge($locs, $dav->mounts($userId));
+            if (GoogleIdentity::config() !== null && GoogleDrive::authorization($userId, Database::connect($DB)) !== null) {
+                $locs[] = GoogleDrive::mount();
+            }
+            echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
         }
 
@@ -774,7 +810,11 @@ try {
                     ];
                 }
                 $dav = new RemoteDav($DB);
-                foreach ($dav->mounts($userId) as $mount) {
+                $mounts = $dav->mounts($userId);
+                if (GoogleIdentity::config() !== null && GoogleDrive::authorization($userId, Database::connect($DB)) !== null) {
+                    $mounts[] = GoogleDrive::mount();
+                }
+                foreach ($mounts as $mount) {
                     $items[] = [
                         'name' => $mount['name'], 'vpath' => '/' . $mount['id'], 'isDir' => true,
                         'size' => null, 'mtime' => null, 'readable' => true, 'writable' => false,
@@ -784,7 +824,11 @@ try {
                 echo json_encode(['ok' => true, 'vpath' => '/', 'items' => $items, 'virtualRoot' => true]);
                 break;
             }
-            if (RemoteDav::isRemotePath($vpath)) {
+            if (GoogleDrive::contains($vpath)) {
+                $drive = GoogleDrive::open($userId, Database::connect($DB));
+                session_write_close();
+                echo json_encode(['ok' => true, 'remote' => true] + $drive->listing($vpath));
+            } elseif (RemoteDav::isRemotePath($vpath)) {
                 session_write_close();
                 echo json_encode(['ok' => true, 'remote' => true] + (new RemoteDav($DB))->listing($userId, $vpath));
             } else {
@@ -975,7 +1019,11 @@ try {
         case 'download': {
             needLogin();
             $path = (string)($_GET['path'] ?? '');
-            if (RemoteDav::isRemotePath($path)) {
+            if (GoogleDrive::contains($path)) {
+                $drive = GoogleDrive::open($userId, Database::connect($DB));
+                session_write_close();
+                $drive->download($path);
+            } elseif (RemoteDav::isRemotePath($path)) {
                 session_write_close();
                 (new RemoteDav($DB))->download($userId, $path);
             } else {
