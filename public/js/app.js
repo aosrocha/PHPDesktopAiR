@@ -376,49 +376,186 @@ function contextActions(it, atRoot) {
       actions.push(['delete', label, '095-remover.png']);
     }
   }
+  actions.push(['properties', 'Propriedades']);
   return actions;
 }
 
+const folderSurface = $('#folderSurface');
+const contextPanels = [itemContextMenu];
+let submenuTimer = null;
+let currentListing = null;
+
+function closeContextLevels(keep) {
+  clearTimeout(submenuTimer);
+  while (contextPanels.length > keep) {
+    const panel = contextPanels.pop();
+    panel.anchor.setAttribute('aria-expanded', 'false');
+    panel.remove();
+  }
+}
+
 function closeItemContextMenu(restoreFocus = false) {
+  closeContextLevels(1);
   if (itemContextMenu.hidden) return;
   itemContextMenu.hidden = true;
-  if (restoreFocus) itemContextTrigger.focus({ preventScroll: true });
+  if (restoreFocus) itemContextTrigger?.focus({ preventScroll: true });
   itemContextTrigger = null;
 }
 
-function openItemContextMenu(it, trigger, x, y) {
-  const actions = contextActions(it, state.path === '/');
-  if (actions.length === 0) { closeItemContextMenu(); return; }
-  itemContextTrigger = trigger;
-  itemContextMenu.setAttribute('aria-label', `Ações para ${it.name}`);
-  itemContextMenu.replaceChildren(...actions.map(([op, label, icon]) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = op === 'delete' ? 'btn danger' : 'btn';
-    button.setAttribute('role', 'menuitem');
-    button.tabIndex = -1;
-    button.innerHTML = `<span class="menu-icon" aria-hidden="true">${icon ? uiIcon(icon) : ''}</span>${label}`;
-    button.onclick = () => {
-      closeItemContextMenu(true);
-      itemOp(op, it);
-    };
-    return button;
-  }));
-
-  itemContextMenu.hidden = false;
-  const { width, height } = itemContextMenu.getBoundingClientRect();
-  itemContextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
-  itemContextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
-  itemContextMenu.firstElementChild.focus({ preventScroll: true });
+function positionContextPanel(panel, x, y) {
+  const margin = 8;
+  const { width, height } = panel.getBoundingClientRect();
+  if (panel.anchor) {
+    const anchor = panel.anchor.getBoundingClientRect();
+    const parent = panel.anchor.closest('.item-context-menu').getBoundingClientRect();
+    x = parent.right + width <= window.innerWidth - margin ? parent.right
+      : parent.left - width >= margin ? parent.left - width : anchor.left;
+    y = anchor.top;
+  }
+  panel.style.left = `${Math.max(margin, Math.min(x, window.innerWidth - width - margin))}px`;
+  panel.style.top = `${Math.max(margin, Math.min(y, window.innerHeight - height - margin))}px`;
 }
 
-itemContextMenu.addEventListener('keydown', event => {
+function contextButtons(panel) {
+  return [...panel.querySelectorAll('button:not(:disabled)')];
+}
+
+function openContextSubmenu(parent, anchor, entry, focus) {
+  const level = contextPanels.indexOf(parent);
+  if (level < 0 || !anchor.isConnected) return;
+  const active = contextPanels[level + 1];
+  if (active?.anchor === anchor) {
+    if (focus) contextButtons(active)[0]?.focus();
+    return;
+  }
+  closeContextLevels(level + 1);
+  const panel = document.createElement('div');
+  panel.className = 'item-context-menu';
+  panel.setAttribute('role', 'menu');
+  panel.setAttribute('aria-label', entry.label);
+  panel.anchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
+  itemContextMenu.parentElement.append(panel);
+  contextPanels.push(panel);
+  const back = {
+    label: '← Voltar',
+    run: () => { closeContextLevels(level + 1); anchor.focus(); },
+  };
+  fillContextPanel(panel, [back, { label: 'Carregando…', disabled: true }]);
+  positionContextPanel(panel);
+  if (focus) contextButtons(panel)[0]?.focus();
+  Promise.resolve().then(entry.children).then(entries => {
+    if (!panel.isConnected) return;
+    const wasFocused = panel.contains(document.activeElement);
+    fillContextPanel(panel, [back, ...entries]);
+    positionContextPanel(panel);
+    if (wasFocused) (contextButtons(panel)[1] || contextButtons(panel)[0])?.focus();
+  }).catch(error => {
+    if (!panel.isConnected) return;
+    const wasFocused = panel.contains(document.activeElement);
+    fillContextPanel(panel, [back, { label: error.message, disabled: true }]);
+    positionContextPanel(panel);
+    if (wasFocused) contextButtons(panel)[0]?.focus();
+  });
+}
+
+function fillContextPanel(panel, entries) {
+  panel.replaceChildren(...entries.map(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = entry.danger ? 'btn danger' : 'btn';
+    button.setAttribute('role', 'menuitem');
+    button.tabIndex = -1;
+    button.disabled = Boolean(entry.disabled);
+    button.innerHTML = `<span class="menu-icon" aria-hidden="true">${entry.icon ? uiIcon(entry.icon) : ''}</span><span>${esc(entry.label)}</span>`;
+    if (entry.children) {
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-expanded', 'false');
+      const arrow = document.createElement('span');
+      arrow.className = 'context-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '›';
+      button.append(arrow);
+      button.onclick = () => openContextSubmenu(panel, button, entry, true);
+    } else {
+      button.onclick = entry.run;
+    }
+    button.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse') return;
+      clearTimeout(submenuTimer);
+      submenuTimer = setTimeout(() => {
+        if (entry.children) openContextSubmenu(panel, button, entry, false);
+        else if (contextPanels.includes(panel)) closeContextLevels(contextPanels.indexOf(panel) + 1);
+      }, 180);
+    });
+    return button;
+  }));
+}
+
+function openContextPanel(entries, title, trigger, x, y) {
+  closeItemContextMenu();
+  if (!entries.length) return;
+  itemContextTrigger = trigger;
+  itemContextMenu.setAttribute('aria-label', title);
+  fillContextPanel(itemContextMenu, entries);
+  itemContextMenu.hidden = false;
+  positionContextPanel(itemContextMenu, x, y);
+  contextButtons(itemContextMenu)[0]?.focus({ preventScroll: true });
+}
+
+function transferDestinations(action, source) {
+  const verb = action === 'move' ? 'Mover' : 'Copiar';
+  const allowed = path => path !== source && !path.startsWith(source + '/');
+  function folder(name, path) {
+    if (!allowed(path)) return { label: name, icon: '028-pasta.png', disabled: true };
+    return {
+      label: name,
+      icon: '028-pasta.png',
+      async children() {
+        const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
+        const subfolders = listing.items.filter(item => item.isDir && !item.remote && item.readable !== false && item.writable !== false);
+        return [
+          {
+            label: `${verb} aqui`,
+            run: () => { closeItemContextMenu(true); transferFiles(action, [source], path); },
+          },
+          ...subfolders.map(item => folder(item.name, item.vpath)),
+        ];
+      },
+    };
+  }
+  const roots = state.locations.filter(location => location.type === 'local' && location.access === 'RW');
+  return roots.length ? roots.map(location => folder(location.name, '/' + location.id))
+    : [{ label: 'Nenhum local disponível para gravação.', disabled: true }];
+}
+
+function openItemContextMenu(it, trigger, x, y) {
+  const entries = contextActions(it, state.path === '/').map(([op, label, icon]) => {
+    if (op === 'copyTo' || op === 'moveTo') {
+      return { label, icon, children: () => transferDestinations(op === 'moveTo' ? 'move' : 'copy', it.vpath) };
+    }
+    return { label, icon, danger: op === 'delete', run: () => { closeItemContextMenu(true); itemOp(op, it); } };
+  });
+  openContextPanel(entries, `Ações para ${it.name}`, trigger, x, y);
+}
+
+function contextKeydown(event) {
+  const panel = event.target.closest('.item-context-menu');
+  if (!panel || !contextPanels.includes(panel)) return;
+  const level = contextPanels.indexOf(panel);
+  if ((event.key === 'ArrowLeft' || event.key === 'Escape') && level > 0) {
+    event.preventDefault();
+    const anchor = panel.anchor;
+    closeContextLevels(level);
+    anchor.focus();
+    return;
+  }
   if (event.key === 'Escape' || event.key === 'Tab') {
     if (event.key === 'Escape') event.preventDefault();
     closeItemContextMenu(true);
     return;
   }
-  const buttons = [...itemContextMenu.children];
+  const buttons = contextButtons(panel);
   const current = buttons.indexOf(document.activeElement);
   const last = buttons.length - 1;
   const positions = {
@@ -427,17 +564,22 @@ itemContextMenu.addEventListener('keydown', event => {
     Home: 0,
     End: last,
   };
-  if (!Object.hasOwn(positions, event.key)) return;
-  event.preventDefault();
-  buttons[positions[event.key]].focus();
-});
+  if (event.key === 'ArrowRight' && event.target.getAttribute('aria-haspopup') === 'menu') {
+    event.preventDefault();
+    event.target.click();
+  } else if (Object.hasOwn(positions, event.key)) {
+    event.preventDefault();
+    buttons[positions[event.key]]?.focus();
+  }
+}
 
+document.addEventListener('keydown', contextKeydown);
 document.addEventListener('pointerdown', event => {
-  if (!itemContextMenu.contains(event.target)) closeItemContextMenu();
+  if (!contextPanels.some(panel => panel.contains(event.target))) closeItemContextMenu();
 });
 window.addEventListener('resize', () => closeItemContextMenu(true));
 document.addEventListener('scroll', event => {
-  if (event.target !== itemContextMenu) closeItemContextMenu(true);
+  if (!contextPanels.includes(event.target)) closeItemContextMenu(true);
 }, true);
 
 let fileClipboard = null;
@@ -580,6 +722,84 @@ $('#btnCopyTo').onclick = () => openTransferDestination('copy', selectedPaths())
 $('#btnMoveTo').onclick = () => openTransferDestination('move', selectedPaths());
 $('#btnPasteItems').onclick = () => pasteFiles();
 
+function describeCurrentFolder() {
+  const path = state.path;
+  const listing = currentListing?.vpath === path ? currentListing : null;
+  const id = path.split('/')[1];
+  const location = listing?.loc || state.locations.find(entry => entry.id === id);
+  const items = listing?.items;
+  return {
+    name: path === '/' ? 'Raiz virtual' : driveNames.get(path) || (path === '/' + id ? location?.name : null) || path.split('/').at(-1),
+    vpath: path,
+    isDir: true,
+    mount: location,
+    mtime: listing?.directory?.mtime,
+    writable: path !== '/' && (listing?.remote ? Boolean(listing.writable) : location?.access === 'RW'),
+    visibleFiles: items?.filter(item => !item.isDir).length,
+    visibleFolders: items?.filter(item => item.isDir).length,
+  };
+}
+
+function showProperties(item) {
+  const location = item.mount || state.locations.find(entry => entry.id === item.vpath.split('/')[1]);
+  const extension = !item.isDir && item.name.includes('.') ? item.name.split('.').at(-1).toUpperCase() : '';
+  const type = item.vpath === '/' ? 'Raiz virtual' : item.isDir ? 'Pasta' : extension ? `Arquivo ${extension}` : 'Arquivo';
+  const access = item.vpath === '/' ? null : item.writable === false ? 'Somente leitura (RO)'
+    : item.writable === true ? 'Leitura e gravação (RW)' : location?.access;
+  const fields = [
+    ['Nome', item.name],
+    ['Tipo', type],
+    ['Caminho virtual', item.vpath],
+    ['Local', location?.name],
+    ['Acesso', access],
+    ['Tamanho', item.isDir || item.size == null ? null : fmtSize(item.size)],
+    ['Modificado', item.mtime ? fmtDate(item.mtime) : null],
+    ['Pastas visíveis', item.visibleFolders],
+    ['Arquivos visíveis', item.vpath === '/' ? null : item.visibleFiles],
+  ];
+  openModal('Propriedades', `<dl class="file-properties">${fields.filter(([, value]) => value != null)
+    .map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`,
+  () => false, 'Fechar');
+}
+
+function folderContextEntries(folder) {
+  const fromAction = (label, icon, run, disabled = false) => ({
+    label, icon, disabled,
+    run: () => { closeItemContextMenu(true); run(); },
+  });
+  const entries = [];
+  if (folder.writable) {
+    entries.push(
+      fromAction('Nova pasta', '101-mais.png', () => $('#btnNewFolder').click()),
+      fromAction('Enviar arquivos', '088-transferir.png', () => $('#btnUpload').click()),
+    );
+  }
+  if (currentFolderAcceptsTransfer && folder.vpath !== '/') {
+    entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath), !fileClipboard || transferRunning));
+  }
+  entries.push(
+    fromAction('Atualizar', null, () => navigate(folder.vpath)),
+    fromAction('Propriedades', null, () => showProperties(folder)),
+  );
+  return entries;
+}
+
+function openFolderContextMenu(x, y) {
+  const folder = describeCurrentFolder();
+  openContextPanel(folderContextEntries(folder), `Ações da pasta ${folder.name}`, folderSurface, x, y);
+}
+
+folderSurface.addEventListener('contextmenu', event => {
+  event.preventDefault();
+  openFolderContextMenu(event.clientX, event.clientY);
+});
+folderSurface.addEventListener('keydown', event => {
+  if (event.target !== folderSurface || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+  event.preventDefault();
+  const { left, top } = folderSurface.getBoundingClientRect();
+  openFolderContextMenu(left + 12, top + 12);
+});
+
 function renderListing(items) {
   closeItemContextMenu();
   const tbody = $('#listing tbody');
@@ -619,6 +839,7 @@ function renderListing(items) {
     };
     tr.addEventListener('contextmenu', event => {
       event.preventDefault();
+      event.stopPropagation();
       if (event.clientX || event.clientY) {
         openItemContextMenu(it, name, event.clientX, event.clientY);
       } else {
@@ -648,6 +869,7 @@ async function navigate(vpath) {
     if (request !== navigationRequest) return;
     closeItemContextMenu();
     state.path = vpath;
+    currentListing = data;
     currentFolderAcceptsTransfer = Boolean(data.loc?.type === 'local' && data.loc.access === 'RW');
     const playlistButton = $('#btnPlaylist');
     playlistButton.classList.add('hidden');
@@ -660,9 +882,9 @@ async function navigate(vpath) {
     renderBreadcrumbs();
     renderListing(data.items);
     renderQuota(data.quota);
-    const remoteReadOnly = Boolean(data.remote && !data.writable);
-    $('#btnNewFolder').disabled = remoteReadOnly;
-    $('#btnUpload').disabled = remoteReadOnly;
+    const canWriteFolder = vpath !== '/' && (data.remote ? Boolean(data.writable) : data.loc?.access === 'RW');
+    $('#btnNewFolder').disabled = !canWriteFolder;
+    $('#btnUpload').disabled = !canWriteFolder;
     const playlist = data.remote ? [] : folderPlaylist(data.items);
     if (playlist.length > 0) {
       playlistButton.classList.remove('hidden');
@@ -721,6 +943,7 @@ async function itemOp(op, it) {
       case 'copyTo': openTransferDestination('copy', [it.vpath]); break;
       case 'moveTo': openTransferDestination('move', [it.vpath]); break;
       case 'pasteInto': await pasteFiles(it.vpath); break;
+      case 'properties': showProperties(it); break;
       case 'icon':
         openModal('Alterar ícone', folderIconPicker(it.icon, it.name), async () => {
           await api('setFolderIcon', {

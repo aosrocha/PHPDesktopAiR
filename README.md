@@ -436,8 +436,9 @@ A tela de login continua solicitando apenas a identidade do Google.
 No menu de contexto de um item local, ou em **Ações** após marcar itens,
 use **Copiar** ou **Recortar** e abra uma pasta local gravável para **Colar**.
 A área de transferência do PHPFileMan vale até recarregar a página.
-**Copiar para…** e **Mover para…** permitem expandir os locais a partir da
-raiz virtual e escolher o destino. Arquivos com o mesmo nome bloqueiam a
+No menu de contexto, **Copiar para…** e **Mover para…** abrem submenus
+com os locais graváveis da raiz virtual. Escolha as subpastas e clique em
+**Copiar aqui** ou **Mover aqui**. Arquivos com o mesmo nome bloqueiam a
 operação, e os limites de armazenamento do destino continuam valendo.
 
 Em um arquivo PNG, JPEG ou WebP de uma pasta local gravável, abra **Editar
@@ -445,3 +446,9 @@ imagem** pelo menu de contexto ou pela prévia. Ajuste o tamanho, gire a
 imagem ou escolha um filtro. A gravação cria uma cópia PNG na própria
 pasta, com até 4096 pixels por lado. O tamanho máximo do upload do PHP
 também se aplica.
+
+
+Clique com o botão direito na área livre, inclusive em uma pasta vazia,
+para acessar os comandos da pasta atual. **Propriedades** mostra o caminho
+virtual, o acesso e outros dados disponíveis. Na pasta atual, também mostra
+a contagem de itens visíveis na listagem.

@@ -851,6 +851,7 @@ class FileManager
             'vpath'  => $vpath,
             'loc'    => $loc->toArray(),
             'rel'    => $rel,
+            'directory' => ['mtime' => @filemtime($real) ?: null],
             'items'  => $items,
             'quota'  => $this->getQuota($loc),
         ];

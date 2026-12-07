@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gerenciador de Arquivos</title>
-<link rel="stylesheet" href="css/style.css?v=file-actions">
+<link rel="stylesheet" href="css/style.css?v=context-folders">
 </head>
 <body>
 
@@ -87,7 +87,7 @@
       <ul id="tree" class="tree"></ul>
     </aside>
 
-    <section class="content">
+    <section class="content" id="folderSurface" tabindex="0" aria-label="Conteúdo da pasta" aria-keyshortcuts="Shift+F10 ContextMenu">
       <div id="quotaBar" class="quota hidden">
         <div class="quota-info"><span id="quotaText"></span></div>
         <div class="quota-track"><div id="quotaFill" class="quota-fill"></div></div>
@@ -120,6 +120,6 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/app.js?v=file-actions"></script>
+<script src="js/app.js?v=context-folders"></script>
 </body>
 </html>
