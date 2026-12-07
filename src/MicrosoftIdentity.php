@@ -48,8 +48,13 @@ final class MicrosoftIdentity
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
-    public static function begin(array $config, ?int $owner, bool $drive = false): string
+    public static function begin(array $config, ?int $owner, ?string $drive = null): string
     {
+        $scope = match ($drive) {
+            'RO' => ' https://graph.microsoft.com/Files.Read',
+            'RW' => ' https://graph.microsoft.com/Files.ReadWrite',
+            default => '',
+        };
         $state = self::base64Url(random_bytes(32));
         $verifier = self::base64Url(random_bytes(32));
         $_SESSION['microsoftFlow'] = ['state' => $state, 'verifier' => $verifier, 'owner' => $owner,
@@ -59,7 +64,7 @@ final class MicrosoftIdentity
             'redirect_uri' => $config['redirect_uri'],
             'response_type' => 'code',
             'response_mode' => 'query',
-            'scope' => 'https://graph.microsoft.com/User.Read' . ($drive ? ' https://graph.microsoft.com/Files.Read' : ''),
+            'scope' => 'https://graph.microsoft.com/User.Read' . $scope,
             'state' => $state,
             'code_challenge' => self::base64Url(hash('sha256', $verifier, true)),
             'code_challenge_method' => 'S256',
@@ -101,17 +106,20 @@ final class MicrosoftIdentity
         if ($flow['drive']) {
             $scope = strtolower((string)($tokens['scope'] ?? ''));
             $scopes = array_map(static fn(string $value): string => str_replace('https://graph.microsoft.com/', '', $value), explode(' ', $scope));
-            if (!in_array('files.read', $scopes, true)) {
-                throw new FileManagerException('Conceda a permissão de leitura do OneDrive.', 403);
+            $writable = in_array('files.readwrite', $scopes, true);
+            if (($flow['drive'] === 'RW' && !$writable)
+                || (!$writable && !in_array('files.read', $scopes, true))) {
+                throw new FileManagerException('Conceda a permissão solicitada para o OneDrive.', 403);
             }
             $result['drive'] = ['owner' => $owner, 'subject' => $subject, 'token' => $token,
+                'access' => $flow['drive'] === 'RW' ? 'RW' : 'RO',
                 'client' => $config['client_id'],
                 'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30))];
         }
         return $result;
     }
 
-    public static function graph(array $config, string $token, string $resource): array
+    public static function graph(array $config, string $token, string $resource, array $options = []): array
     {
         $url = str_starts_with($resource, '/') ? self::GRAPH . $resource : $resource;
         $parts = parse_url($url);
@@ -120,9 +128,9 @@ final class MicrosoftIdentity
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment'])) {
             throw new FileManagerException('Endereço do Microsoft Graph inválido.', 502);
         }
-        return self::request($url, str_starts_with($resource, '/me?') ? 'consulta do perfil' : 'Microsoft Graph', $config, [
-            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Accept: application/json'],
-        ]);
+        $options[CURLOPT_HTTPHEADER] = ['Authorization: Bearer ' . $token, 'Accept: application/json',
+            ...($options[CURLOPT_HTTPHEADER] ?? [])];
+        return self::request($url, str_starts_with($resource, '/me?') ? 'consulta do perfil' : 'Microsoft Graph', $config, $options);
     }
 
     private static function request(string $url, string $stage, array $config, array $options): array
@@ -156,8 +164,9 @@ final class MicrosoftIdentity
                 throw new FileManagerException("Microsoft ($stage): $detail (cURL $code)", 502);
             }
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($stage === 'Microsoft Graph' && $status === 204) return [];
             $result = json_decode($body, true);
-            if ($status !== 200 || !is_array($result)) {
+            if (!(($status === 200 || ($stage === 'Microsoft Graph' && $status === 201)) && is_array($result))) {
                 if ($stage === 'troca do código') {
                     $codes = $result['error_codes'] ?? [];
                     $code = is_array($codes) ? ($codes[0] ?? null) : null;
@@ -180,7 +189,9 @@ final class MicrosoftIdentity
                     401 => 'O Microsoft Graph recusou a autorização. Confira a permissão delegada User.Read e inicie um novo vínculo.',
                     403 => 'A conta ou as permissões delegadas da Microsoft bloqueiam a operação.',
                     404 => 'O item ou o OneDrive da conta não está disponível.',
+                    409, 412 => 'O destino já contém um item com esse nome ou mudou durante a operação.',
                     429 => 'A Microsoft limitou as solicitações. Aguarde e tente novamente.',
+                    507 => 'O OneDrive não tem espaço disponível para concluir a operação.',
                     default => 'O Microsoft Graph não retornou a resposta esperada.',
                 };
                 throw new FileManagerException("Microsoft ($stage): $detail (HTTP $status)", 502);

@@ -343,8 +343,9 @@ try {
             $microsoft = new MicrosoftIdentity($db);
             $linked = $microsoft->linked($userId) !== null;
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-                echo json_encode(['ok' => true, 'linked' => $linked,
-                    'connected' => $linked && OneDrive::authorization($userId, $db, $config) !== null]);
+                $authorization = $linked ? OneDrive::authorization($userId, $db, $config) : null;
+                echo json_encode(['ok' => true, 'linked' => $linked, 'connected' => $authorization !== null,
+                    'access' => $authorization === null ? null : ($authorization['access'] ?? 'RO')]);
                 break;
             }
             $data = jsonPost();
@@ -368,7 +369,11 @@ try {
                     break;
                 }
                 if ($operation === 'connect' && $linked) {
-                    echo json_encode(['ok' => true, 'url' => MicrosoftIdentity::begin($config, $userId, true)]);
+                    $access = $data['access'] ?? 'RO';
+                    if (!in_array($access, ['RO', 'RW'], true)) {
+                        throw new FileManagerException('Escolha o nível de acesso ao OneDrive.', 400);
+                    }
+                    echo json_encode(['ok' => true, 'url' => MicrosoftIdentity::begin($config, $userId, $access)]);
                     break;
                 }
             }
@@ -900,8 +905,8 @@ try {
                 $locs[] = GoogleDrive::mount($authorization);
             }
             $microsoftConfig = MicrosoftIdentity::config();
-            if ($microsoftConfig !== null && OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig) !== null) {
-                $locs[] = OneDrive::mount();
+            if ($microsoftConfig !== null && ($authorization = OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig)) !== null) {
+                $locs[] = OneDrive::mount($authorization);
             }
             echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
@@ -934,8 +939,8 @@ try {
                     $mounts[] = GoogleDrive::mount($authorization);
                 }
                 $microsoftConfig = MicrosoftIdentity::config();
-                if ($microsoftConfig !== null && OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig) !== null) {
-                    $mounts[] = OneDrive::mount();
+                if ($microsoftConfig !== null && ($authorization = OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig)) !== null) {
+                    $mounts[] = OneDrive::mount($authorization);
                 }
                 foreach ($mounts as $mount) {
                     $items[] = [
@@ -982,13 +987,17 @@ try {
             if (!is_string($b['path'] ?? null) || ($icon !== null && !is_string($icon))) {
                 throw new FileManagerException('Dados da pasta inválidos.', 400);
             }
-            if ($action === 'mkdir' && (GoogleDrive::contains($b['path']) || RemoteDav::isRemotePath($b['path']))) {
+            if ($action === 'mkdir' && (OneDrive::contains($b['path']) || GoogleDrive::contains($b['path']) || RemoteDav::isRemotePath($b['path']))) {
                 jsonPost();
                 if (is_resource($storageLock)) {
                     fclose($storageLock);
                     $storageLock = null;
                 }
-                if (GoogleDrive::contains($b['path'])) {
+                if (OneDrive::contains($b['path'])) {
+                    $drive = OneDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    $drive->makeDirectory($b['path']);
+                } elseif (GoogleDrive::contains($b['path'])) {
                     $drive = GoogleDrive::open($userId, Database::connect($DB));
                     session_write_close();
                     $drive->makeDirectory($b['path']);
@@ -1015,13 +1024,18 @@ try {
             $path = (string)($b['path'] ?? '');
             $name = (string)($b['name'] ?? '');
             $rename = $action === 'rename';
-            if (GoogleDrive::contains($path) || RemoteDav::isRemotePath($path)) {
+            if (OneDrive::contains($path) || GoogleDrive::contains($path) || RemoteDav::isRemotePath($path)) {
                 jsonPost();
                 if (is_resource($storageLock)) {
                     fclose($storageLock);
                     $storageLock = null;
                 }
-                if (GoogleDrive::contains($path)) {
+                if (OneDrive::contains($path)) {
+                    $drive = OneDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    if ($rename) $drive->renameItem($path, $name);
+                    else $drive->deleteItem($path);
+                } elseif (GoogleDrive::contains($path)) {
                     $drive = GoogleDrive::open($userId, Database::connect($DB));
                     session_write_close();
                     if ($rename) $drive->renameItem($path, $name);
@@ -1109,7 +1123,7 @@ try {
                 throw new FileManagerException($msgs[$code] ?? ('Erro de upload (código ' . $code . ').'),
                     $code === UPLOAD_ERR_INI_SIZE ? 413 : 400);
             }
-            if (GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir)) {
+            if (OneDrive::contains($dir) || GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir)) {
                 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload') {
                     throw new FileManagerException('Use o formulário do PHPFileMan para enviar arquivos ao local remoto.', 403);
                 }
@@ -1117,7 +1131,12 @@ try {
                     fclose($storageLock);
                     $storageLock = null;
                 }
-                if (GoogleDrive::contains($dir)) {
+                if (OneDrive::contains($dir)) {
+                    $drive = OneDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    @set_time_limit(150);
+                    $result = $drive->upload($dir, $_FILES['file']);
+                } elseif (GoogleDrive::contains($dir)) {
                     $drive = GoogleDrive::open($userId, Database::connect($DB));
                     session_write_close();
                     $result = $drive->upload($dir, $_FILES['file']);

@@ -372,7 +372,7 @@ function contextActions(it, atRoot) {
     if (it.isDir && !it.remote) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
     if (it.canRename !== false) actions.push(['rename', 'Renomear', '112-lapis.png']);
     if (it.canDelete !== false) {
-      const label = it.vpath.startsWith('/~google-drive/') ? 'Mover para a lixeira' : 'Excluir';
+      const label = it.vpath.startsWith('/~google-drive/') || isOneDrivePath(it.vpath) ? 'Mover para a lixeira' : 'Excluir';
       actions.push(['delete', label, '095-remover.png']);
     }
   }
@@ -509,8 +509,12 @@ function itemCanTransfer(item, action) {
   return item.canCopy !== false || item.canStream === true || Boolean(item.remote && item.isDir);
 }
 
+function isOneDrivePath(path) {
+  return path === '/~onedrive' || path.startsWith('/~onedrive/');
+}
+
 function canTransferTo(paths, destination) {
-  return destination.startsWith('/') && destination !== '/' && paths.every(path =>
+  return destination.startsWith('/') && destination !== '/' && !isOneDrivePath(destination) && paths.every(path =>
     destination !== path && !destination.startsWith(path + '/'));
 }
 
@@ -833,7 +837,7 @@ function folderContextEntries(folder) {
       fromAction('Enviar arquivos', '088-transferir.png', () => chooseUploadFolder(folder.vpath)),
     );
   }
-  if (folder.writable && folder.canReceive !== false && folder.vpath !== '/') {
+  if (folder.writable && folder.canReceive !== false && folder.vpath !== '/' && !isOneDrivePath(folder.vpath)) {
     entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath),
       !fileClipboard || !canTransferTo(fileClipboard.paths, folder.vpath) || transferRunning));
   }
@@ -1033,7 +1037,8 @@ async function itemOp(op, it) {
       case 'delete': {
         const message = it.vpath.startsWith('/~google-drive/')
           ? `Mover "${it.name}" para a lixeira do Google Drive?`
-          : it.remote ? `Excluir "${it.name}" no servidor WebDAV? Se for uma pasta, seu conteúdo também poderá ser excluído.`
+          : isOneDrivePath(it.vpath) ? `Mover "${it.name}" para a lixeira do OneDrive?`
+            : it.remote ? `Excluir "${it.name}" no servidor WebDAV? Se for uma pasta, seu conteúdo também poderá ser excluído.`
             : `Excluir "${it.name}"?`;
         if (!confirm(message)) break;
         await api('delete', { method: 'POST', data: { path: it.vpath } });
@@ -2007,27 +2012,39 @@ async function refreshOneDriveLocations() {
 
 $('#btnOneDrive').onclick = async () => {
   try {
-    const { linked, connected } = await api('oneDriveAccess');
+    const { linked, connected, access } = await api('oneDriveAccess');
     if (!linked) {
       openModal('OneDrive', '<p>Vincule sua conta em <strong>Conta Microsoft</strong> para autorizar o OneDrive.</p>',
         () => false, 'Fechar');
       return;
     }
-    openModal('OneDrive', connected
-      ? '<p>O OneDrive está na raiz virtual. A permissão de leitura vale para a sessão atual.</p>'
-      : '<p>Autorize a leitura do OneDrive da conta Microsoft vinculada para navegar e baixar seus arquivos.</p>',
-    async () => {
+    openModal('OneDrive', `
+      <p>${connected ? `OneDrive conectado nesta sessão (${esc(access)}).` : 'Autorize o OneDrive da conta Microsoft vinculada.'}</p>
+      <label for="oneDriveMode">Permissão do OneDrive</label>
+      <select id="oneDriveMode">
+        <option value="RO">Somente leitura (RO)</option>
+        <option value="RW" ${access === 'RW' ? 'selected' : ''}>Leitura e gravação (RW)</option>
+      </select>
+      ${connected ? '<button type="button" class="btn" id="disconnectOneDrive">Desconectar desta sessão</button>' : ''}
+    `, async () => {
       const { url } = await api('oneDriveAccess', {
-        method: 'POST', data: { operation: connected ? 'disconnect' : 'connect' },
+        method: 'POST', data: { operation: 'connect', access: $('#oneDriveMode').value },
       });
-      if (!connected) {
-        location.assign(url);
-        return true;
-      }
-      await refreshOneDriveLocations();
-      toast('OneDrive desconectado desta sessão.');
-      return false;
-    }, connected ? 'Desconectar' : 'Autorizar leitura');
+      location.assign(url);
+      return true;
+    }, connected ? 'Autorizar novamente' : 'Autorizar');
+    if (connected) {
+      $('#disconnectOneDrive').onclick = async () => {
+        try {
+          await api('oneDriveAccess', { method: 'POST', data: { operation: 'disconnect' } });
+          closeModal();
+          await refreshOneDriveLocations();
+          toast('OneDrive desconectado desta sessão.');
+        } catch (error) {
+          toast(error.message, true);
+        }
+      };
+    }
   } catch (error) {
     toast(error.message, true);
   }

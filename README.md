@@ -491,7 +491,11 @@ com as ações da pasta clicada.
 6. Em **Menu da conta → OneDrive → Autorizar leitura**, escolha a mesma
    conta Microsoft. A pasta **OneDrive** aparece na raiz virtual e permite
    navegar e baixar arquivos. A autorização é separada do login e fica
-   na sessão por até uma hora. Esta versão monta o OneDrive em modo RO.
+   na sessão por até uma hora. Para habilitar gravação, adicione a permissão
+   delegada `Files.ReadWrite` no Microsoft Graph e escolha **Leitura e
+   gravação (RW)** ao autorizar novamente o OneDrive. Em RW, você pode
+   criar pastas, enviar arquivos de até 32 MiB (respeitando o limite do PHP),
+   renomear e mover itens para a lixeira.
 
 Se a conta MySQL do PHP não tiver permissão de criar tabelas, crie
 `microsoft_identities` a partir de `database/mysql.sql` antes do vínculo.
