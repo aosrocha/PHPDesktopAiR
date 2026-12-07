@@ -238,8 +238,9 @@ try {
             $db = Database::connect($DB);
             $linked = (new GoogleIdentity($db))->linked($userId) !== null;
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-                echo json_encode(['ok' => true, 'linked' => $linked,
-                    'connected' => GoogleDrive::authorization($userId, $db) !== null]);
+                $authorization = GoogleDrive::authorization($userId, $db);
+                echo json_encode(['ok' => true, 'linked' => $linked, 'connected' => $authorization !== null,
+                    'access' => $authorization === null ? null : ($authorization['access'] ?? 'RO')]);
                 break;
             }
             $data = jsonPost();
@@ -251,7 +252,11 @@ try {
             if (!$linked || ($data['operation'] ?? null) !== 'connect') {
                 throw new FileManagerException('Vincule a conta Google antes de autorizar o Drive.', 403);
             }
-            echo json_encode(['ok' => true, 'url' => GoogleIdentity::begin($config, $userId, true)]);
+            $access = $data['access'] ?? 'RO';
+            if (!in_array($access, ['RO', 'RW'], true)) {
+                throw new FileManagerException('Escolha o nível de acesso ao Drive.', 400);
+            }
+            echo json_encode(['ok' => true, 'url' => GoogleIdentity::begin($config, $userId, $access)]);
             break;
         }
 
@@ -781,8 +786,8 @@ try {
             }
             $dav = new RemoteDav($DB);
             $locs = array_merge($locs, $dav->mounts($userId));
-            if (GoogleIdentity::config() !== null && GoogleDrive::authorization($userId, Database::connect($DB)) !== null) {
-                $locs[] = GoogleDrive::mount();
+            if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
+                $locs[] = GoogleDrive::mount($authorization);
             }
             echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
@@ -811,13 +816,13 @@ try {
                 }
                 $dav = new RemoteDav($DB);
                 $mounts = $dav->mounts($userId);
-                if (GoogleIdentity::config() !== null && GoogleDrive::authorization($userId, Database::connect($DB)) !== null) {
-                    $mounts[] = GoogleDrive::mount();
+                if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
+                    $mounts[] = GoogleDrive::mount($authorization);
                 }
                 foreach ($mounts as $mount) {
                     $items[] = [
                         'name' => $mount['name'], 'vpath' => '/' . $mount['id'], 'isDir' => true,
-                        'size' => null, 'mtime' => null, 'readable' => true, 'writable' => false,
+                        'size' => null, 'mtime' => null, 'readable' => true, 'writable' => $mount['access'] === 'RW',
                         'remote' => true, 'mount' => $mount,
                     ];
                 }
@@ -855,6 +860,23 @@ try {
             if (!is_string($b['path'] ?? null) || ($icon !== null && !is_string($icon))) {
                 throw new FileManagerException('Dados da pasta inválidos.', 400);
             }
+            if ($action === 'mkdir' && (GoogleDrive::contains($b['path']) || RemoteDav::isRemotePath($b['path']))) {
+                jsonPost();
+                if (is_resource($storageLock)) {
+                    fclose($storageLock);
+                    $storageLock = null;
+                }
+                if (GoogleDrive::contains($b['path'])) {
+                    $drive = GoogleDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    $drive->makeDirectory($b['path']);
+                } else {
+                    session_write_close();
+                    (new RemoteDav($DB))->makeDirectory($userId, $b['path']);
+                }
+                echo json_encode(['ok' => true]);
+                break;
+            }
             if ($action === 'setFolderIcon') {
                 $fm->setFolderIcon($b['path'], $icon, $userId);
                 echo json_encode(['ok' => true]);
@@ -864,17 +886,34 @@ try {
             break;
         }
 
-        case 'delete': {
-            needLogin();
-            $b = body();
-            echo json_encode($fm->remove((string)($b['path'] ?? ''), $userId));
-            break;
-        }
-
+        case 'delete':
         case 'rename': {
             needLogin();
             $b = body();
-            echo json_encode($fm->rename((string)($b['path'] ?? ''), (string)($b['name'] ?? ''), $userId));
+            $path = (string)($b['path'] ?? '');
+            $name = (string)($b['name'] ?? '');
+            $rename = $action === 'rename';
+            if (GoogleDrive::contains($path) || RemoteDav::isRemotePath($path)) {
+                jsonPost();
+                if (is_resource($storageLock)) {
+                    fclose($storageLock);
+                    $storageLock = null;
+                }
+                if (GoogleDrive::contains($path)) {
+                    $drive = GoogleDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    if ($rename) $drive->renameItem($path, $name);
+                    else $drive->deleteItem($path);
+                } else {
+                    session_write_close();
+                    $dav = new RemoteDav($DB);
+                    if ($rename) $dav->renameItem($userId, $path, $name);
+                    else $dav->deleteItem($userId, $path);
+                }
+                echo json_encode(['ok' => true]);
+                break;
+            }
+            echo json_encode($rename ? $fm->rename($path, $name, $userId) : $fm->remove($path, $userId));
             break;
         }
 
@@ -911,6 +950,25 @@ try {
                 $code = (int)$_FILES['file']['error'];
                 throw new FileManagerException($msgs[$code] ?? ('Erro de upload (código ' . $code . ').'),
                     $code === UPLOAD_ERR_INI_SIZE ? 413 : 400);
+            }
+            if (GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir)) {
+                if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload') {
+                    throw new FileManagerException('Use o formulário do PHPFileMan para enviar arquivos ao local remoto.', 403);
+                }
+                if (is_resource($storageLock)) {
+                    fclose($storageLock);
+                    $storageLock = null;
+                }
+                if (GoogleDrive::contains($dir)) {
+                    $drive = GoogleDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    $result = $drive->upload($dir, $_FILES['file']);
+                } else {
+                    session_write_close();
+                    $result = (new RemoteDav($DB))->upload($userId, $dir, $_FILES['file']);
+                }
+                echo json_encode(['ok' => true] + $result);
+                break;
             }
             echo json_encode(['ok' => true] + $fm->upload($dir, $_FILES['file'], $userId));
             break;

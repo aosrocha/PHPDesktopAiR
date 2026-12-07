@@ -10,6 +10,7 @@ async function api(action, { method = 'GET', data = null, formData = null } = {}
   const opts = { method, credentials: 'same-origin' };
   if (formData) {
     opts.body = formData;
+    opts.headers = { 'X-PHPFileMan': 'upload' };
   } else if (data !== null) {
     opts.headers = { 'Content-Type': 'application/json' };
     opts.body = JSON.stringify(data);
@@ -358,8 +359,12 @@ function contextActions(it, atRoot) {
   }
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
   if (it.writable !== false && !atRoot) {
-    if (it.isDir) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
-    actions.push(['rename', 'Renomear', '112-lapis.png'], ['delete', 'Excluir', '095-remover.png']);
+    if (it.isDir && !it.remote) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
+    if (it.canRename !== false) actions.push(['rename', 'Renomear', '112-lapis.png']);
+    if (it.canDelete !== false) {
+      const label = it.vpath.startsWith('/~google-drive/') ? 'Mover para a lixeira' : 'Excluir';
+      actions.push(['delete', label, '095-remover.png']);
+    }
   }
   return actions;
 }
@@ -439,7 +444,7 @@ function renderListing(items) {
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
       <td><button type="button" class="item-name" aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu">
         ${it.isDir ? folderIcon(it.name, it.icon, it.receivedShare) : fileIcon(it.name)} ${esc(it.name)}
-      </button> ${roFlag ? '<span class="ro-flag">RO</span>' : ''}</td>
+      </button> ${roFlag ? '<span class="ro-flag">RO</span>' : it.mount?.access === 'RW' && it.remote ? '<span class="ro-flag">RW</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>`;
     const checkbox = tr.querySelector('input');
@@ -500,8 +505,9 @@ async function navigate(vpath) {
     renderBreadcrumbs();
     renderListing(data.items);
     renderQuota(data.quota);
-    $('#btnNewFolder').disabled = Boolean(data.remote);
-    $('#btnUpload').disabled = Boolean(data.remote);
+    const remoteReadOnly = Boolean(data.remote && !data.writable);
+    $('#btnNewFolder').disabled = remoteReadOnly;
+    $('#btnUpload').disabled = remoteReadOnly;
     const playlist = data.remote ? [] : folderPlaylist(data.items);
     if (playlist.length > 0) {
       playlistButton.classList.remove('hidden');
@@ -579,7 +585,11 @@ async function itemOp(op, it) {
         break;
       }
       case 'delete': {
-        if (!confirm(`Excluir "${it.name}"?`)) break;
+        const message = it.vpath.startsWith('/~google-drive/')
+          ? `Mover "${it.name}" para a lixeira do Google Drive?`
+          : it.remote ? `Excluir "${it.name}" no servidor WebDAV? Se for uma pasta, seu conteúdo também poderá ser excluído.`
+            : `Excluir "${it.name}"?`;
+        if (!confirm(message)) break;
         await api('delete', { method: 'POST', data: { path: it.vpath } });
         toast('Excluído.');
         navigate(state.path);
@@ -713,16 +723,17 @@ async function viewFile(it) {
 async function doUpload(files) {
   if (state.path === '/') { toast('Entre em um local antes de enviar.', true); return; }
   if ($('#btnUpload').disabled) { toast('Este local é somente leitura.', true); return; }
+  const path = state.path;
   for (const file of files) {
     const fd = new FormData();
     fd.append('file', file);
-    fd.append('path', state.path);
+    fd.append('path', path);
     try {
       const r = await api('upload', { method: 'POST', formData: fd });
       toast(`Enviado: ${r.name}`);
     } catch (e) { toast(`${file.name}: ${e.message}`, true); }
   }
-  navigate(state.path);
+  if (state.path === path) navigate(path);
 }
 
 // ---------- gestão de locais (admin) ----------
@@ -1140,9 +1151,9 @@ async function openRemoteDavManager() {
   try {
     const { servers, mounts } = await api('remoteDavMounts');
     const rows = mounts.map((mount, index) => `
-      <li>${esc(mount.name)} <button type="button" class="btn link danger"
+      <li>${esc(mount.name)} · ${esc(mount.access)} <button type="button" class="btn link danger"
         data-remove-dav="${index}">Remover conexão</button></li>`).join('');
-    const options = servers.map(server => `<option value="${esc(server.id)}">${esc(server.name)}</option>`).join('');
+    const options = servers.map(server => `<option value="${esc(server.id)}">${esc(server.name)} · ${esc(server.access)}</option>`).join('');
     const form = options ? `
       <label for="remoteDavServer">Servidor</label>
       <select id="remoteDavServer">${options}</select>
@@ -1344,28 +1355,42 @@ function readAvatar(file) {
 
 $('#btnGoogleDrive').onclick = async () => {
   try {
-    const { linked, connected } = await api('googleDriveAccess');
+    const { linked, connected, access } = await api('googleDriveAccess');
     if (!linked) {
       openModal('Google Drive', '<p>Vincule sua conta em <strong>Conta Google</strong> para autorizar o Drive.</p>',
         () => false, 'Fechar');
       return;
     }
-    openModal('Google Drive', connected
-      ? '<p>A pasta <strong>Google</strong> está disponível na raiz virtual para leitura e download durante esta sessão.</p>'
-      : '<p>Autorize a leitura do <strong>Meu Drive</strong> da conta Google já vinculada. A autorização vale para esta sessão e precisa ser renovada ao expirar.</p>',
-    async () => {
-      const operation = connected ? 'disconnect' : 'connect';
-      const { url } = await api('googleDriveAccess', { method: 'POST', data: { operation } });
-      if (!connected) {
-        location.assign(url);
-        return true;
-      }
-      driveNames.clear();
-      if (state.path === '/~google-drive' || state.path.startsWith('/~google-drive/')) state.path = '/';
-      await refreshAll();
-      toast('Pasta Google desconectada desta sessão.');
-      return false;
-    }, connected ? 'Desconectar' : 'Autorizar leitura');
+    openModal('Google Drive', `
+      <p>${connected ? `Pasta Google conectada nesta sessão (${esc(access)}).` : 'Autorize a pasta Google para esta sessão.'}</p>
+      <label for="driveAccess">Permissão da pasta Google</label>
+      <select id="driveAccess">
+        <option value="RO">Somente leitura (RO)</option>
+        <option value="RW" ${access === 'RW' ? 'selected' : ''}>Leitura e gravação (RW)</option>
+      </select>
+      <p class="small muted">A gravação pede acesso amplo ao Drive e usa as permissões da conta vinculada.</p>
+      ${connected ? '<button type="button" class="btn" id="disconnectDrive">Desconectar desta sessão</button>' : ''}
+    `, async () => {
+      const { url } = await api('googleDriveAccess', {
+        method: 'POST', data: { operation: 'connect', access: $('#driveAccess').value },
+      });
+      location.assign(url);
+      return true;
+    }, connected ? 'Autorizar novamente' : 'Autorizar');
+    if (connected) {
+      $('#disconnectDrive').onclick = async () => {
+        try {
+          await api('googleDriveAccess', { method: 'POST', data: { operation: 'disconnect' } });
+          driveNames.clear();
+          if (state.path === '/~google-drive' || state.path.startsWith('/~google-drive/')) state.path = '/';
+          closeModal();
+          await refreshAll();
+          toast('Pasta Google desconectada desta sessão.');
+        } catch (error) {
+          toast(error.message, true);
+        }
+      };
+    }
   } catch (error) {
     toast(error.message, true);
   }
@@ -1490,8 +1515,8 @@ $('#btnAdSettings').onclick = () => openConfigEditor('adminAdSettings', 'Configu
     duringVideo: { file: 'intervalo.mp4', atSeconds: 30 },
   });
 $('#btnDavSettings').onclick = () => openConfigEditor('adminWebDavSettings', 'Servidores WebDAV permitidos',
-  'Use o identificador atual ao editar um servidor. Ao remover um servidor ou mudar seu endereço, as conexões existentes com o endereço antigo ficam indisponíveis.',
-  { koofr: { name: 'Koofr', url: 'https://app.koofr.net/dav/Koofr/' } });
+  'Use "access": "RW" para permitir gravação. Sem esse campo, o acesso é RO. Preserve o identificador e o endereço para manter as conexões existentes.',
+  { koofr: { name: 'Koofr', url: 'https://app.koofr.net/dav/Koofr/', access: 'RW' } });
 $('#btnOwnDav').onclick = openWebDavSettings;
 
 $('#btnSecurity').onclick = async () => {
@@ -1522,12 +1547,15 @@ $('#btnSecurity').onclick = async () => {
 $('#btnLogout').onclick = async () => { try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
 $('#btnNewFolder').onclick = () => {
   if (state.path === '/') { toast('Escolha um local primeiro.', true); return; }
-  openModal('Nova pasta', `<label for="nfName">Nome</label><input type="text" id="nfName">${folderIconPicker()}`, async () => {
+  const path = state.path;
+  const remote = state.locations.some(loc => loc.type !== 'local' && path.split('/')[1] === loc.id);
+  openModal('Nova pasta', `<label for="nfName">Nome</label><input type="text" id="nfName">${remote ? '' : folderIconPicker()}`, async () => {
     const name = $('#nfName').value.trim();
     if (!name) return true;
+    if (remote && /[/\\]/.test(name)) throw new Error('Informe apenas o nome da pasta.');
     await api('mkdir', {
       method: 'POST',
-      data: { path: joinV(state.path, name), icon: $('#folderIconChoice').value || null },
+      data: { path: joinV(path, name), icon: $('#folderIconChoice')?.value || null },
     });
     toast('Pasta criada.');
     navigate(state.path);

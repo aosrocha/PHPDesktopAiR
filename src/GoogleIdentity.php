@@ -37,8 +37,13 @@ final class GoogleIdentity
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
-    public static function begin(array $config, ?int $owner, bool $drive = false): string
+    public static function begin(array $config, ?int $owner, ?string $drive = null): string
     {
+        $scope = match ($drive) {
+            'RO' => ' https://www.googleapis.com/auth/drive.readonly',
+            'RW' => ' https://www.googleapis.com/auth/drive',
+            default => '',
+        };
         $flow = [
             'state' => self::base64Url(random_bytes(32)),
             'verifier' => self::base64Url(random_bytes(32)),
@@ -51,7 +56,7 @@ final class GoogleIdentity
             'client_id' => $config['client_id'],
             'redirect_uri' => $config['redirect_uri'],
             'response_type' => 'code',
-            'scope' => $drive ? 'openid profile https://www.googleapis.com/auth/drive.readonly' : 'openid profile',
+            'scope' => 'openid profile' . $scope,
             'state' => $flow['state'],
             'code_challenge' => self::base64Url(hash('sha256', $flow['verifier'], true)),
             'code_challenge_method' => 'S256',
@@ -90,14 +95,16 @@ final class GoogleIdentity
         $identity = ['sub' => $profile['sub'], 'picture' => self::picture($profile['picture'] ?? null)];
         if ($flow['drive'] ?? false) {
             $scopes = explode(' ', (string)($tokens['scope'] ?? ''));
-            if (!in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true)) {
-                throw new FileManagerException('Autorize a leitura do Google Drive para abrir a pasta Google.', 403);
+            $required = $flow['drive'] === 'RW' ? 'drive' : 'drive.readonly';
+            if (!in_array('https://www.googleapis.com/auth/' . $required, $scopes, true)) {
+                throw new FileManagerException('Conceda a permissão solicitada para o Google Drive.', 403);
             }
             $identity['drive'] = [
                 'token' => $access,
                 'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30)),
                 'owner' => $owner,
                 'subject' => $profile['sub'],
+                'access' => $flow['drive'],
             ];
         }
         return $identity;
@@ -112,12 +119,14 @@ final class GoogleIdentity
         return $caFile === '' ? [] : [CURLOPT_CAINFO => $caFile];
     }
 
-    public static function driveRequest(array $config, string $token, string $resource, array $query, mixed $stream = null): array
+    public static function driveRequest(array $config, string $token, string $resource, array $query, mixed $stream = null, array $options = [], bool $upload = false): array
     {
+        $headers = ['Authorization: Bearer ' . $token, ...($options[CURLOPT_HTTPHEADER] ?? [])];
+        $options[CURLOPT_HTTPHEADER] = $headers;
         return self::request(
-            'https://www.googleapis.com/drive/v3/files' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
+            'https://www.googleapis.com' . ($upload ? '/upload' : '') . '/drive/v3/files' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
             'Drive',
-            self::tlsOptions($config) + [CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]],
+            self::tlsOptions($config) + $options,
             $stream
         );
     }
@@ -167,7 +176,7 @@ final class GoogleIdentity
                 $body = stream_get_contents($stream, 65536) ?: '';
             }
             $data = json_decode($body, true);
-            if ($status !== 200) {
+            if ($status !== 200 && !($stage === 'Drive' && $stream === null && $status === 201)) {
                 if ($stage === 'Drive') {
                     throw new FileManagerException(self::driveError($data['error'] ?? null, $status), 502);
                 }

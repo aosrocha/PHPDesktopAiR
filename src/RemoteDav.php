@@ -60,7 +60,11 @@ final class RemoteDav
                 throw new FileManagerException('O servidor WebDAV precisa de uma URL HTTPS sem credenciais, consulta ou fragmento.', 400);
             }
             $this->pathParts($parts['path'] ?? '/');
-            $servers[$id] = ['name' => $server['name'], 'url' => $url];
+            $access = $server['access'] ?? 'RO';
+            if (!in_array($access, ['RO', 'RW'], true)) {
+                throw new FileManagerException('Use RO ou RW para o acesso WebDAV.', 400);
+            }
+            $servers[$id] = ['name' => $server['name'], 'url' => $url, 'access' => $access];
         }
         return $servers;
     }
@@ -69,7 +73,7 @@ final class RemoteDav
     {
         $out = [];
         foreach ($this->settings() as $id => $server) {
-            $out[] = ['id' => $id, 'name' => $server['name']];
+            $out[] = ['id' => $id, 'name' => $server['name'], 'access' => $server['access']];
         }
         return $out;
     }
@@ -78,8 +82,9 @@ final class RemoteDav
     {
         $st = $this->db->prepare('SELECT id, name, server_id FROM remote_dav_mounts WHERE owner_id = ? ORDER BY name');
         $st->execute([$owner]);
+        $servers = $this->settings();
         return array_map(static fn(array $row): array => $row + [
-            'type' => 'webdav', 'access' => 'RO', 'supported' => true,
+            'type' => 'webdav', 'access' => $servers[$row['server_id']]['access'] ?? 'RO', 'supported' => true,
         ], $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
@@ -184,11 +189,13 @@ final class RemoteDav
         $st->execute([$id, $owner]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new FileManagerException('Conexão WebDAV não encontrada.', 404);
-        $endpoint = $this->settings()[$row['server_id']]['url'] ?? null;
+        $server = $this->settings()[$row['server_id']] ?? null;
+        $endpoint = $server['url'] ?? null;
         if ($endpoint !== $row['endpoint']) {
             throw new FileManagerException('O endereço autorizado mudou. Cadastre novamente a conexão.', 409);
         }
         $baseParts = $this->pathParts(parse_url($endpoint, PHP_URL_PATH) ?: '/');
+        $row['access'] = $server['access'];
         return [$id, $row, $parts, $baseParts];
     }
 
@@ -239,7 +246,7 @@ final class RemoteDav
         rewind($output);
     }
 
-    private function request(array $credentials, string $url, string $method, $output): array
+    private function request(array $credentials, string $url, string $method, $output, array $extra = []): array
     {
         [$user, $password] = $credentials;
         $curl = curl_init($url);
@@ -264,7 +271,7 @@ final class RemoteDav
                 },
                 CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use ($output, $method, &$received): int {
                     $received += strlen($data);
-                    if ($method === 'PROPFIND' && $received > 2 * 1024 * 1024) return 0;
+                    if ($method !== 'GET' && $received > 2 * 1024 * 1024) return 0;
                     return fwrite($output, $data) ?: 0;
                 },
             ];
@@ -280,7 +287,7 @@ final class RemoteDav
                     . '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/>'
                     . '<D:getlastmodified/></D:prop></D:propfind>';
             }
-            curl_setopt_array($curl, $options);
+            curl_setopt_array($curl, $extra + $options);
             curl_exec($curl);
             return [
                 'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
@@ -338,12 +345,91 @@ final class RemoteDav
                     'name' => $name, 'vpath' => '/' . $id . '/' . implode('/', [...$parts, $name]),
                     'isDir' => $dir, 'size' => $dir || !preg_match('/^[0-9]+$/D', $length) ? null : (int)$length,
                     'mtime' => $modified === '' ? null : (strtotime($modified) ?: null),
-                    'readable' => true, 'writable' => false, 'remote' => true,
+                    'readable' => true, 'writable' => $mount['access'] === 'RW', 'remote' => true,
                 ];
             }
-            return ['vpath' => $virtual, 'items' => array_values($items)];
+            return ['vpath' => $virtual, 'items' => array_values($items), 'writable' => $mount['access'] === 'RW'];
         } finally {
             fclose($stream);
+        }
+    }
+
+    private function change(array $mount, array $parts, string $method, array $options = []): void
+    {
+        if ($mount['access'] !== 'RW' || $parts === []) {
+            throw new FileManagerException('A operação exige acesso RW a um item dentro da conexão WebDAV.', 403);
+        }
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        $output = tmpfile();
+        if ($output === false) throw new FileManagerException('Não foi possível abrir um arquivo temporário.', 503);
+        try {
+            $url = self::itemUrl($mount, $parts);
+            $result = $this->request($this->decrypt($mount['credentials']), $url, $method, $output, $options);
+            $status = $result['status'];
+            if ($result['error'] === 0 && in_array($status, [200, 201, 204], true)) return;
+            $message = match ($status) {
+                401, 403 => 'O servidor WebDAV recusou a escrita. Confira as permissões da conta remota.',
+                405, 409, 412 => 'O servidor WebDAV recusou a operação. Confira se o destino existe ou se já há um item com esse nome.',
+                207 => 'O WebDAV informou falha em parte da operação. Atualize a pasta para conferir o resultado.',
+                423 => 'O item está bloqueado no servidor WebDAV.',
+                default => 'O servidor WebDAV não concluiu a operação.',
+            };
+            throw new FileManagerException($message . ' (HTTP ' . $status . ', cURL ' . $result['error'] . ').', 502);
+        } finally {
+            fclose($output);
+        }
+    }
+
+    private static function itemUrl(array $mount, array $parts): string
+    {
+        return $mount['endpoint'] . implode('/', array_map('rawurlencode', $parts));
+    }
+
+    public function makeDirectory(int $owner, string $path): void
+    {
+        [, $mount, $parts] = $this->target($owner, $path);
+        $this->change($mount, $parts, 'MKCOL');
+    }
+
+    public function renameItem(int $owner, string $path, string $name): void
+    {
+        [, $mount, $parts] = $this->target($owner, $path);
+        if (!self::validName($name) || $parts === []) throw new FileManagerException('Nome ou caminho inválido.', 400);
+        if ($mount['access'] === 'RW' && end($parts) === $name) return;
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        $destination = self::itemUrl($mount, [...array_slice($parts, 0, -1), $name]);
+        $this->change($mount, $parts, 'MOVE', [
+            CURLOPT_HTTPHEADER => ['Destination: ' . $destination, 'Overwrite: F'],
+        ]);
+    }
+
+    public function deleteItem(int $owner, string $path): void
+    {
+        [, $mount, $parts] = $this->target($owner, $path);
+        $this->change($mount, $parts, 'DELETE');
+    }
+
+    public function upload(int $owner, string $directory, array $file): array
+    {
+        [, $mount, $parts] = $this->target($owner, $directory);
+        $name = $file['name'] ?? '';
+        $temp = $file['tmp_name'] ?? '';
+        if (!is_string($name) || !self::validName($name) || !is_string($temp) || !is_uploaded_file($temp)) {
+            throw new FileManagerException('Arquivo enviado inválido.', 400);
+        }
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        $source = fopen($temp, 'rb');
+        if ($source === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        try {
+            $this->change($mount, [...$parts, $name], 'PUT', [
+                CURLOPT_UPLOAD => true,
+                CURLOPT_INFILE => $source,
+                CURLOPT_INFILESIZE => (int)$file['size'],
+                CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'If-None-Match: *'],
+            ]);
+            return ['name' => $name];
+        } finally {
+            fclose($source);
         }
     }
 

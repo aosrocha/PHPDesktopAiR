@@ -320,7 +320,8 @@ também é permitido HTTP em `127.0.0.1` ou `[::1]`.
 
 Em **Menu da conta → Minhas conexões WebDAV**, cada usuário escolhe um desses servidores,
 indica um nome para a montagem e informa as suas credenciais. O local
-aparece na raiz virtual e permite navegar e baixar arquivos. Remover a
+aparece na raiz virtual e permite navegar e baixar arquivos. A opção RW
+permite gravar quando a conta remota tem essa permissão. Remover a
 conexão retira o cadastro do PHPFileMan.
 
 Habilite `curl`, `openssl` e `dom` no PHP. Use um certificado que o
@@ -412,3 +413,19 @@ com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
 A autorização do Drive fica na sessão local por até uma hora e precisa ser
 renovada depois de expirar. **Desconectar** remove o acesso da sessão atual.
 A tela de login continua solicitando apenas a identidade do Google.
+
+
+### Gravação no WebDAV externo e no Google Drive
+
+- **WebDAV externo**. Em **Gerenciamento → Servidores WebDAV permitidos**,
+  acrescente `"access": "RW"` à entrada do servidor. Preserve o identificador
+  e o endereço para que as conexões existentes herdem a configuração. Se o
+  campo estiver ausente, a conexão permanece em RO. O PHPFileMan envia
+  criação de pasta, upload de arquivo novo, renomeação e exclusão ao
+  servidor remoto. A remoção de uma pasta WebDAV pode excluir seu conteúdo.
+- **Google Drive**. Inclua `https://www.googleapis.com/auth/drive` no acesso
+  a dados do cliente OAuth. Em **Menu da conta → Google Drive**, escolha
+  **Leitura e gravação (RW)** e autorize novamente. A pasta Google aceita
+  criação de pastas, uploads de até 5 MiB, renomeação e envio à lixeira.
+  A autorização RW continua limitada à sessão e a conta Google pode
+  restringir ações de alguns itens.
