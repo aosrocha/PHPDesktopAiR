@@ -299,12 +299,18 @@ final class OneDrive
 
     private static function assertDownloadUrl(string $url): void
     {
-        $parts = parse_url($url);
-        $host = strtolower($parts['host'] ?? '');
-        if (!filter_var($url, FILTER_VALIDATE_URL) || ($parts['scheme'] ?? '') !== 'https'
-            || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])
-            || !preg_match('/(?:^|\.)(?:1drv\.com|live\.com|sharepoint\.com|onedrive\.com)$/D', $host)) {
-            throw new FileManagerException('O OneDrive retornou um endereço de download inesperado.', 502);
+        // Examine only the authority. Keep the signed path and query exactly as issued.
+        if (preg_match('/[[:cntrl:] ]/', $url) || str_contains($url, chr(92))
+            || !preg_match('~^https://([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::443)?(?:[/?]|$)~iD', $url, $match)
+            || str_contains($url, '#')) {
+            throw new FileManagerException('O OneDrive retornou uma URL de download fora do formato HTTPS esperado.', 502);
         }
+
+        $host = strtolower($match[1]);
+        $domains = ['1drv.com', 'live.com', 'onedrive.com', 'sharepoint.com', 'sharepointonline.com', 'svc.ms'];
+        foreach ($domains as $domain) {
+            if ($host === $domain || str_ends_with($host, '.' . $domain)) return;
+        }
+        throw new FileManagerException("Domínio de download do OneDrive não reconhecido: $host.", 502);
     }
 }
