@@ -390,4 +390,9 @@ O vínculo usa o identificador da conta Google, sem associação por e-mail.
 O Google Drive exigirá uma autorização própria. Os tokens usados para
 consultar a identidade não são armazenados.
 
+Se a tela indicar cURL 60 ou 77, confira se `curl.cainfo` no PHP do
+LampRabit aponta para um pacote CA válido. Para aplicar o pacote somente à
+integração com Google, configure `ca_file` em `config/google.local.php`
+com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
+
 [Documentação do Google sobre OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)

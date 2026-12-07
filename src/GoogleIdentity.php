@@ -67,7 +67,13 @@ final class GoogleIdentity
             || !is_string($query['code'] ?? null) || $query['code'] === '' || strlen($query['code']) > 4096) {
             throw new FileManagerException('Confirmação do Google inválida, cancelada ou expirada.', 400);
         }
-        $tokens = self::request('https://oauth2.googleapis.com/token', [
+        $caFile = $config['ca_file'] ?? '';
+        if (!is_string($caFile) || ($caFile !== '' && (!is_file($caFile) || !is_readable($caFile)))) {
+            throw new FileManagerException('Google: o PHP não conseguiu ler o arquivo PEM indicado em ca_file.', 502);
+        }
+        $tls = $caFile === '' ? [] : [CURLOPT_CAINFO => $caFile];
+        $tokens = self::request('https://oauth2.googleapis.com/token', 'troca do código', $tls + [
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
             CURLOPT_POSTFIELDS => http_build_query([
                 'client_id' => $config['client_id'], 'client_secret' => $config['client_secret'],
                 'redirect_uri' => $config['redirect_uri'], 'grant_type' => 'authorization_code',
@@ -78,8 +84,8 @@ final class GoogleIdentity
         if (!is_string($access) || !preg_match('~^[A-Za-z0-9._+/=\-]+$~D', $access)) {
             throw new FileManagerException('O Google não confirmou a conta.', 502);
         }
-        $profile = self::request('https://openidconnect.googleapis.com/v1/userinfo', [
-            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $access],
+        $profile = self::request('https://openidconnect.googleapis.com/v1/userinfo', 'consulta do perfil', $tls + [
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $access, 'Accept: application/json'],
         ]);
         if (!is_string($profile['sub'] ?? null) || !preg_match('/^[0-9]{1,64}$/D', $profile['sub'])) {
             throw new FileManagerException('O Google não confirmou o identificador da conta.', 502);
@@ -90,7 +96,7 @@ final class GoogleIdentity
         ];
     }
 
-    private static function request(string $url, array $options): array
+    private static function request(string $url, string $stage, array $options): array
     {
         $curl = curl_init($url);
         $body = '';
@@ -108,10 +114,30 @@ final class GoogleIdentity
                     return strlen($chunk);
                 },
             ]);
-            if (curl_exec($curl) === false || (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200) {
-                throw new FileManagerException('Não foi possível confirmar a conta com o Google.', 502);
+            if (curl_exec($curl) === false) {
+                $code = curl_errno($curl);
+                $detail = match ($code) {
+                    60, 77 => 'Falha na validação do certificado TLS. Confira curl.cainfo no PHP ou ca_file em config/google.local.php',
+                    6 => 'O servidor não conseguiu resolver o endereço do Google',
+                    7 => 'O servidor não conseguiu se conectar ao Google',
+                    28 => 'O Google excedeu o tempo de resposta',
+                    35 => 'A conexão TLS com o Google falhou',
+                    default => 'A conexão com o Google falhou',
+                };
+                throw new FileManagerException("Google ($stage): $detail (cURL $code).", 502);
             }
+            $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             $data = json_decode($body, true);
+            if ($status !== 200) {
+                $detail = match ($data['error'] ?? null) {
+                    'invalid_client' => 'Confira o ID e o segredo do mesmo cliente OAuth em config/google.local.php',
+                    'invalid_grant' => 'O Google recusou o código. Inicie um novo login e confira a URL de retorno se persistir',
+                    'redirect_uri_mismatch' => 'Confira a URI de retorno autorizada no cliente OAuth',
+                    'unauthorized_client' => 'Confira se o cliente OAuth é do tipo Aplicativo da Web',
+                    default => 'O Google recusou a solicitação',
+                };
+                throw new FileManagerException("Google ($stage): $detail (HTTP $status).", 502);
+            }
             if (!is_array($data)) throw new FileManagerException('Resposta inválida do Google.', 502);
             return $data;
         } finally {
