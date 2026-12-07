@@ -8,25 +8,39 @@ final class MicrosoftIdentity
 
     public static function config(): ?array
     {
+        return self::configuration()['config'] ?? null;
+    }
+
+    public static function configuration(): array
+    {
         $file = __DIR__ . '/../config/microsoft.local.php';
-        if (!is_file($file) || !function_exists('curl_init')) return null;
+        if (!is_file($file)) return ['status' => 'missing_config'];
+        if (!function_exists('curl_init')) return ['status' => 'missing_curl'];
         try {
             $config = require $file;
         } catch (Throwable) {
-            return null;
+            return ['status' => 'invalid_php'];
         }
-        if (!is_array($config) || !is_string($config['client_id'] ?? null)
-            || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $config['client_id'])
-            || !is_string($config['client_secret'] ?? null) || trim($config['client_secret']) === ''
-            || !is_string($config['redirect_uri'] ?? null)
-            || !filter_var($config['redirect_uri'], FILTER_VALIDATE_URL)) return null;
+        if (!is_array($config)) return ['status' => 'invalid_php'];
+        if (!is_string($config['client_id'] ?? null)
+            || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $config['client_id'])) {
+            return ['status' => 'invalid_client_id'];
+        }
+        if (!is_string($config['client_secret'] ?? null) || trim($config['client_secret']) === '') {
+            return ['status' => 'missing_secret'];
+        }
+        if (!is_string($config['redirect_uri'] ?? null) || !filter_var($config['redirect_uri'], FILTER_VALIDATE_URL)) {
+            return ['status' => 'invalid_redirect'];
+        }
         $config['authority'] ??= 'consumers';
-        if (!in_array($config['authority'], ['consumers', 'common'], true)) return null;
+        if (!in_array($config['authority'], ['consumers', 'common'], true)) return ['status' => 'invalid_authority'];
         $url = parse_url($config['redirect_uri']);
         if (isset($url['query']) || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])
             || !str_ends_with($url['path'] ?? '', '/api/microsoft-callback.php')
-            || ($url['scheme'] !== 'https' && !($url['scheme'] === 'http' && $url['host'] === 'localhost'))) return null;
-        return $config;
+            || ($url['scheme'] !== 'https' && !($url['scheme'] === 'http' && $url['host'] === 'localhost'))) {
+            return ['status' => 'invalid_redirect'];
+        }
+        return ['status' => 'ready', 'config' => $config];
     }
 
     private static function base64Url(string $bytes): string

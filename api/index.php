@@ -553,6 +553,7 @@ try {
 
         case 'me': {
             $googleStatus = GoogleIdentity::configuration()['status'];
+            $microsoftStatus = MicrosoftIdentity::configuration()['status'];
             $notice = $_SESSION['googleNotice'] ?? null;
             $microsoftNotice = $_SESSION['microsoftNotice'] ?? null;
             unset($_SESSION['googleNotice'], $_SESSION['microsoftNotice']);
@@ -563,7 +564,8 @@ try {
                 'googleEnabled' => $googleStatus === 'ready',
                 'googleStatus' => $googleStatus,
                 'googleNotice' => $notice,
-                'microsoftEnabled' => MicrosoftIdentity::config() !== null,
+                'microsoftEnabled' => $microsoftStatus === 'ready',
+                'microsoftStatus' => $microsoftStatus,
                 'microsoftNotice' => $microsoftNotice,
                 'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
             ]);

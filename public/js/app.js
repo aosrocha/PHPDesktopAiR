@@ -1670,12 +1670,27 @@ function renderGoogleLogin(enabled, status) {
   hint.textContent = enabled ? '' : messages.get(status) || 'O servidor não informou se o login com Google está disponível.';
 }
 
-function renderMicrosoftLogin(enabled) {
+let microsoftAvailability = 'unknown';
+
+function microsoftSetupHint(status) {
+  const hints = new Map([
+    ['missing_config', 'Crie config/microsoft.local.php a partir de config/microsoft.example.php.'],
+    ['missing_curl', 'Habilite a extensão cURL no PHP do LampRabit.'],
+    ['invalid_php', 'Confira a sintaxe de config/microsoft.local.php, especialmente as aspas e a vírgula após cada campo.'],
+    ['invalid_client_id', 'Em client_id, informe o ID do aplicativo (cliente) do Microsoft Entra.'],
+    ['missing_secret', 'Preencha client_secret com o Valor do segredo criado no Microsoft Entra.'],
+    ['invalid_redirect', 'Confira redirect_uri. Use o caminho /api/microsoft-callback.php sem parâmetros. Em HTTP, use localhost.'],
+    ['invalid_authority', 'Em authority, use consumers para conta pessoal ou common se o aplicativo também aceita contas organizacionais.'],
+  ]);
+  return hints.get(status) || 'O servidor não informou a disponibilidade do login Microsoft.';
+}
+
+function renderMicrosoftLogin(enabled, status) {
   $('#microsoftLogin').classList.toggle('hidden', !enabled);
   $('#microsoftLoginDisabled').classList.toggle('hidden', enabled);
   const hint = $('#microsoftLoginStatus');
   hint.classList.toggle('hidden', enabled);
-  hint.textContent = enabled ? '' : 'Para ativar, confira config/microsoft.local.php e a extensão cURL do PHP.';
+  hint.textContent = enabled ? '' : microsoftSetupHint(status);
 }
 
 function showLoginFactor(active) {
@@ -1953,6 +1968,10 @@ function readAvatar(file) {
 }
 
 $('#btnMicrosoftAccount').onclick = async () => {
+  if (microsoftAvailability !== 'ready') {
+    openModal('Conta Microsoft', `<p>${esc(microsoftSetupHint(microsoftAvailability))}</p>`, () => false, 'Fechar');
+    return;
+  }
   try {
     const { linked } = await api('microsoftAccount');
     openModal('Conta Microsoft', `
@@ -2261,7 +2280,8 @@ async function bootApp() {
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
     $('#btnGoogleDrive').classList.toggle('hidden', !me.googleEnabled);
-    $('#btnMicrosoftAccount').classList.toggle('hidden', !me.microsoftEnabled);
+    microsoftAvailability = me.microsoftEnabled ? 'ready' : me.microsoftStatus;
+    $('#btnMicrosoftAccount').classList.remove('hidden');
     $('#btnOneDrive').classList.toggle('hidden', !me.microsoftEnabled);
     try {
       const { profile, avatar, google } = await api('ownProfile');
@@ -2281,7 +2301,7 @@ async function bootApp() {
   try {
     const me = await api('me');
     renderGoogleLogin(me.googleEnabled === true, me.googleStatus);
-    renderMicrosoftLogin(me.microsoftEnabled === true);
+    renderMicrosoftLogin(me.microsoftEnabled === true, me.microsoftStatus);
     const notice = me.microsoftNotice || me.googleNotice;
     if (me.user) {
       state.isAdmin = me.isAdmin;
