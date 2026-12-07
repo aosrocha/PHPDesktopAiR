@@ -544,3 +544,32 @@ correspondente de `database/mysql.sql`.
 conta também remove a conexão de arquivos desse provedor. Se o provedor
 expirar ou revogar o acesso, autorize novamente. No modo **Em teste** do
 Google, a autorização de renovação para o Drive pode expirar em sete dias.
+
+
+## Conexões FTP, FTPS e SFTP
+
+1. Em **Gerenciamento → Servidores FTP/SFTP permitidos**, adicione um
+   servidor seguindo `config/ftp-servers.json.example`. O formulário grava
+   `config/ftp-servers.json`. Ajuste o endereço e a pasta que aparecerá
+   como raiz da conexão. A URL FTP é relativa ao diretório inicial da
+   conta. A URL SFTP usa um caminho absoluto no servidor.
+2. Para FTPS explícito, use `ftp://` com `"tls": true`. Para FTPS implícito,
+   use `ftps://`. Se necessário, configure a CA em `curl.cainfo` ou
+   `config/ftp-ca.pem`. FTP sem TLS envia credenciais e arquivos sem
+   criptografia de transporte.
+3. Para SFTP, use `sftp://` e informe `hostKeySha256` no formato
+   `SHA256:...`. Confirme essa impressão digital com o administrador
+   do servidor. O LampRabit precisa de PHP 8.2 ou superior e libcurl
+   7.80 ou superior com suporte SFTP e verificação SHA256.
+4. Em **Menu da conta → Minhas conexões FTP/SFTP**, selecione o servidor,
+   escolha um nome na raiz virtual e preencha usuário e senha. O PHP
+   precisa de OpenSSL e de permissão de escrita em `config` para criar
+   `ftp.key`. A chave fica fora do Git. Em MySQL, aplique a criação de
+   `remote_ftp_mounts` em `database/mysql.sql` antes de cadastrar.
+
+As conexões persistem por usuário com credenciais criptografadas. Esta
+etapa permite navegar, baixar e copiar arquivos e pastas do FTP/SFTP
+para os demais locais graváveis. Os downloads diretos aceitam até 256 MiB.
+Para FTP, o conector prefere MLSD e aceita listagens convencionais Unix
+e IIS quando o servidor não implementa MLSD. SFTP aceita listagens Unix
+e autenticação por senha.

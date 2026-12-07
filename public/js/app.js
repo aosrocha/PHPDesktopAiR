@@ -1788,13 +1788,18 @@ function showFactorEnrollment(enrollment) {
   }, 'Ativar');
 }
 
-async function openRemoteDavManager() {
+async function openRemoteServerManager(ftp = false) {
+  const label = ftp ? 'FTP/SFTP' : 'WebDAV';
+  const endpoints = ftp
+    ? { list: 'remoteFtpMounts', add: 'addRemoteFtp', remove: 'removeRemoteFtp' }
+    : { list: 'remoteDavMounts', add: 'addRemoteDav', remove: 'removeRemoteDav' };
+
   try {
-    const { servers, mounts } = await api('remoteDavMounts');
+    const { servers, mounts } = await api(endpoints.list);
     const rows = mounts.map((mount, index) => `
-      <li>${esc(mount.name)} · ${esc(mount.access)} <button type="button" class="btn link danger"
+      <li>${esc(mount.name)} · ${esc(mount.access)}${mount.supported === false ? ' · indisponível' : ''} <button type="button" class="btn link danger"
         data-remove-dav="${index}">Remover conexão</button></li>`).join('');
-    const options = servers.map(server => `<option value="${esc(server.id)}">${esc(server.name)} · ${esc(server.access)}</option>`).join('');
+    const options = servers.map(server => `<option value="${esc(server.id)}">${esc(server.name)} · ${esc(ftp ? server.protocol.toUpperCase() : server.access)}</option>`).join('');
     const form = options ? `
       <label for="remoteDavServer">Servidor</label>
       <select id="remoteDavServer">${options}</select>
@@ -1804,21 +1809,21 @@ async function openRemoteDavManager() {
       <input type="text" id="remoteDavUser" autocomplete="off">
       <label for="remoteDavPassword">Senha do servidor</label>
       <input type="password" id="remoteDavPassword" autocomplete="new-password">
-    ` : '<p>Nenhum servidor WebDAV foi autorizado pelo administrador.</p>';
-    openModal('Conexões WebDAV', `${rows ? `<ul>${rows}</ul>` : ''}${form}`, async () => {
+    ` : `<p>Nenhum servidor ${label} foi autorizado pelo administrador.</p>`;
+    openModal(`Conexões ${label}`, `${rows ? `<ul>${rows}</ul>` : ''}${form}`, async () => {
       if (!options) return false;
       const name = $('#remoteDavName');
       if (!name.reportValidity()) return true;
       const button = $('#modalOk');
       button.disabled = true;
       try {
-        await api('addRemoteDav', { method: 'POST', data: {
+        await api(endpoints.add, { method: 'POST', data: {
           server: $('#remoteDavServer').value, name: name.value.trim(),
           username: $('#remoteDavUser').value, password: $('#remoteDavPassword').value,
         } });
         toast('Conexão adicionada à raiz virtual.');
         await refreshAll();
-        if (name.isConnected) await openRemoteDavManager();
+        if (name.isConnected) await openRemoteServerManager(ftp);
       } finally {
         button.disabled = false;
       }
@@ -1829,10 +1834,10 @@ async function openRemoteDavManager() {
       button.onclick = async () => {
         if (!confirm(`Remover a conexão "${mount.name}" da raiz virtual?`)) return;
         try {
-          await api('removeRemoteDav', { method: 'POST', data: { id: mount.id } });
+          await api(endpoints.remove, { method: 'POST', data: { id: mount.id } });
           if (state.path.split('/')[1] === mount.id) state.path = '/';
           await refreshAll();
-          if (button.isConnected) await openRemoteDavManager();
+          if (button.isConnected) await openRemoteServerManager(ftp);
         } catch (error) {
           toast(error.message, true);
         }
@@ -1843,7 +1848,8 @@ async function openRemoteDavManager() {
   }
 }
 
-$('#btnRemoteDav').onclick = openRemoteDavManager;
+$('#btnRemoteDav').onclick = () => openRemoteServerManager();
+$('#btnRemoteFtp').onclick = () => openRemoteServerManager(true);
 
 async function openWebDavSettings() {
   try {
@@ -2236,6 +2242,12 @@ $('#btnAdSettings').onclick = () => openConfigEditor('adminAdSettings', 'Configu
 $('#btnDavSettings').onclick = () => openConfigEditor('adminWebDavSettings', 'Servidores WebDAV permitidos',
   'Use "access": "RW" para permitir gravação. Sem esse campo, o acesso é RO. Preserve o identificador e o endereço para manter as conexões existentes.',
   { koofr: { name: 'Koofr', url: 'https://app.koofr.net/dav/Koofr/', access: 'RW' } });
+$('#btnFtpSettings').onclick = () => openConfigEditor('adminFtpSettings', 'Servidores FTP/SFTP permitidos',
+  'Informe a pasta remota na URL. Para FTP com TLS explícito, use tls: true. Para SFTP, informe a impressão SHA256 da chave do servidor obtida por um canal confiável.',
+  {
+    ftps: { name: 'FTP seguro', url: 'ftp://ftp.exemplo.com/arquivos/', tls: true },
+    sftp: { name: 'SFTP', url: 'sftp://sftp.exemplo.com:22/arquivos/', hostKeySha256: 'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
+  });
 $('#btnOwnDav').onclick = openWebDavSettings;
 
 $('#btnSecurity').onclick = async () => {

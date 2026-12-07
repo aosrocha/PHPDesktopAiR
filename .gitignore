@@ -12,3 +12,6 @@
 /config/onedrive-download-hosts.local.json
 /config/cloud-oauth.key
 /config/cloud-*.oauth.lock
+/config/ftp-servers.json
+/config/ftp.key
+/config/ftp-ca.pem

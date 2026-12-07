@@ -17,6 +17,7 @@ final class CrossLocationTransfer
         private ?GoogleDrive $drive,
         private int $owner,
         private ?OneDrive $oneDrive = null,
+        private ?RemoteFtp $ftp = null,
     ) {
     }
 
@@ -83,6 +84,7 @@ final class CrossLocationTransfer
     private function kind(string $path): string
     {
         if (OneDrive::contains($path)) return 'onedrive';
+        if (RemoteFtp::contains($path)) return 'ftp';
         if (GoogleDrive::contains($path)) return 'drive';
         return RemoteDav::isRemotePath($path) ? 'dav' : 'local';
     }
@@ -99,6 +101,7 @@ final class CrossLocationTransfer
         $this->checkTime();
         return match ($this->kind($path)) {
             'onedrive' => $this->oneDrive->listing($path),
+            'ftp' => $this->ftp->listing($this->owner, $path),
             'drive' => $this->drive->listing($path),
             'dav' => $this->dav->listing($this->owner, $path),
             default => $this->local->listDir($path, $this->owner),
@@ -212,6 +215,9 @@ final class CrossLocationTransfer
     private function fetch(string $path, $output, int $limit): void
     {
         switch ($this->kind($path)) {
+            case 'ftp':
+                $this->ftp->fetchTransferFile($this->owner, $path, $output, $limit);
+                return;
             case 'onedrive':
                 $this->oneDrive->fetchTransferFile($path, $output, $limit);
                 return;

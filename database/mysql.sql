@@ -177,3 +177,15 @@ CREATE TABLE IF NOT EXISTS remote_dav_mounts (
     INDEX remote_dav_mounts_by_owner (owner_id),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE IF NOT EXISTS remote_ftp_mounts (
+    id VARCHAR(64) PRIMARY KEY,
+    owner_id BIGINT UNSIGNED NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    server_id VARCHAR(64) NOT NULL,
+    endpoint_hash CHAR(64) NOT NULL,
+    credentials TEXT NOT NULL,
+    INDEX remote_ftp_mounts_by_owner (owner_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

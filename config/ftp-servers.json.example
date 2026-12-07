@@ -1,0 +1,17 @@
+{
+    "ftp": {
+        "name": "Servidor FTP",
+        "url": "ftp://ftp.exemplo.com/arquivos/",
+        "tls": false
+    },
+    "ftps": {
+        "name": "Servidor FTP com TLS",
+        "url": "ftp://ftp-seguro.exemplo.com/arquivos/",
+        "tls": true
+    },
+    "sftp": {
+        "name": "Servidor SFTP",
+        "url": "sftp://sftp.exemplo.com:22/arquivos/",
+        "hostKeySha256": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+}

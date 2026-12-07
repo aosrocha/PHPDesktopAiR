@@ -13,6 +13,7 @@ require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/TwoFactor.php';
 require_once dirname(__DIR__) . '/src/DavTokens.php';
 require_once dirname(__DIR__) . '/src/RemoteDav.php';
+require_once dirname(__DIR__) . '/src/RemoteFtp.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
@@ -624,12 +625,17 @@ try {
         }
 
         case 'adminWebDavSettings':
+        case 'adminFtpSettings':
         case 'adminAdSettings': {
             needAdmin();
             $project = dirname(__DIR__);
-            $dav = $action === 'adminWebDavSettings' ? new RemoteDav($DB) : null;
+            $remote = match ($action) {
+                'adminWebDavSettings' => new RemoteDav($DB),
+                'adminFtpSettings' => new RemoteFtp($DB),
+                default => null,
+            };
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-                $config = $dav ? $dav->settings() : MediaAds::settings($project);
+                $config = $remote ? $remote->settings() : MediaAds::settings($project);
                 echo json_encode(['ok' => true, 'config' => (object)$config]);
                 break;
             }
@@ -637,7 +643,7 @@ try {
             if (!is_array($data['config'] ?? null) || count($data['config']) > 100) {
                 throw new FileManagerException('Informe um objeto JSON de configuração válido.', 400);
             }
-            if ($dav) $dav->saveSettings($data['config']);
+            if ($remote) $remote->saveSettings($data['config']);
             else MediaAds::saveSettings($project, $data['config']);
             echo json_encode(['ok' => true]);
             break;
@@ -872,26 +878,29 @@ try {
         }
 
         // ---------------- raiz virtual ----------------
-        case 'remoteDavMounts': {
+        case 'remoteDavMounts':
+        case 'remoteFtpMounts': {
             needLogin();
-            $dav = new RemoteDav($DB);
-            echo json_encode(['ok' => true, 'servers' => $dav->availableServers(), 'mounts' => $dav->mounts($userId)]);
+            $remote = $action === 'remoteFtpMounts' ? new RemoteFtp($DB) : new RemoteDav($DB);
+            echo json_encode(['ok' => true, 'servers' => $remote->availableServers(), 'mounts' => $remote->mounts($userId)]);
             break;
         }
 
         case 'addRemoteDav':
-        case 'removeRemoteDav': {
+        case 'removeRemoteDav':
+        case 'addRemoteFtp':
+        case 'removeRemoteFtp': {
             needLogin();
             $data = jsonPost();
-            $dav = new RemoteDav($DB);
-            if ($action === 'removeRemoteDav') {
+            $remote = str_ends_with($action, 'Ftp') ? new RemoteFtp($DB) : new RemoteDav($DB);
+            if (str_starts_with($action, 'remove')) {
                 if (!is_string($data['id'] ?? null)) throw new FileManagerException('Conexão inválida.', 400);
-                $dav->remove($userId, $data['id']);
+                $remote->remove($userId, $data['id']);
             } else {
                 foreach (['server', 'name', 'username', 'password'] as $field) {
                     if (!is_string($data[$field] ?? null)) throw new FileManagerException('Conexão inválida.', 400);
                 }
-                $dav->add($userId, $data['server'], trim($data['name']), $data['username'], $data['password']);
+                $remote->add($userId, $data['server'], trim($data['name']), $data['username'], $data['password']);
             }
             echo json_encode(['ok' => true]);
             break;
@@ -907,7 +916,7 @@ try {
                 ];
             }
             $dav = new RemoteDav($DB);
-            $locs = array_merge($locs, $dav->mounts($userId));
+            $locs = array_merge($locs, $dav->mounts($userId), (new RemoteFtp($DB))->mounts($userId));
             if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
                 $locs[] = GoogleDrive::mount($authorization);
             }
@@ -941,7 +950,7 @@ try {
                     ];
                 }
                 $dav = new RemoteDav($DB);
-                $mounts = $dav->mounts($userId);
+                $mounts = array_merge($dav->mounts($userId), (new RemoteFtp($DB))->mounts($userId));
                 if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
                     $mounts[] = GoogleDrive::mount($authorization);
                 }
@@ -959,7 +968,10 @@ try {
                 echo json_encode(['ok' => true, 'vpath' => '/', 'items' => $items, 'virtualRoot' => true]);
                 break;
             }
-            if (OneDrive::contains($vpath)) {
+            if (RemoteFtp::contains($vpath)) {
+                session_write_close();
+                echo json_encode(['ok' => true, 'remote' => true] + (new RemoteFtp($DB))->listing($userId, $vpath));
+            } elseif (OneDrive::contains($vpath)) {
                 $oneDrive = OneDrive::open($userId, Database::connect($DB));
                 session_write_close();
                 echo json_encode(['ok' => true, 'remote' => true] + $oneDrive->listing($vpath));
@@ -1069,22 +1081,27 @@ try {
             if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
                 throw new FileManagerException('Informe a origem e a pasta de destino.', 400);
             }
+            $fromFtp = RemoteFtp::contains($from);
+            if (RemoteFtp::contains($to) || ($fromFtp && $action === 'move')) {
+                throw new FileManagerException('As conexões FTP/SFTP estão disponíveis para leitura e cópia de saída.', 403);
+            }
             $fromOneDrive = OneDrive::contains($from);
             $toOneDrive = OneDrive::contains($to);
             $fromDrive = GoogleDrive::contains($from);
             $toDrive = GoogleDrive::contains($to);
             $fromDav = RemoteDav::isRemotePath($from);
             $toDav = RemoteDav::isRemotePath($to);
-            if ($fromDrive || $toDrive || $fromDav || $toDav || $fromOneDrive || $toOneDrive) {
+            if ($fromDrive || $toDrive || $fromDav || $toDav || $fromOneDrive || $toOneDrive || $fromFtp) {
                 $sameDrive = $fromDrive && $toDrive;
                 $sameDav = $fromDav && $toDav && explode('/', $from)[1] === explode('/', $to)[1];
-                $bothRemote = ($fromDrive || $fromDav || $fromOneDrive) && ($toDrive || $toDav || $toOneDrive);
+                $bothRemote = ($fromDrive || $fromDav || $fromOneDrive || $fromFtp) && ($toDrive || $toDav || $toOneDrive);
                 if ($bothRemote && is_resource($storageLock)) {
                     fclose($storageLock);
                     $storageLock = null;
                 }
                 $drive = ($fromDrive || $toDrive) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
                 $oneDrive = ($fromOneDrive || $toOneDrive) ? OneDrive::open($userId, Database::connect($DB)) : null;
+                $ftp = $fromFtp ? new RemoteFtp($DB) : null;
                 session_write_close();
                 @set_time_limit(240);
                 $move = $action === 'move';
@@ -1095,7 +1112,7 @@ try {
                 } else {
                     $dav = new RemoteDav($DB);
                     $result = $sameDav ? $dav->transferItem($userId, $from, $to, $move)
-                        : (new CrossLocationTransfer($fm, $dav, $drive, $userId, $oneDrive))->run($from, $to, $move);
+                        : (new CrossLocationTransfer($fm, $dav, $drive, $userId, $oneDrive, $ftp))->run($from, $to, $move);
                 }
                 echo json_encode($result);
                 break;
@@ -1263,7 +1280,10 @@ try {
         case 'download': {
             needLogin();
             $path = (string)($_GET['path'] ?? '');
-            if (OneDrive::contains($path)) {
+            if (RemoteFtp::contains($path)) {
+                session_write_close();
+                (new RemoteFtp($DB))->download($userId, $path);
+            } elseif (OneDrive::contains($path)) {
                 $oneDrive = OneDrive::open($userId, Database::connect($DB));
                 session_write_close();
                 $oneDrive->download($path);
