@@ -5,21 +5,31 @@ final class GoogleIdentity
 {
     public static function config(): ?array
     {
+        return self::configuration()['config'] ?? null;
+    }
+
+    public static function configuration(): array
+    {
         $file = __DIR__ . '/../config/google.local.php';
-        if (!is_file($file) || !function_exists('curl_init')) return null;
-        $config = require $file;
+        if (!is_file($file)) return ['status' => 'missing_config'];
+        if (!function_exists('curl_init')) return ['status' => 'missing_curl'];
+        try {
+            $config = require $file;
+        } catch (Throwable) {
+            return ['status' => 'invalid_config'];
+        }
         if (!is_array($config) || !is_string($config['client_id'] ?? null)
             || !str_ends_with($config['client_id'], '.apps.googleusercontent.com')
-            || !is_string($config['client_secret'] ?? null) || $config['client_secret'] === ''
+            || !is_string($config['client_secret'] ?? null) || trim($config['client_secret']) === ''
             || !is_string($config['redirect_uri'] ?? null)
-            || !filter_var($config['redirect_uri'], FILTER_VALIDATE_URL)) return null;
+            || !filter_var($config['redirect_uri'], FILTER_VALIDATE_URL)) return ['status' => 'invalid_config'];
         $url = parse_url($config['redirect_uri']);
         if (isset($url['user']) || isset($url['pass']) || isset($url['fragment'])
             || ($url['query'] ?? '') !== 'action=googleCallback'
             || !str_ends_with($url['path'] ?? '', '/api/index.php')
             || ($url['scheme'] !== 'https'
-                && !($url['scheme'] === 'http' && in_array($url['host'], ['localhost', '127.0.0.1', '[::1]'], true)))) return null;
-        return $config;
+                && !($url['scheme'] === 'http' && in_array($url['host'], ['localhost', '127.0.0.1', '[::1]'], true)))) return ['status' => 'invalid_redirect'];
+        return ['status' => 'ready', 'config' => $config];
     }
 
     private static function base64Url(string $bytes): string

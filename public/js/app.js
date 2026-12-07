@@ -1036,10 +1036,22 @@ function openQuotaEditor(user) {
 function showLogin() { $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
-let googleEnabled = false;
+function renderGoogleLogin(enabled, status) {
+  const messages = new Map([
+    ['missing_config', 'Crie config/google.local.php a partir de config/google.example.php.'],
+    ['missing_curl', 'Habilite a extensão cURL no PHP do LampRabit.'],
+    ['invalid_config', 'Confira o ID e o segredo do cliente OAuth em config/google.local.php.'],
+    ['invalid_redirect', 'Confira o endereço de retorno (redirect_uri) em config/google.local.php.'],
+  ]);
+  $('#googleLogin').classList.toggle('hidden', !enabled);
+  $('#googleLoginDisabled').classList.toggle('hidden', enabled);
+  const hint = $('#googleLoginStatus');
+  hint.classList.toggle('hidden', enabled);
+  hint.textContent = enabled ? '' : messages.get(status) || 'O servidor não informou se o login com Google está disponível.';
+}
 
 function showLoginFactor(active) {
-  $('#googleLogin').classList.toggle('hidden', active || !googleEnabled);
+  $('#googleLoginOptions').classList.toggle('hidden', active);
   $('#loginPasswordFields').classList.toggle('hidden', active);
   $('#loginFactorFields').classList.toggle('hidden', !active);
   $('#loginFactorCancel').classList.toggle('hidden', !active);
@@ -1517,7 +1529,7 @@ async function bootApp() {
 (async () => {
   try {
     const me = await api('me');
-    googleEnabled = me.googleEnabled;
+    renderGoogleLogin(me.googleEnabled === true, me.googleStatus);
     if (me.user) {
       state.isAdmin = me.isAdmin;
       await bootApp();
@@ -1530,5 +1542,8 @@ async function bootApp() {
         $('#loginError').classList.remove('hidden');
       }
     }
-  } catch { showLogin(); }
+  } catch {
+    renderGoogleLogin(false);
+    showLogin();
+  }
 })();

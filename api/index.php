@@ -410,13 +410,15 @@ try {
         }
 
         case 'me': {
+            $googleStatus = GoogleIdentity::configuration()['status'];
             $notice = $_SESSION['googleNotice'] ?? null;
             unset($_SESSION['googleNotice']);
             echo json_encode([
                 'ok'    => true,
                 'user'  => Auth::username(),
                 'isAdmin' => Auth::isAdmin(),
-                'googleEnabled' => GoogleIdentity::config() !== null,
+                'googleEnabled' => $googleStatus === 'ready',
+                'googleStatus' => $googleStatus,
                 'googleNotice' => $notice,
                 'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
             ]);
