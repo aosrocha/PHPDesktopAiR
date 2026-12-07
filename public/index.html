@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gerenciador de Arquivos</title>
-<link rel="stylesheet" href="css/style.css?v=google-status">
+<link rel="stylesheet" href="css/style.css?v=file-actions">
 </head>
 <body>
 
@@ -45,6 +45,11 @@
           <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
           <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
           <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
+          <button id="btnCopyItems" type="button" class="btn" disabled>Copiar</button>
+          <button id="btnCutItems" type="button" class="btn" disabled>Recortar</button>
+          <button id="btnPasteItems" type="button" class="btn" disabled>Colar</button>
+          <button id="btnCopyTo" type="button" class="btn" disabled>Copiar para…</button>
+          <button id="btnMoveTo" type="button" class="btn" disabled>Mover para…</button>
           <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
           <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
           <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
@@ -115,6 +120,6 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/app.js?v=remote-rw"></script>
+<script src="js/app.js?v=file-actions"></script>
 </body>
 </html>

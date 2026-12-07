@@ -181,7 +181,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -917,10 +917,17 @@ try {
             break;
         }
 
+        case 'copy':
         case 'move': {
             needLogin();
-            $b = body();
-            echo json_encode($fm->move((string)($b['path'] ?? ''), (string)($b['to'] ?? ''), $userId));
+            $data = jsonPost();
+            $from = $data['path'] ?? null;
+            $to = $data['to'] ?? null;
+            if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
+                throw new FileManagerException('Informe a origem e a pasta de destino.', 400);
+            }
+            $result = $action === 'copy' ? $fm->copyItem($from, $to, $userId) : $fm->move($from, $to, $userId);
+            echo json_encode($result);
             break;
         }
 

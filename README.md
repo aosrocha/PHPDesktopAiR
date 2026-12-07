@@ -429,3 +429,19 @@ A tela de login continua solicitando apenas a identidade do Google.
   criação de pastas, uploads de até 5 MiB, renomeação e envio à lixeira.
   A autorização RW continua limitada à sessão e a conta Google pode
   restringir ações de alguns itens.
+
+
+### Copiar, mover e editar imagens
+
+No menu de contexto de um item local, ou em **Ações** após marcar itens,
+use **Copiar** ou **Recortar** e abra uma pasta local gravável para **Colar**.
+A área de transferência do PHPFileMan vale até recarregar a página.
+**Copiar para…** e **Mover para…** permitem expandir os locais a partir da
+raiz virtual e escolher o destino. Arquivos com o mesmo nome bloqueiam a
+operação, e os limites de armazenamento do destino continuam valendo.
+
+Em um arquivo PNG, JPEG ou WebP de uma pasta local gravável, abra **Editar
+imagem** pelo menu de contexto ou pela prévia. Ajuste o tamanho, gire a
+imagem ou escolha um filtro. A gravação cria uma cópia PNG na própria
+pasta, com até 4096 pixels por lado. O tamanho máximo do upload do PHP
+também se aplica.

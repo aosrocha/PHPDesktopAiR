@@ -1068,6 +1068,12 @@ class FileManager
         [$locT, , $realT] = $this->resolveVirtualPath($toDirV, $userId);
         $this->assertWritable($locF);
         $this->assertWritable($locT);
+        $sourceRoot = realpath($locF->path);
+        $targetRoot = realpath($locT->path);
+        if ($sourceRoot === false || $targetRoot === false
+            || !$this->isInsideMount($realF, $sourceRoot) || !$this->isInsideMount($realT, $targetRoot)) {
+            throw new FileManagerException('O caminho está fora do local autorizado.', 403);
+        }
         if ($relF === '') throw new FileManagerException('Não é possível mover o local raiz.', 403);
         $this->assertNotMountedDirectory($realF);
         $this->assertNoSharedFolders($realF);
@@ -1091,16 +1097,82 @@ class FileManager
             if ($bytes === false) throw new FileManagerException('Não foi possível medir a origem.');
             $this->assertQuota($locT, $bytes);
         }
-        if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome no destino.', 409);
-        $directory = is_dir($realF) && !is_link($realF) ? realpath($realF) : false;
-        if (!$this->copyTree($realF, $target)) {
-            throw new FileManagerException('Falha ao mover entre locais.');
+        if (file_exists($target) || is_link($target)) {
+            throw new FileManagerException('Já existe item com esse nome no destino.', 409);
         }
-        $this->removeTree($realF);
+        $directory = is_dir($realF) ? realpath($realF) : false;
+        if (!@rename($realF, $target)) {
+            $this->copyToNewPath($realF, $target);
+            $this->removeTree($realF);
+            clearstatcache(true, $realF);
+            if (file_exists($realF) || is_link($realF)) {
+                throw new FileManagerException('A cópia foi criada no destino, mas não foi possível remover toda a origem.', 409);
+            }
+        }
         if ($directory !== false) {
             $this->moveFolderIcons($directory, realpath($target) ?: $target);
         }
         return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
+    }
+
+    public function copyItem(string $fromV, string $toDirV, int $userId): array
+    {
+        [$sourceLocation, $relative, $source] = $this->resolveVirtualPath($fromV, $userId);
+        [$destinationLocation, , $directory] = $this->resolveVirtualPath($toDirV, $userId);
+        $this->assertWritable($destinationLocation);
+        if ($relative === '') throw new FileManagerException('Selecione um item dentro do local.', 400);
+        if (!is_dir($directory)) throw new FileManagerException('A pasta de destino não existe.', 404);
+        if (!is_readable($source)) throw new FileManagerException('Não foi possível ler a origem.', 403);
+        $sourceRoot = realpath($sourceLocation->path);
+        $targetRoot = realpath($destinationLocation->path);
+        if ($sourceRoot === false || $targetRoot === false
+            || is_link($source) || !$this->isInsideMount($source, $sourceRoot)
+            || !$this->isInsideMount($directory, $targetRoot)) {
+            throw new FileManagerException('A cópia não pode atravessar links ou sair dos locais autorizados.', 409);
+        }
+        if (is_dir($source)) {
+            if ($this->isInsideMount($directory, $source)) {
+                throw new FileManagerException('O destino está dentro da pasta de origem.', 400);
+            }
+            $this->assertPlainMoveTree($source);
+        } elseif (!is_file($source)) {
+            throw new FileManagerException('A origem precisa ser um arquivo ou uma pasta.', 400);
+        }
+        if ($destinationLocation->limitBytes() !== null) {
+            $size = is_dir($source) ? $this->dirSize($source) : filesize($source);
+            if ($size === false) throw new FileManagerException('Não foi possível medir a origem.', 409);
+            $this->assertQuota($destinationLocation, $size);
+        }
+        $name = basename($source);
+        $this->copyToNewPath($source, rtrim($directory, '/') . '/' . $name);
+        return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
+    }
+
+    private function copyToNewPath(string $source, string $target): void
+    {
+        if (file_exists($target) || is_link($target)) {
+            throw new FileManagerException('Já existe um item com esse nome no destino.', 409);
+        }
+        $stage = dirname($target) . '/.phpfileman-copy-' . bin2hex(random_bytes(12));
+        if (!@mkdir($stage, 0700)) {
+            throw new FileManagerException('Não foi possível preparar a pasta de destino.', 503);
+        }
+        $payload = $stage . '/item';
+        try {
+            if (!$this->copyTree($source, $payload)) {
+                throw new FileManagerException('Não foi possível copiar o conteúdo para o destino.', 503);
+            }
+            clearstatcache(true, $target);
+            if (file_exists($target) || is_link($target)) {
+                throw new FileManagerException('Já existe um item com esse nome no destino.', 409);
+            }
+            if (!@rename($payload, $target)) {
+                throw new FileManagerException('Não foi possível concluir a cópia no destino.', 503);
+            }
+        } finally {
+            if (file_exists($payload) || is_link($payload)) $this->removeTree($payload);
+            @rmdir($stage);
+        }
     }
 
     private function assertPlainMoveTree(string $source): void
@@ -1162,14 +1234,17 @@ class FileManager
         $this->assertValidName($name);
         $target = $realDir . '/' . $name;
         // evita sobrescrever silenciosamente
-        if (file_exists($target)) {
+        if (file_exists($target) || is_link($target)) {
             $ext = pathinfo($name, PATHINFO_EXTENSION);
             $base = $ext ? substr($name, 0, -strlen($ext) - 1) : $name;
             $i = 1;
             do {
                 $name = $base . "({$i})" . ($ext ? ".{$ext}" : '');
                 $target = $realDir . '/' . $name;
-            } while (file_exists($target) && $i++ < 1000);
+            } while ((file_exists($target) || is_link($target)) && $i++ < 1000);
+        }
+        if (file_exists($target) || is_link($target)) {
+            throw new FileManagerException('Não foi possível escolher um nome livre para o arquivo.', 409);
         }
         if (!move_uploaded_file($file['tmp_name'], $target) && !rename($file['tmp_name'], $target)) {
             throw new FileManagerException('Falha ao gravar arquivo.');

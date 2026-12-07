@@ -141,11 +141,12 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modalBody').innerHTML = bodyHtml;
   $('#modalOk').textContent = okLabel;
+  $('#modalOk').disabled = false;
   $('#modal').classList.remove('hidden');
-  $('#modalOk').onclick = async () => {
+  $('#modalOk').onclick = async function commit() {
     try {
       const keepOpen = await onOk();
-      if (!keepOpen) closeModal();
+      if (!keepOpen && $('#modalOk').onclick === commit) closeModal();
     } catch (e) { toast(e.message, true); }
   };
   const iconChoice = $('#folderIconChoice');
@@ -357,6 +358,15 @@ function contextActions(it, atRoot) {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
+  if (!it.remote && !atRoot && it.readable !== false) {
+    actions.push(['copy', 'Copiar'], ['copyTo', 'Copiar para…']);
+    if (it.writable !== false) actions.push(['cut', 'Recortar'], ['moveTo', 'Mover para…']);
+  }
+  if (fileClipboard && (atRoot ? it.mount?.type === 'local' && it.mount.access === 'RW' :
+    it.isDir && !it.remote && it.writable !== false)) {
+    actions.push(['pasteInto', 'Colar nesta pasta']);
+  }
+  if (!atRoot && canEditImage(it)) actions.push(['editImage', 'Editar imagem', '112-lapis.png']);
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
   if (it.writable !== false && !atRoot) {
     if (it.isDir && !it.remote) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
@@ -430,6 +440,146 @@ document.addEventListener('scroll', event => {
   if (event.target !== itemContextMenu) closeItemContextMenu(true);
 }, true);
 
+let fileClipboard = null;
+let currentFolderAcceptsTransfer = false;
+let transferRunning = false;
+
+function refreshTransferActions() {
+  const selected = [...document.querySelectorAll('#listing tbody input:checked')];
+  const canCopy = state.path !== '/' && selected.length > 0 &&
+    selected.every(input => input.dataset.copy === 'true');
+  const canMove = canCopy && selected.every(input => input.dataset.move === 'true');
+  $('#btnCopyItems').disabled = !canCopy;
+  $('#btnCutItems').disabled = !canMove;
+  $('#btnCopyTo').disabled = !canCopy;
+  $('#btnMoveTo').disabled = !canMove;
+  $('#btnPasteItems').disabled = !fileClipboard || !currentFolderAcceptsTransfer || transferRunning;
+  $('#btnPasteItems').textContent = fileClipboard ? `Colar (${fileClipboard.paths.length})` : 'Colar';
+}
+
+function setFileClipboard(action, paths) {
+  if (!paths.length) return;
+  fileClipboard = { action, paths };
+  refreshTransferActions();
+  toast(action === 'move'
+    ? `${paths.length} item(ns) para mover. Abra o destino e clique em Colar.`
+    : `${paths.length} item(ns) para copiar. Abra o destino e clique em Colar.`);
+}
+
+async function transferFiles(action, paths, destination) {
+  if (transferRunning) return paths;
+  transferRunning = true;
+  refreshTransferActions();
+  const failed = [];
+  let firstError = '';
+  try {
+    for (const path of paths) {
+      try {
+        await api(action, { method: 'POST', data: { path, to: destination } });
+      } catch (error) {
+        failed.push(path);
+        if (!firstError) firstError = error.message;
+      }
+    }
+    const completed = paths.length - failed.length;
+    if (failed.length) {
+      toast(`${completed} de ${paths.length} concluídos. ${firstError}`, true);
+    } else {
+      toast(action === 'move' ? `${completed} item(ns) movido(s).` : `${completed} item(ns) copiado(s).`);
+    }
+    await navigate(state.path);
+    return failed;
+  } finally {
+    transferRunning = false;
+    refreshTransferActions();
+  }
+}
+
+async function pasteFiles(destination = state.path) {
+  const clipboard = fileClipboard;
+  if (!clipboard || transferRunning) return;
+  const failed = await transferFiles(clipboard.action, clipboard.paths, destination);
+  if (clipboard.action === 'move' && fileClipboard === clipboard) {
+    fileClipboard = failed.length ? { action: clipboard.action, paths: failed } : null;
+  }
+  refreshTransferActions();
+}
+
+function openTransferDestination(action, paths) {
+  if (!paths.length || transferRunning) return;
+  const title = action === 'move' ? 'Mover para' : 'Copiar para';
+  const roots = state.locations.filter(location => location.type === 'local' && location.access === 'RW');
+  let destination = null;
+  let pending = [...paths];
+  openModal(title, `
+    <p id="transferDestinationLabel">Expanda um local a partir da raiz e selecione uma pasta.</p>
+    <div class="transfer-tree" id="transferTree"></div>
+  `, async () => {
+    if (!destination || transferRunning) return true;
+    const button = $('#modalOk');
+    button.disabled = true;
+    try {
+      pending = await transferFiles(action, pending, destination);
+      return pending.length > 0;
+    } finally {
+      button.disabled = false;
+    }
+  }, action === 'move' ? 'Mover aqui' : 'Copiar aqui');
+
+  const button = $('#modalOk');
+  const tree = $('#transferTree');
+  const label = $('#transferDestinationLabel');
+  button.disabled = true;
+
+  function folderNode(name, path, displayPath) {
+    const details = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = name;
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.className = 'btn link';
+    choose.textContent = 'Selecionar esta pasta';
+    choose.disabled = paths.some(source => path === source || path.startsWith(source + '/'));
+    choose.onclick = () => {
+      destination = path;
+      label.textContent = `Destino: ${displayPath}`;
+      button.disabled = false;
+    };
+    const children = document.createElement('div');
+    let loaded = false;
+    details.append(title, choose, children);
+    details.addEventListener('toggle', async () => {
+      if (!details.open || loaded) return;
+      loaded = true;
+      children.textContent = 'Carregando…';
+      try {
+        const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
+        const folders = listing.items.filter(item => item.isDir && !item.remote && item.readable !== false && item.writable !== false);
+        children.replaceChildren(...folders.map(item => folderNode(item.name, item.vpath, `${displayPath} / ${item.name}`)));
+        if (!folders.length) children.textContent = 'Sem subpastas disponíveis.';
+      } catch (error) {
+        children.textContent = error.message;
+        loaded = false;
+      }
+    });
+    return details;
+  }
+
+  const root = document.createElement('details');
+  root.open = true;
+  const rootLabel = document.createElement('summary');
+  rootLabel.textContent = 'Raiz virtual';
+  root.append(rootLabel, ...roots.map(location => folderNode(location.name, '/' + location.id, location.name)));
+  tree.append(root);
+  if (!roots.length) label.textContent = 'Nenhum local disponível para gravação.';
+}
+
+$('#btnCopyItems').onclick = () => setFileClipboard('copy', selectedPaths());
+$('#btnCutItems').onclick = () => setFileClipboard('move', selectedPaths());
+$('#btnCopyTo').onclick = () => openTransferDestination('copy', selectedPaths());
+$('#btnMoveTo').onclick = () => openTransferDestination('move', selectedPaths());
+$('#btnPasteItems').onclick = () => pasteFiles();
+
 function renderListing(items) {
   closeItemContextMenu();
   const tbody = $('#listing tbody');
@@ -450,9 +600,12 @@ function renderListing(items) {
     const checkbox = tr.querySelector('input');
     checkbox.value = it.vpath;
     checkbox.dataset.file = String(!it.isDir);
+    checkbox.dataset.copy = String(!it.remote && it.readable !== false);
+    checkbox.dataset.move = String(!it.remote && it.writable !== false);
     checkbox.disabled = Boolean(it.remote);
     checkbox.onchange = () => {
       const selected = [...tbody.querySelectorAll('input:checked')];
+      refreshTransferActions();
       $('#btnZip').disabled = selected.length === 0;
       $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
     };
@@ -481,6 +634,7 @@ function renderListing(items) {
     });
     tbody.appendChild(tr);
   }
+  refreshTransferActions();
 }
 
 // ---------- navegação ----------
@@ -494,6 +648,7 @@ async function navigate(vpath) {
     if (request !== navigationRequest) return;
     closeItemContextMenu();
     state.path = vpath;
+    currentFolderAcceptsTransfer = Boolean(data.loc?.type === 'local' && data.loc.access === 'RW');
     const playlistButton = $('#btnPlaylist');
     playlistButton.classList.add('hidden');
     playlistButton.onclick = null;
@@ -561,6 +716,11 @@ async function itemOp(op, it) {
   try {
     switch (op) {
       case 'open': navigate(it.vpath); break;
+      case 'copy': setFileClipboard('copy', [it.vpath]); break;
+      case 'cut': setFileClipboard('move', [it.vpath]); break;
+      case 'copyTo': openTransferDestination('copy', [it.vpath]); break;
+      case 'moveTo': openTransferDestination('move', [it.vpath]); break;
+      case 'pasteInto': await pasteFiles(it.vpath); break;
       case 'icon':
         openModal('Alterar ícone', folderIconPicker(it.icon, it.name), async () => {
           await api('setFolderIcon', {
@@ -576,6 +736,7 @@ async function itemOp(op, it) {
       case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
       case 'view': viewFile(it); break;
+      case 'editImage': await editImage(it); break;
       case 'rename': {
         const newName = prompt('Novo nome:', it.name);
         if (!newName || newName === it.name) break;
@@ -659,6 +820,148 @@ function openPlaylist(tracks) {
   load(0);
 }
 
+const IMAGE_FILTERS = {
+  none: 'Sem filtro',
+  'grayscale(1)': 'Preto e branco',
+  'sepia(1)': 'Sépia',
+  'brightness(1.2)': 'Mais brilho',
+  'contrast(1.25)': 'Mais contraste',
+  'saturate(1.4)': 'Mais saturação',
+};
+
+function canEditImage(item) {
+  return !item.isDir && !item.remote && item.readable !== false &&
+    item.writable !== false && /\.(png|jpe?g|webp)$/i.test(item.name);
+}
+
+function drawEditedImage(canvas, image, width, height, rotation, filter) {
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('O navegador não conseguiu preparar o editor de imagens.');
+  context.translate(width / 2, height / 2);
+  context.rotate(rotation * Math.PI / 2);
+  if ('filter' in context) context.filter = filter;
+  const drawWidth = rotation % 2 ? height : width;
+  const drawHeight = rotation % 2 ? width : height;
+  context.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+}
+
+async function editImage(item) {
+  const image = new Image();
+  image.src = `${API}?action=preview&path=${encodeURIComponent(item.vpath)}`;
+  try { await image.decode(); }
+  catch { throw new Error('O navegador não conseguiu abrir a imagem.'); }
+
+  const maxSide = 4096;
+  const initialScale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+  const baseWidth = Math.max(1, Math.round(image.naturalWidth * initialScale));
+  const baseHeight = Math.max(1, Math.round(image.naturalHeight * initialScale));
+  const parent = item.vpath.slice(0, item.vpath.lastIndexOf('/'));
+  const baseName = item.name.replace(/\.[^.]+$/, '');
+  let rotation = 0;
+  const filterOptions = Object.entries(IMAGE_FILTERS)
+    .map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
+
+  openModal(`Editar imagem · ${item.name}`, `
+    <div class="image-editor">
+      <div class="image-editor-preview"><canvas id="editImageCanvas" aria-label="Prévia da imagem editada"></canvas></div>
+      <div class="image-editor-controls">
+        <label for="editImageWidth">Largura (px)
+          <input id="editImageWidth" type="number" min="1" max="${maxSide}" step="1" value="${baseWidth}" required>
+        </label>
+        <label for="editImageHeight">Altura (px)
+          <input id="editImageHeight" type="number" min="1" max="${maxSide}" step="1" value="${baseHeight}" required>
+        </label>
+        <label><input id="editImageRatio" type="checkbox" checked> Manter proporção</label>
+        <label for="editImageFilter">Filtro
+          <select id="editImageFilter">${filterOptions}</select>
+        </label>
+      </div>
+      <div class="image-editor-controls">
+        <button type="button" class="btn" id="editImageLeft">Girar 90° à esquerda</button>
+        <button type="button" class="btn" id="editImageRight">Girar 90° à direita</button>
+        <button type="button" class="btn" id="editImageReset">Restaurar</button>
+      </div>
+      <label for="editImageName">Nome da cópia PNG</label>
+      <input id="editImageName" type="text" value="${esc(baseName + '-editada.png')}" maxlength="240" required>
+    </div>
+  `, async () => {
+    if (!width.reportValidity() || !height.reportValidity() || !nameInput.reportValidity()) return true;
+    const name = nameInput.value.trim();
+    if (!name || /[/\\]/.test(name)) throw new Error('Informe um nome válido para a cópia.');
+    const saveButton = $('#modalOk');
+    saveButton.disabled = true;
+    try {
+      const output = document.createElement('canvas');
+      drawEditedImage(output, image, width.valueAsNumber, height.valueAsNumber, rotation, filter.value);
+      const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('O navegador não conseguiu gerar a cópia PNG.');
+      const formData = new FormData();
+      formData.append('path', parent);
+      formData.append('file', blob, /\.png$/i.test(name) ? name : name + '.png');
+      const result = await api('upload', { method: 'POST', formData });
+      toast(`Cópia salva: ${result.name}`);
+      if (state.path === parent) await navigate(parent);
+      return false;
+    } finally {
+      saveButton.disabled = false;
+    }
+  }, 'Salvar cópia');
+
+  const canvas = $('#editImageCanvas');
+  const width = $('#editImageWidth');
+  const height = $('#editImageHeight');
+  const nameInput = $('#editImageName');
+  const ratioLock = $('#editImageRatio');
+  const filter = $('#editImageFilter');
+  const context = canvas.getContext('2d');
+  if (!context || !('filter' in context)) filter.disabled = true;
+
+  function redraw() {
+    if (!width.validity.valid || !height.validity.valid) return;
+    const scale = Math.min(1, 960 / Math.max(width.valueAsNumber, height.valueAsNumber));
+    drawEditedImage(canvas, image, Math.max(1, Math.round(width.valueAsNumber * scale)),
+      Math.max(1, Math.round(height.valueAsNumber * scale)), rotation, filter.value);
+  }
+
+  function syncDimension(changed, other, ratio) {
+    if (ratioLock.checked && changed.validity.valid) {
+      const value = Math.max(1, Math.round(changed.valueAsNumber * ratio));
+      if (value > maxSide) {
+        changed.value = Math.max(1, Math.floor(maxSide / ratio));
+        other.value = maxSide;
+      } else {
+        other.value = value;
+      }
+    }
+    redraw();
+  }
+
+  width.oninput = () => syncDimension(width, height,
+    rotation % 2 ? image.naturalWidth / image.naturalHeight : image.naturalHeight / image.naturalWidth);
+  height.oninput = () => syncDimension(height, width,
+    rotation % 2 ? image.naturalHeight / image.naturalWidth : image.naturalWidth / image.naturalHeight);
+  ratioLock.onchange = () => { if (ratioLock.checked) width.oninput(); };
+  filter.onchange = redraw;
+  function rotate(direction) {
+    rotation = (rotation + direction + 4) % 4;
+    [width.value, height.value] = [height.value, width.value];
+    redraw();
+  }
+  $('#editImageLeft').onclick = () => rotate(-1);
+  $('#editImageRight').onclick = () => rotate(1);
+  $('#editImageReset').onclick = () => {
+    rotation = 0;
+    width.value = baseWidth;
+    height.value = baseHeight;
+    ratioLock.checked = true;
+    filter.value = 'none';
+    redraw();
+  };
+  redraw();
+}
+
 async function previewMedia(item) {
   const path = encodeURIComponent(item.vpath);
   const url = `${API}?action=preview&path=${path}`;
@@ -684,7 +987,10 @@ async function previewMedia(item) {
       ${player}
       <p id="mediaError" class="hidden">O navegador não conseguiu abrir este arquivo.</p>
       <a class="btn link" href="${download}">Baixar arquivo</a>
+      ${mime.startsWith('image/') && canEditImage(item) ? '<button type="button" class="btn" id="startImageEditor">Editar imagem</button>' : ''}
     </div>`, () => false, 'Fechar');
+  const editButton = $('#startImageEditor');
+  if (editButton) editButton.onclick = () => itemOp('editImage', item);
   const media = $('#modalBody').querySelector('img, audio, video');
   if (media) {
     media.onerror = () => $('#mediaError')?.classList.remove('hidden');
