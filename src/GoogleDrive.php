@@ -29,19 +29,14 @@ final class GoogleDrive
 
     public static function authorization(int $owner, PDO $db): ?array
     {
-        $auth = $_SESSION['googleDrive'] ?? null;
-        if (!$auth || $auth['owner'] !== $owner || $auth['expires'] <= time()
-            || !(new GoogleIdentity($db))->matches($owner, $auth['subject'])) {
-            unset($_SESSION['googleDrive']);
-            return null;
-        }
-        return $auth;
+        $config = GoogleIdentity::config();
+        return $config === null ? null : (new CloudConnection($db, $owner, 'google'))->status($config);
     }
 
     public static function open(int $owner, PDO $db): self
     {
         $config = GoogleIdentity::config();
-        $auth = $config === null ? null : self::authorization($owner, $db);
+        $auth = $config === null ? null : (new CloudConnection($db, $owner, 'google'))->access($config);
         if ($auth === null) {
             throw new FileManagerException('Autorize novamente o Google Drive no menu da conta.', 403);
         }

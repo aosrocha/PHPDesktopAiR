@@ -60,8 +60,8 @@ final class GoogleIdentity
             'state' => $flow['state'],
             'code_challenge' => self::base64Url(hash('sha256', $flow['verifier'], true)),
             'code_challenge_method' => 'S256',
-            'prompt' => 'select_account',
-        ], '', '&', PHP_QUERY_RFC3986);
+            'prompt' => $drive === null ? 'select_account' : 'consent select_account',
+        ] + ($drive === null ? [] : ['access_type' => 'offline']), '', '&', PHP_QUERY_RFC3986);
     }
 
     public static function complete(array $config, ?int $owner, array $query): array
@@ -95,12 +95,15 @@ final class GoogleIdentity
         $identity = ['sub' => $profile['sub'], 'picture' => self::picture($profile['picture'] ?? null)];
         if ($flow['drive'] ?? false) {
             $scopes = explode(' ', (string)($tokens['scope'] ?? ''));
-            $required = $flow['drive'] === 'RW' ? 'drive' : 'drive.readonly';
-            if (!in_array('https://www.googleapis.com/auth/' . $required, $scopes, true)) {
+            $write = in_array('https://www.googleapis.com/auth/drive', $scopes, true);
+            $read = in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true);
+            if (($flow['drive'] === 'RW' && !$write) || (!$write && !$read)) {
                 throw new FileManagerException('Conceda a permissão solicitada para o Google Drive.', 403);
             }
             $identity['drive'] = [
                 'token' => $access,
+                'refresh' => $tokens['refresh_token'] ?? null,
+                'client' => $config['client_id'],
                 'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30)),
                 'owner' => $owner,
                 'subject' => $profile['sub'],
@@ -108,6 +111,35 @@ final class GoogleIdentity
             ];
         }
         return $identity;
+    }
+
+    public static function refreshDrive(array $config, array $auth): array
+    {
+        $tokens = self::request('https://oauth2.googleapis.com/token', 'renovação do Drive', self::tlsOptions($config) + [
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
+            CURLOPT_POSTFIELDS => http_build_query([
+                'client_id' => $config['client_id'], 'client_secret' => $config['client_secret'],
+                'grant_type' => 'refresh_token', 'refresh_token' => $auth['refresh'],
+            ]),
+        ]);
+        $token = $tokens['access_token'] ?? null;
+        $seconds = (int)($tokens['expires_in'] ?? 0);
+        if (!is_string($token) || !preg_match('~^[A-Za-z0-9._+/=-]+$~D', $token) || $seconds <= 30) {
+            throw new FileManagerException('O Google não retornou um acesso válido ao renovar a conexão.', 502);
+        }
+        if (isset($tokens['scope'])) {
+            $scopes = explode(' ', (string)$tokens['scope']);
+            $write = in_array('https://www.googleapis.com/auth/drive', $scopes, true);
+            $read = in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true);
+            if (($auth['access'] === 'RW' && !$write) || (!$write && !$read)) {
+                throw new CloudAuthorizationExpired('A permissão do Google Drive mudou. Autorize novamente.', 403);
+            }
+        }
+        $refresh = $tokens['refresh_token'] ?? $auth['refresh'];
+        if (!is_string($refresh) || $refresh === '') {
+            throw new FileManagerException('O Google retornou uma credencial de renovação inválida.', 502);
+        }
+        return ['token' => $token, 'refresh' => $refresh, 'expires' => time() + min(3600, $seconds) - 30];
     }
 
     private static function tlsOptions(array $config): array
@@ -177,6 +209,9 @@ final class GoogleIdentity
             }
             $data = json_decode($body, true);
             if ($status !== 200 && !($stage === 'Drive' && $stream === null && $status === 201)) {
+                if ($stage === 'renovação do Drive' && ($data['error'] ?? null) === 'invalid_grant') {
+                    throw new CloudAuthorizationExpired('A autorização salva do Google Drive expirou ou foi revogada. Autorize novamente.', 403);
+                }
                 if ($stage === 'Drive') {
                     throw new FileManagerException(self::driveError($data['error'] ?? null, $status), 502);
                 }

@@ -2041,13 +2041,13 @@ $('#btnOneDrive').onclick = async () => {
       return;
     }
     openModal('OneDrive', `
-      <p>${connected ? `OneDrive conectado nesta sessão (${esc(access)}).` : 'Autorize o OneDrive da conta Microsoft vinculada.'}</p>
+      <p>${connected ? `OneDrive conectado (${esc(access)}).` : 'Autorize o OneDrive da conta Microsoft vinculada.'}</p>
       <label for="oneDriveMode">Permissão do OneDrive</label>
       <select id="oneDriveMode">
         <option value="RO">Somente leitura (RO)</option>
         <option value="RW" ${access === 'RW' ? 'selected' : ''}>Leitura e gravação (RW)</option>
       </select>
-      ${connected ? '<button type="button" class="btn" id="disconnectOneDrive">Desconectar desta sessão</button>' : ''}
+      ${connected ? '<button type="button" class="btn" id="disconnectOneDrive">Desconectar</button>' : ''}
     `, async () => {
       const { url } = await api('oneDriveAccess', {
         method: 'POST', data: { operation: 'connect', access: $('#oneDriveMode').value },
@@ -2061,7 +2061,7 @@ $('#btnOneDrive').onclick = async () => {
           await api('oneDriveAccess', { method: 'POST', data: { operation: 'disconnect' } });
           closeModal();
           await refreshOneDriveLocations();
-          toast('OneDrive desconectado desta sessão.');
+          toast('Conexão OneDrive removida.');
         } catch (error) {
           toast(error.message, true);
         }
@@ -2081,14 +2081,14 @@ $('#btnGoogleDrive').onclick = async () => {
       return;
     }
     openModal('Google Drive', `
-      <p>${connected ? `Pasta Google conectada nesta sessão (${esc(access)}).` : 'Autorize a pasta Google para esta sessão.'}</p>
+      <p>${connected ? `Pasta Google conectada (${esc(access)}).` : 'Autorize a conexão com sua pasta Google.'}</p>
       <label for="driveAccess">Permissão da pasta Google</label>
       <select id="driveAccess">
         <option value="RO">Somente leitura (RO)</option>
         <option value="RW" ${access === 'RW' ? 'selected' : ''}>Leitura e gravação (RW)</option>
       </select>
       <p class="small muted">A gravação pede acesso amplo ao Drive e usa as permissões da conta vinculada.</p>
-      ${connected ? '<button type="button" class="btn" id="disconnectDrive">Desconectar desta sessão</button>' : ''}
+      ${connected ? '<button type="button" class="btn" id="disconnectDrive">Desconectar</button>' : ''}
     `, async () => {
       const { url } = await api('googleDriveAccess', {
         method: 'POST', data: { operation: 'connect', access: $('#driveAccess').value },
@@ -2104,7 +2104,7 @@ $('#btnGoogleDrive').onclick = async () => {
           if (state.path === '/~google-drive' || state.path.startsWith('/~google-drive/')) state.path = '/';
           closeModal();
           await refreshAll();
-          toast('Pasta Google desconectada desta sessão.');
+          toast('Conexão Google Drive removida.');
         } catch (error) {
           toast(error.message, true);
         }

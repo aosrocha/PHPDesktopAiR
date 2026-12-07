@@ -410,9 +410,9 @@ com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
    exportar Documentos, Planilhas e Apresentações Google para PDF, dentro
    dos limites da API do Google.
 
-A autorização do Drive fica na sessão local por até uma hora e precisa ser
-renovada depois de expirar. **Desconectar** remove o acesso da sessão atual.
-A tela de login continua solicitando apenas a identidade do Google.
+A autorização do Drive é salva por usuário e renovada quando preciso.
+**Desconectar** remove a conexão salva no PHPFileMan. A tela de login
+continua solicitando apenas a identidade do Google.
 
 
 ### Gravação no WebDAV externo e no Google Drive
@@ -491,8 +491,8 @@ com as ações da pasta clicada.
    Microsoft**. O segundo fator do PHPFileMan continua valendo quando ativo.
 6. Em **Menu da conta → OneDrive → Autorizar leitura**, escolha a mesma
    conta Microsoft. A pasta **OneDrive** aparece na raiz virtual e permite
-   navegar e baixar arquivos. A autorização é separada do login e fica
-   na sessão por até uma hora. Para habilitar gravação, adicione a permissão
+   navegar e baixar arquivos. A autorização é separada do login, salva
+   por usuário e renovada quando necessário. Para habilitar gravação, adicione a permissão
    delegada `Files.ReadWrite` no Microsoft Graph e escolha **Leitura e
    gravação (RW)** ao autorizar novamente o OneDrive. Em RW, você pode
    criar pastas, enviar arquivos de até 32 MiB (respeitando o limite do PHP),
@@ -524,3 +524,23 @@ autorizar também todos os seus subdomínios. Informe apenas domínios que
 você confirmou como pertencentes ao serviço, sem `https://`, caminhos,
 portas ou curingas. O PHPFileMan continua exigindo HTTPS e aplica a
 mesma lista a cada redirecionamento das cópias.
+
+
+### Conexões de nuvem entre sessões
+
+Após atualizar, autorize novamente **Google Drive** e **OneDrive** uma vez
+no menu da conta para conceder acesso renovável. Depois, as pastas voltam a
+aparecer ao entrar no mesmo usuário do PHPFileMan. A escolha RO ou RW é
+mantida. As conexões WebDAV já eram armazenadas por usuário.
+
+O PHP precisa ter OpenSSL habilitado e permissão de escrita em `config`
+para criar `cloud-oauth.key` e os arquivos de bloqueio locais. As credenciais
+são criptografadas na tabela `cloud_connections`. Preserve a chave junto
+dos backups do banco e mantenha ambos fora da pasta pública. Se a conta
+MySQL não puder criar tabelas, crie `cloud_connections` com o trecho
+correspondente de `database/mysql.sql`.
+
+**Desconectar** remove a credencial salva neste PHPFileMan. Desvincular a
+conta também remove a conexão de arquivos desse provedor. Se o provedor
+expirar ou revogar o acesso, autorize novamente. No modo **Em teste** do
+Google, a autorização de renovação para o Drive pode expirar em sete dias.

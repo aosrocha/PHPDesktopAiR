@@ -64,7 +64,7 @@ final class MicrosoftIdentity
             'redirect_uri' => $config['redirect_uri'],
             'response_type' => 'code',
             'response_mode' => 'query',
-            'scope' => 'https://graph.microsoft.com/User.Read' . $scope,
+            'scope' => 'https://graph.microsoft.com/User.Read' . $scope . ($drive === null ? '' : ' offline_access'),
             'state' => $state,
             'code_challenge' => self::base64Url(hash('sha256', $verifier, true)),
             'code_challenge_method' => 'S256',
@@ -114,9 +114,40 @@ final class MicrosoftIdentity
             $result['drive'] = ['owner' => $owner, 'subject' => $subject, 'token' => $token,
                 'access' => $flow['drive'] === 'RW' ? 'RW' : 'RO',
                 'client' => $config['client_id'],
+                'authority' => $config['authority'],
+                'refresh' => $tokens['refresh_token'] ?? null,
                 'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30))];
         }
         return $result;
+    }
+
+    public static function refreshDrive(array $config, array $auth): array
+    {
+        $scope = $auth['access'] === 'RW' ? 'Files.ReadWrite' : 'Files.Read';
+        $tokens = self::request(self::LOGIN . $config['authority'] . '/oauth2/v2.0/token', 'renovação do OneDrive', $config, [
+            CURLOPT_POSTFIELDS => http_build_query([
+                'client_id' => $config['client_id'], 'client_secret' => $config['client_secret'],
+                'grant_type' => 'refresh_token', 'refresh_token' => $auth['refresh'],
+                'scope' => 'https://graph.microsoft.com/' . $scope . ' offline_access',
+            ]),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
+        ]);
+        $token = $tokens['access_token'] ?? null;
+        $seconds = (int)($tokens['expires_in'] ?? 0);
+        $refresh = $tokens['refresh_token'] ?? $auth['refresh'];
+        if (!is_string($token) || !preg_match('#^[A-Za-z0-9._~+/-]+=*$#D', $token)
+            || !is_string($refresh) || $refresh === '' || $seconds <= 30) {
+            throw new FileManagerException('A Microsoft não retornou um acesso válido ao renovar a conexão.', 502);
+        }
+        if (isset($tokens['scope'])) {
+            $scopes = explode(' ', str_replace('https://graph.microsoft.com/', '', strtolower((string)$tokens['scope'])));
+            $write = in_array('files.readwrite', $scopes, true);
+            $read = in_array('files.read', $scopes, true);
+            if (($auth['access'] === 'RW' && !$write) || (!$write && !$read)) {
+                throw new CloudAuthorizationExpired('A permissão do OneDrive mudou. Autorize novamente.', 403);
+            }
+        }
+        return ['token' => $token, 'refresh' => $refresh, 'expires' => time() + min(3600, $seconds) - 30];
     }
 
     public static function graph(array $config, string $token, string $resource, array $options = [], bool $download = false): array
@@ -175,7 +206,11 @@ final class MicrosoftIdentity
             if ($stage === 'Microsoft Graph' && $status === 204) return [];
             $result = json_decode($body, true);
             if (!(($status === 200 || ($stage === 'Microsoft Graph' && $status === 201)) && is_array($result))) {
-                if ($stage === 'troca do código') {
+                if ($stage === 'renovação do OneDrive'
+                    && in_array($result['error'] ?? null, ['invalid_grant', 'interaction_required', 'consent_required'], true)) {
+                    throw new CloudAuthorizationExpired('A autorização salva do OneDrive expirou ou foi revogada. Autorize novamente.', 403);
+                }
+                if ($stage === 'troca do código' || $stage === 'renovação do OneDrive') {
                     $codes = $result['error_codes'] ?? [];
                     $code = is_array($codes) ? ($codes[0] ?? null) : null;
                     $code = is_int($code) && $code > 0 && $code < 1000000000 ? $code : null;

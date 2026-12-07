@@ -10,3 +10,5 @@
 /config/google.local.php
 /config/microsoft.local.php
 /config/onedrive-download-hosts.local.json
+/config/cloud-oauth.key
+/config/cloud-*.oauth.lock

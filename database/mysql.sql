@@ -93,6 +93,13 @@ CREATE TABLE IF NOT EXISTS microsoft_identities (
     subject VARCHAR(128) NOT NULL UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS cloud_connections (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(16) NOT NULL,
+    credentials TEXT NOT NULL,
+    PRIMARY KEY (user_id, provider)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS access_groups (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) COLLATE utf8mb4_bin NOT NULL UNIQUE

@@ -19,6 +19,7 @@ require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
 require_once dirname(__DIR__) . '/src/GoogleDrive.php';
 require_once dirname(__DIR__) . '/src/MicrosoftIdentity.php';
 require_once dirname(__DIR__) . '/src/OneDrive.php';
+require_once dirname(__DIR__) . '/src/CloudConnection.php';
 require_once dirname(__DIR__) . '/src/CrossLocationTransfer.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -248,6 +249,7 @@ try {
             }
             $data = jsonPost();
             if (($data['operation'] ?? null) === 'disconnect') {
+                (new CloudConnection($db, $userId, 'google'))->forget();
                 unset($_SESSION['googleDrive'], $_SESSION['googleFlow']);
                 echo json_encode(['ok' => true]);
                 break;
@@ -275,7 +277,8 @@ try {
                         || !$google->matches($userId, $profile['sub'])) {
                         throw new FileManagerException('Autorize o Drive usando a conta Google já vinculada.', 403);
                     }
-                    $_SESSION['googleDrive'] = $profile['drive'];
+                    (new CloudConnection(Database::connect($DB), $userId, 'google'))->save($profile['drive']);
+                    unset($_SESSION['googleDrive']);
                     $_SESSION['googleNotice'] = ['text' => 'Google Drive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     if ($auth->validateSession() !== $userId) {
@@ -318,6 +321,7 @@ try {
             }
             confirmAccountPassword($auth, $userId, jsonPost());
             $google->unlink($userId);
+            (new CloudConnection(Database::connect($DB), $userId, 'google'))->forget();
             unset($_SESSION['googleFlow'], $_SESSION['googleDrive']);
             echo json_encode(['ok' => true]);
             break;
@@ -354,6 +358,7 @@ try {
                 confirmAccountPassword($auth, $userId, $data);
                 if ($operation === 'unlink' && $linked) {
                     $microsoft->unlink($userId);
+                    (new CloudConnection($db, $userId, 'microsoft'))->forget();
                     unset($_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
                     echo json_encode(['ok' => true]);
                     break;
@@ -364,6 +369,7 @@ try {
                 }
             } else {
                 if ($operation === 'disconnect') {
+                    (new CloudConnection($db, $userId, 'microsoft'))->forget();
                     unset($_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
                     echo json_encode(['ok' => true]);
                     break;
@@ -395,7 +401,8 @@ try {
                     if ($userId === null || $microsoft->linked($userId) !== $subject) {
                         throw new FileManagerException('Autorize o OneDrive com a conta Microsoft já vinculada.', 403);
                     }
-                    $_SESSION['oneDrive'] = $identity['drive'];
+                    (new CloudConnection(Database::connect($DB), $userId, 'microsoft'))->save($identity['drive']);
+                    unset($_SESSION['oneDrive']);
                     $_SESSION['microsoftNotice'] = ['text' => 'OneDrive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     try {

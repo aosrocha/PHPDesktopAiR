@@ -25,20 +25,13 @@ final class OneDrive
 
     public static function authorization(int $owner, PDO $db, array $config): ?array
     {
-        $auth = $_SESSION['oneDrive'] ?? null;
-        if (!$auth || $auth['owner'] !== $owner || $auth['expires'] <= time()
-            || $auth['client'] !== $config['client_id']
-            || (new MicrosoftIdentity($db))->linked($owner) !== $auth['subject']) {
-            unset($_SESSION['oneDrive']);
-            return null;
-        }
-        return $auth;
+        return (new CloudConnection($db, $owner, 'microsoft'))->status($config);
     }
 
     public static function open(int $owner, PDO $db): self
     {
         $config = MicrosoftIdentity::config();
-        $auth = $config === null ? null : self::authorization($owner, $db, $config);
+        $auth = $config === null ? null : (new CloudConnection($db, $owner, 'microsoft'))->access($config);
         if ($auth === null) throw new FileManagerException('Autorize novamente o OneDrive no menu da conta.', 403);
         return new self($config, $auth['token'], ($auth['access'] ?? 'RO') === 'RW');
     }

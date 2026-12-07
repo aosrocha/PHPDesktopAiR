@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+
+final class CloudAuthorizationExpired extends FileManagerException
+{
+}
+
+final class CloudConnectionUnavailable extends FileManagerException
+{
+}
+
+final class CloudConnection
+{
+    private const KEY = __DIR__ . '/../config/cloud-oauth.key';
+
+    public function __construct(private PDO $db, private int $owner, private string $provider)
+    {
+        if (!in_array($provider, ['google', 'microsoft'], true) || $owner < 1) {
+            throw new InvalidArgumentException('Identificador de conexão inválido.');
+        }
+        $db->exec('CREATE TABLE IF NOT EXISTS cloud_connections (
+            user_id BIGINT NOT NULL, provider VARCHAR(16) NOT NULL, credentials TEXT NOT NULL,
+            PRIMARY KEY (user_id, provider)
+        )');
+    }
+
+    public function status(array $config): ?array
+    {
+        try {
+            $auth = $this->active($config);
+        } catch (CloudConnectionUnavailable) {
+            return null;
+        }
+        return $auth === null ? null : ['access' => $auth['access']];
+    }
+
+    public function save(array $auth): void
+    {
+        if (!is_string($auth['refresh'] ?? null) || $auth['refresh'] === '') {
+            throw new FileManagerException('O provedor não liberou a renovação automática. Autorize novamente a pasta de arquivos.', 403);
+        }
+        $lock = $this->lock();
+        try {
+            if (!$this->linked($auth['subject'])) {
+                throw new FileManagerException('A conta vinculada mudou. Autorize a pasta novamente.', 403);
+            }
+            $this->write($auth);
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    public function forget(): void
+    {
+        $lock = $this->lock();
+        try {
+            $this->delete();
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    public function access(array $config): ?array
+    {
+        $auth = $this->active($config);
+        if ($auth === null || $auth['expires'] > time()) return $auth;
+
+        $lock = $this->lock();
+        try {
+            $auth = $this->active($config);
+            if ($auth === null || $auth['expires'] > time()) return $auth;
+
+            try {
+                $updated = $this->provider === 'google'
+                    ? GoogleIdentity::refreshDrive($config, $auth)
+                    : MicrosoftIdentity::refreshDrive($config, $auth);
+            } catch (CloudAuthorizationExpired $error) {
+                $this->delete();
+                throw $error;
+            }
+            // Keep a valid connection on temporary provider failures. Only a confirmed
+            // invalid grant removes the saved credentials.
+            $auth = $updated + $auth;
+            if (!$this->linked($auth['subject'])) return null;
+            $this->write($auth);
+            return $auth;
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    private function active(array $config): ?array
+    {
+        $st = $this->db->prepare('SELECT credentials FROM cloud_connections WHERE user_id = ? AND provider = ?');
+        $st->execute([$this->owner, $this->provider]);
+        $stored = $st->fetchColumn();
+        if ($stored === false) return null;
+        $auth = $this->decode($stored);
+        if ($auth['owner'] !== $this->owner || $auth['client'] !== $config['client_id']
+            || ($this->provider === 'microsoft' && $auth['authority'] !== $config['authority'])
+            || !$this->linked($auth['subject'])) return null;
+        return $auth;
+    }
+
+    private function linked(string $subject): bool
+    {
+        return $this->provider === 'google'
+            ? (new GoogleIdentity($this->db))->matches($this->owner, $subject)
+            : (new MicrosoftIdentity($this->db))->linked($this->owner) === $subject;
+    }
+
+    private function delete(): void
+    {
+        $this->db->prepare('DELETE FROM cloud_connections WHERE user_id = ? AND provider = ?')
+            ->execute([$this->owner, $this->provider]);
+    }
+
+    private function write(array $auth): void
+    {
+        if (!is_string($auth['token'] ?? null) || strlen($auth['token']) > 16384
+            || !is_string($auth['refresh'] ?? null) || strlen($auth['refresh']) > 16384) {
+            throw new FileManagerException('O provedor retornou credenciais fora do formato esperado.', 502);
+        }
+        $key = self::key(true);
+        $nonce = random_bytes(12);
+        $tag = '';
+        $cipher = openssl_encrypt(json_encode($auth, JSON_THROW_ON_ERROR), 'aes-256-gcm', $key,
+            OPENSSL_RAW_DATA, $nonce, $tag, $this->storageId());
+        if ($cipher === false) throw new FileManagerException('Não foi possível proteger a conexão.', 503);
+        $this->db->prepare('REPLACE INTO cloud_connections (user_id, provider, credentials) VALUES (?, ?, ?)')
+            ->execute([$this->owner, $this->provider, base64_encode($nonce . $tag . $cipher)]);
+    }
+
+    private function decode(string $stored): array
+    {
+        $data = base64_decode($stored, true);
+        if ($data === false || strlen($data) <= 28) {
+            throw new CloudConnectionUnavailable('A conexão salva está ilegível. Desconecte-a e autorize novamente.', 503);
+        }
+        $plain = openssl_decrypt(substr($data, 28), 'aes-256-gcm', self::key(false),
+            OPENSSL_RAW_DATA, substr($data, 0, 12), substr($data, 12, 16), $this->storageId());
+        $auth = $plain === false ? null : json_decode($plain, true);
+        if (!is_array($auth)) {
+            throw new CloudConnectionUnavailable('A conexão salva está ilegível. Desconecte-a e autorize novamente.', 503);
+        }
+        return $auth;
+    }
+
+    private function storageId(): string
+    {
+        return 'cloud-oauth:' . $this->provider . ':' . $this->owner;
+    }
+
+    /** @return resource */
+    private function lock()
+    {
+        $file = @fopen(dirname(self::KEY) . '/cloud-' . $this->provider . '-' . $this->owner . '.oauth.lock', 'c');
+        if ($file === false) throw new FileManagerException('O PHP não conseguiu bloquear a conexão salva.', 503);
+        if (!flock($file, LOCK_EX)) {
+            fclose($file);
+            throw new FileManagerException('O PHP não conseguiu bloquear a conexão salva.', 503);
+        }
+        return $file;
+    }
+
+    private static function key(bool $create): string
+    {
+        if (!function_exists('openssl_encrypt')) {
+            throw new CloudConnectionUnavailable('Habilite a extensão OpenSSL para salvar conexões.', 503);
+        }
+        $file = @fopen(self::KEY, $create ? 'c+b' : 'rb');
+        if ($file === false) {
+            throw new CloudConnectionUnavailable('Confira as permissões da pasta config e da chave cloud-oauth.key.', 503);
+        }
+        try {
+            if (!flock($file, $create ? LOCK_EX : LOCK_SH)) {
+                throw new CloudConnectionUnavailable('Não foi possível bloquear a chave de conexões.', 503);
+            }
+            $key = stream_get_contents($file);
+            if ($key === '' && $create) {
+                if (PHP_OS_FAMILY !== 'Windows' && !chmod(self::KEY, 0600)) {
+                    throw new CloudConnectionUnavailable('Não foi possível proteger a chave de conexões.', 503);
+                }
+                $key = random_bytes(32);
+                if (fwrite($file, $key) !== 32 || !fflush($file)) {
+                    throw new CloudConnectionUnavailable('Não foi possível gravar a chave de conexões.', 503);
+                }
+            }
+            if (!is_string($key) || strlen($key) !== 32) {
+                throw new CloudConnectionUnavailable('A chave de conexões cloud-oauth.key é inválida.', 503);
+            }
+            return $key;
+        } finally {
+            fclose($file);
+        }
+    }
+}
