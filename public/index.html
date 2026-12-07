@@ -45,23 +45,23 @@
     <div class="top-actions">
       <input type="file" id="fileInput" multiple hidden>
       <details id="actionsMenu" class="toolbar-menu">
-        <summary class="btn">Ações</summary>
+        <summary class="btn"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Ações</summary>
         <div class="toolbar-menu-items">
           <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
           <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
           <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
-          <button id="btnCopyItems" type="button" class="btn" disabled>Copiar</button>
-          <button id="btnCutItems" type="button" class="btn" disabled>Recortar</button>
-          <button id="btnPasteItems" type="button" class="btn" disabled>Colar</button>
-          <button id="btnCopyTo" type="button" class="btn" disabled>Copiar para…</button>
-          <button id="btnMoveTo" type="button" class="btn" disabled>Mover para…</button>
+          <button id="btnCopyItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar.png" width="20" height="20" alt=""> Copiar</button>
+          <button id="btnCutItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-recortar.png" width="20" height="20" alt=""> Recortar</button>
+          <button id="btnPasteItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-colar.png" width="20" height="20" alt=""> <span id="pasteItemsLabel">Colar</span></button>
+          <button id="btnCopyTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar-para.png" width="20" height="20" alt=""> Copiar para…</button>
+          <button id="btnMoveTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-mover-para.png" width="20" height="20" alt=""> Mover para…</button>
           <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
           <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
           <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
         </div>
       </details>
       <details id="adminMenu" class="toolbar-menu hidden">
-        <summary class="btn">Gerenciamento</summary>
+        <summary class="btn"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Gerenciamento</summary>
         <div class="toolbar-menu-items">
           <button id="btnUsers" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
           <button id="btnGroups" class="btn"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
@@ -75,8 +75,8 @@
         <div class="toolbar-menu-items">
           <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
           <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
-          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/146-computacao-em-nuvem.png" width="20" height="20" alt=""> OneDrive</button>
-          <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/146-computacao-em-nuvem.png" width="20" height="20" alt=""> Google Drive</button>
+          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
+          <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
           <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
           <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
           <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
@@ -127,6 +127,6 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/app.js?v=onedrive-transfer"></script>
+<script src="js/app.js?v=service-icons"></script>
 </body>
 </html>

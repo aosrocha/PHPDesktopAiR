@@ -70,6 +70,26 @@ function uiIcon(filename, className = 'ui-icon') {
   return `<img class="${className}" src="icones/${filename}" alt="" width="20" height="20">`;
 }
 
+const serviceFolderIcons = new Map([
+  ['google-drive', 'ui-pasta-google-drive.png'],
+  ['gdrive', 'ui-pasta-google-drive.png'],
+  ['onedrive', 'ui-pasta-onedrive.png'],
+  ['webdav', 'ui-pasta-webdav.png'],
+  ['ftp', 'ui-pasta-ftp.png'],
+  ['sftp', 'ui-pasta-ftp.png'],
+]);
+
+function mountIconFilename(location) {
+  if (!location || location.type === 'local') return '028-pasta.png';
+  return serviceFolderIcons.get(location.type) ?? '146-computacao-em-nuvem.png';
+}
+
+function locationIcon(location) {
+  return location.type === 'local'
+    ? folderIcon(location.name, null, location.receivedShare)
+    : uiIcon(mountIconFilename(location));
+}
+
 function folderIcon(name, selected, received = false) {
   const [badge] = folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder');
   return `<span class="folder-icon${received ? ' folder-icon-received' : ''}">${uiIcon('028-pasta.png')}${badge ? uiIcon(badge, 'folder-icon-badge') : ''}</span>`;
@@ -216,7 +236,7 @@ async function renderTree() {
     if (loc.access === 'RO') badges.push('RO');
     if (loc.shared) badges.push('shared');
     if (!loc.supported) badges.push(loc.type);
-    node.innerHTML = `<span>${loc.type === 'local' ? folderIcon(loc.name, null, loc.receivedShare) : uiIcon('146-computacao-em-nuvem.png')}</span>
+    node.innerHTML = `<span>${locationIcon(loc)}</span>
       <span class="grow">${esc(loc.name)}</span>
       ${badges.map(b => `<span class="badge">${esc(b)}</span>`).join('')}`;
     node.onclick = () => navigate('/' + loc.id);
@@ -355,16 +375,16 @@ let itemContextTrigger = null;
 function contextActions(it, atRoot) {
   const actions = [];
   if (it.isDir) {
-    actions.push(['open', 'Abrir', '028-pasta.png']);
+    actions.push(['open', 'Abrir', mountIconFilename(it.mount)]);
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
-  if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar'], ['copyTo', 'Copiar para…']);
-  if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar'], ['moveTo', 'Mover para…']);
+  if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
+  if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar', 'ui-recortar.png'], ['moveTo', 'Mover para…', 'ui-mover-para.png']);
   if (fileClipboard && it.isDir && it.writable !== false && it.canReceive !== false && canTransferTo(fileClipboard.paths, it.vpath)) {
-    actions.push(['pasteInto', 'Colar nesta pasta']);
+    actions.push(['pasteInto', 'Colar nesta pasta', 'ui-colar.png']);
   }
   if (!atRoot && canEditImage(it)) actions.push(['editImage', 'Editar imagem', '112-lapis.png']);
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
@@ -376,7 +396,7 @@ function contextActions(it, atRoot) {
       actions.push(['delete', label, '095-remover.png']);
     }
   }
-  actions.push(['properties', 'Propriedades']);
+  actions.push(['properties', 'Propriedades', 'ui-propriedades.png']);
   return actions;
 }
 
@@ -438,7 +458,8 @@ function openContextSubmenu(parent, anchor, entry, focus) {
   itemContextMenu.parentElement.append(panel);
   contextPanels.push(panel);
   const back = {
-    label: '← Voltar',
+    label: 'Voltar',
+    icon: 'ui-voltar.png',
     run: () => { closeContextLevels(level + 1); anchor.focus(); },
   };
   fillContextPanel(panel, [back, { label: 'Carregando…', disabled: true }]);
@@ -534,17 +555,18 @@ function destinationWritable(listing) {
 function transferDestinations(action, source) {
   const verb = action === 'move' ? 'Mover' : 'Copiar';
   const allowed = path => canTransferTo([source], path);
-  function folder(name, path) {
-    if (!allowed(path)) return { label: name, icon: '028-pasta.png', disabled: true };
+  function folder(name, path, icon = '028-pasta.png') {
+    if (!allowed(path)) return { label: name, icon, disabled: true };
     return {
       label: name,
-      icon: '028-pasta.png',
+      icon,
       async children() {
         const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
         const subfolders = transferFolders(listing);
         return [
           {
             label: `${verb} aqui`,
+            icon: action === 'move' ? 'ui-mover-para.png' : 'ui-copiar-para.png',
             disabled: !destinationWritable(listing),
             run: () => { closeItemContextMenu(true); transferFiles(action, [source], path); },
           },
@@ -554,7 +576,7 @@ function transferDestinations(action, source) {
     };
   }
   const roots = transferRoots([source]);
-  return roots.length ? roots.map(location => folder(location.name, '/' + location.id))
+  return roots.length ? roots.map(location => folder(location.name, '/' + location.id, mountIconFilename(location)))
     : [{ label: 'Nenhum local disponível para gravação.', disabled: true }];
 }
 
@@ -654,7 +676,7 @@ function refreshTransferActions() {
   $('#btnCopyTo').disabled = !canCopy;
   $('#btnMoveTo').disabled = !canMove;
   $('#btnPasteItems').disabled = !fileClipboard || !currentFolderAcceptsTransfer || !canTransferTo(fileClipboard.paths, state.path) || transferRunning;
-  $('#btnPasteItems').textContent = fileClipboard ? `Colar (${fileClipboard.paths.length})` : 'Colar';
+  $('#pasteItemsLabel').textContent = fileClipboard ? `Colar (${fileClipboard.paths.length})` : 'Colar';
 }
 
 function setFileClipboard(action, paths) {
@@ -735,14 +757,14 @@ function openTransferDestination(action, paths) {
   const label = $('#transferDestinationLabel');
   button.disabled = true;
 
-  function folderNode(name, path, displayPath) {
+  function folderNode(name, path, displayPath, icon = '028-pasta.png') {
     const details = document.createElement('details');
     const title = document.createElement('summary');
-    title.textContent = name;
+    title.innerHTML = `${uiIcon(icon)} ${esc(name)}`;
     const choose = document.createElement('button');
     choose.type = 'button';
     choose.className = 'btn link';
-    choose.textContent = 'Selecionar esta pasta';
+    choose.innerHTML = `${uiIcon(action === 'move' ? 'ui-mover-para.png' : 'ui-copiar-para.png')} Selecionar esta pasta`;
     choose.disabled = true;
     choose.onclick = () => {
       destination = path;
@@ -773,8 +795,8 @@ function openTransferDestination(action, paths) {
   const root = document.createElement('details');
   root.open = true;
   const rootLabel = document.createElement('summary');
-  rootLabel.textContent = 'Raiz virtual';
-  root.append(rootLabel, ...roots.map(location => folderNode(location.name, '/' + location.id, location.name)));
+  rootLabel.innerHTML = `${uiIcon('108-casa.png')} Raiz virtual`;
+  root.append(rootLabel, ...roots.map(location => folderNode(location.name, '/' + location.id, location.name, mountIconFilename(location))));
   tree.append(root);
   if (!roots.length) label.textContent = 'Nenhum local disponível para gravação.';
 }
@@ -838,12 +860,12 @@ function folderContextEntries(folder) {
     );
   }
   if (folder.writable && folder.canReceive !== false && folder.vpath !== '/') {
-    entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath),
+    entries.push(fromAction('Colar', 'ui-colar.png', () => pasteFiles(folder.vpath),
       !fileClipboard || !canTransferTo(fileClipboard.paths, folder.vpath) || transferRunning));
   }
   entries.push(
-    fromAction('Atualizar', null, () => navigate(folder.vpath)),
-    fromAction('Propriedades', null, () => showProperties(folder)),
+    fromAction('Atualizar', 'ui-atualizar.png', () => navigate(folder.vpath)),
+    fromAction('Propriedades', 'ui-propriedades.png', () => showProperties(folder)),
   );
   return entries;
 }
@@ -877,7 +899,7 @@ function renderListing(items) {
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
       <td><button type="button" class="item-name" aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu">
-        ${it.isDir ? folderIcon(it.name, it.icon, it.receivedShare) : fileIcon(it.name)} ${esc(it.name)}
+        ${it.isDir ? (it.mount && it.mount.type !== 'local' ? locationIcon(it.mount) : folderIcon(it.name, it.icon, it.receivedShare)) : fileIcon(it.name)} ${esc(it.name)}
       </button> ${roFlag ? '<span class="ro-flag">RO</span>' : it.mount?.access === 'RW' && it.remote ? '<span class="ro-flag">RW</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>`;
