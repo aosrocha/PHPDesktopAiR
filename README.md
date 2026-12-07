@@ -555,8 +555,11 @@ Google, a autorização de renovação para o Drive pode expirar em sete dias.
    conta. A URL SFTP usa um caminho absoluto no servidor.
 2. Para FTPS explícito, use `ftp://` com `"tls": true`. Para FTPS implícito,
    use `ftps://`. Se necessário, configure a CA em `curl.cainfo` ou
-   `config/ftp-ca.pem`. FTP sem TLS envia credenciais e arquivos sem
-   criptografia de transporte.
+   `config/ftp-ca.pem`. Se o cURL indicar erro 60, use o nome DNS presente
+   no certificado do servidor e confira se o PHP confia na CA emissora.
+   O arquivo `config/ftp-ca.pem` tem prioridade sobre `curl.cainfo` para
+   conexões FTPS do PHPFileMan. FTP sem TLS envia credenciais e arquivos
+   sem criptografia de transporte.
 3. Para SFTP, use `sftp://` e informe `hostKeySha256` no formato
    `SHA256:...`. Confirme essa impressão digital com o administrador
    do servidor. O LampRabit precisa de PHP 8.2 ou superior e libcurl

@@ -211,7 +211,7 @@ final class RemoteFtp
         return $server['url'] . $path . ($directory && $path !== '' ? '/' : '');
     }
 
-    /** @return array{code:int,status:int,limited:bool} */
+    /** @return array{code:int,status:int,limited:bool,tlsHint:string} */
     private function request(array $server, array $credentials, array $parts, bool $list, $output, int $limit, bool $mlsd = false): array
     {
         $scheme = self::scheme($server);
@@ -243,7 +243,12 @@ final class RemoteFtp
                     $options[CURLOPT_USE_SSL] = CURLUSESSL_ALL;
                     $options[CURLOPT_SSL_VERIFYPEER] = true;
                     $options[CURLOPT_SSL_VERIFYHOST] = 2;
-                    if (is_file(self::CA)) $options[CURLOPT_CAINFO] = self::CA;
+                    if (file_exists(self::CA)) {
+                        if (!is_file(self::CA) || !is_readable(self::CA)) {
+                            throw new FileManagerException('O PHP não conseguiu ler config/ftp-ca.pem.', 503);
+                        }
+                        $options[CURLOPT_CAINFO] = self::CA;
+                    }
                 }
                 if ($mlsd) $options[CURLOPT_CUSTOMREQUEST] = 'MLSD';
             }
@@ -251,8 +256,20 @@ final class RemoteFtp
                 throw new FileManagerException('O cURL não conseguiu aplicar a configuração de segurança FTP/SFTP.', 502);
             }
             curl_exec($curl);
-            return ['code' => curl_errno($curl), 'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
-                'limited' => $written > $limit];
+            $code = curl_errno($curl);
+            $tlsHint = '';
+            if ($scheme !== 'sftp' && in_array($code, [51, 60, 77, 90], true)) {
+                $detail = curl_error($curl);
+                if (preg_match('/subject name|hostname mismatch|does not match .*host/i', $detail)) {
+                    $tlsHint = 'O nome da URL não corresponde ao certificado FTPS. Use o nome DNS indicado no certificado.';
+                } elseif (preg_match('/certificate has expired|certificate is not yet valid/i', $detail)) {
+                    $tlsHint = 'O certificado FTPS está vencido ou ainda não é válido. Confira o certificado do servidor e o relógio.';
+                } else {
+                    $tlsHint = 'O PHP não conseguiu validar o certificado FTPS. Confira config/ftp-ca.pem ou curl.cainfo.';
+                }
+            }
+            return ['code' => $code, 'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
+                'limited' => $written > $limit, 'tlsHint' => $tlsHint];
         } finally {
             curl_close($curl);
         }
@@ -264,7 +281,7 @@ final class RemoteFtp
         if ($result['code'] === 0) return;
         $message = match ($result['code']) {
             9, 78 => 'O servidor recusou o caminho ou o item não existe.',
-            51, 60, 77, 90 => 'Confira o certificado TLS ou a chave SHA256 do servidor SFTP.',
+            51, 60, 77, 90 => $result['tlsHint'] ?: 'Confira a chave SHA256 cadastrada para o servidor SFTP.',
             67 => 'O servidor recusou o usuário ou a senha.',
             28 => 'O servidor excedeu o tempo de resposta.',
             default => 'O servidor FTP/SFTP não concluiu a operação.',
