@@ -1209,12 +1209,185 @@ async function openWebDavSettings() {
   }
 }
 
+const toolbarMenus = [...document.querySelectorAll('.toolbar-menu')];
+for (const menu of toolbarMenus) {
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    for (const other of toolbarMenus) {
+      if (other !== menu) other.open = false;
+    }
+    const panel = menu.querySelector('.toolbar-menu-items');
+    panel.style.translate = '';
+    const { left, right } = panel.getBoundingClientRect();
+    const offset = left < 8 ? 8 - left : Math.min(0, document.documentElement.clientWidth - right - 8);
+    panel.style.translate = `${offset}px`;
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
+  menu.addEventListener('click', event => {
+    if (!event.target.closest('.toolbar-menu-items button')) return;
+    menu.open = false;
+    if ($('#modal').classList.contains('hidden')) menu.querySelector('summary').focus();
+  });
+}
+document.addEventListener('pointerdown', event => {
+  for (const menu of toolbarMenus) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+window.addEventListener('resize', () => {
+  for (const menu of toolbarMenus) menu.open = false;
+});
+
+let account = { username: '', profile: {}, avatar: null };
+
+function accountInitials(name, username) {
+  const parts = (name?.trim() || username || '').split(/\s+/u).filter(Boolean);
+  const first = part => [...part][0] || '';
+  if (!parts.length) return '?';
+  return (first(parts[0]) + (parts.length > 1 ? first(parts.at(-1)) : '')).toLocaleUpperCase('pt-BR');
+}
+
+function renderAvatar(target, image) {
+  const initials = accountInitials(account.profile.full_name, account.username);
+  target.textContent = initials;
+  if (!image) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.onerror = () => { target.textContent = initials; };
+  img.src = image;
+  target.replaceChildren(img);
+}
+
+function renderAccount() {
+  $('#whoami').textContent = account.profile.full_name || account.username || 'Minha conta';
+  renderAvatar($('#accountAvatar'), account.avatar);
+}
+
+$('#btnProfile').onclick = async () => {
+  try {
+    const { profile } = await api('ownProfile');
+    const fields = [
+      ['full_name', 'Nome completo', 'text', 160, 'name'],
+      ['email', 'E-mail', 'email', 254, 'email'],
+      ['mobile', 'Celular', 'tel', 40, 'tel'],
+      ['whatsapp', 'WhatsApp', 'tel', 40, 'off'],
+    ];
+    openModal('Meu perfil', fields.map(([key, label, type, limit, autocomplete]) => `
+      <label for="own_${key}">${label}</label>
+      <input id="own_${key}" type="${type}" maxlength="${limit}" autocomplete="${autocomplete}" value="${esc(profile[key])}">
+    `).join(''), async () => {
+      const inputs = fields.map(([key]) => [key, $(`#own_${key}`)]);
+      if (!inputs.every(([, input]) => input.reportValidity())) return true;
+      const data = Object.fromEntries(inputs.map(([key, input]) => [key, input.value.trim()]));
+      await api('saveOwnProfile', { method: 'POST', data });
+      account.profile = data;
+      renderAccount();
+      toast('Perfil atualizado.');
+      return false;
+    }, 'Salvar');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
+function readAvatar(file) {
+  if (file.size > 256 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    return Promise.reject(new Error('Escolha uma imagem PNG, JPEG ou WebP de até 256 KiB.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+$('#btnAvatar').onclick = () => {
+  openModal('Meu avatar', `
+    <span id="avatarPreview" class="account-avatar avatar-preview" aria-hidden="true"></span>
+    <label for="avatarFile">Imagem PNG, JPEG ou WebP, até 256 KiB e 1024 × 1024 pixels</label>
+    <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp">
+    <label><input id="avatarInitials" type="checkbox" ${account.avatar ? '' : 'checked'}> Usar minhas iniciais</label>
+  `, async () => {
+    const file = $('#avatarFile').files[0];
+    const avatar = $('#avatarInitials').checked ? null : (file ? await readAvatar(file) : account.avatar);
+    if (!avatar && !$('#avatarInitials').checked) throw new Error('Escolha uma imagem ou use suas iniciais.');
+    const saved = await api('saveOwnAvatar', { method: 'POST', data: { avatar } });
+    account.avatar = saved.avatar;
+    renderAccount();
+    toast('Avatar atualizado.');
+    return false;
+  }, 'Salvar');
+  renderAvatar($('#avatarPreview'), account.avatar);
+  $('#avatarInitials').onchange = () => {
+    if ($('#avatarInitials').checked) {
+      $('#avatarFile').value = '';
+      renderAvatar($('#avatarPreview'), null);
+    } else {
+      renderAvatar($('#avatarPreview'), account.avatar);
+    }
+  };
+  $('#avatarFile').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const image = await readAvatar(file);
+      if (event.target.files[0] !== file || !event.target.isConnected) return;
+      $('#avatarInitials').checked = false;
+      renderAvatar($('#avatarPreview'), image);
+    } catch (error) {
+      event.target.value = '';
+      toast(error.message, true);
+    }
+  };
+};
+
+async function openConfigEditor(action, title, help, example) {
+  try {
+    const { config } = await api(action);
+    openModal(title, `
+      <p>${esc(help)}</p>
+      <label for="settingsJson">Configuração JSON</label>
+      <textarea class="settings-editor" id="settingsJson" rows="11" spellcheck="false">${esc(JSON.stringify(config, null, 2))}</textarea>
+      <details><summary>Ver exemplo</summary><pre>${esc(JSON.stringify(example, null, 2))}</pre></details>
+    `, async () => {
+      let parsed;
+      try { parsed = JSON.parse($('#settingsJson').value); }
+      catch { throw new Error('Corrija a sintaxe do JSON antes de salvar.'); }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Informe um objeto JSON entre chaves.');
+      }
+      await api(action, { method: 'POST', data: { config: parsed } });
+      toast('Configuração salva.');
+      return false;
+    }, 'Salvar');
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+$('#btnAdSettings').onclick = () => openConfigEditor('adminAdSettings', 'Configurar anúncios',
+  'Informe os arquivos já disponíveis em public/anuncios. Para desativar um anúncio, remova a entrada correspondente.',
+  {
+    banner: { file: 'patrocinio.webp', link: 'https://exemplo.com/' },
+    beforeVideo: { file: 'abertura.mp4' },
+    duringVideo: { file: 'intervalo.mp4', atSeconds: 30 },
+  });
+$('#btnDavSettings').onclick = () => openConfigEditor('adminWebDavSettings', 'Servidores WebDAV permitidos',
+  'Use o identificador atual ao editar um servidor. Ao remover um servidor ou mudar seu endereço, as conexões existentes com o endereço antigo ficam indisponíveis.',
+  { koofr: { name: 'Koofr', url: 'https://app.koofr.net/dav/Koofr/' } });
+$('#btnOwnDav').onclick = openWebDavSettings;
+
 $('#btnSecurity').onclick = async () => {
   try {
     const { enabled } = await api('twoFactorStatus');
     openModal('Autenticação em dois fatores', `
       <p>Autenticador ${enabled ? 'ativo' : 'desativado'}.</p>
-      <button type="button" id="btnWebDavSettings" class="btn">Acesso WebDAV</button>
       <label for="totpPassword">Senha atual</label>
       <input type="password" id="totpPassword" autocomplete="current-password">
       ${enabled ? `<label for="disableTotpCode">Código do autenticador ou de recuperação</label>
@@ -1230,7 +1403,6 @@ $('#btnSecurity').onclick = async () => {
       showFactorEnrollment(enrollment);
       return true;
     }, enabled ? 'Desativar' : 'Configurar');
-    $('#btnWebDavSettings').onclick = openWebDavSettings;
   } catch (e) {
     toast(e.message, true);
   }
@@ -1273,10 +1445,17 @@ async function bootApp() {
   try {
     const me = await api('me');
     state.isAdmin = me.isAdmin;
-    $('#whoami').textContent = me.user || '';
-    $('#btnLocations').classList.toggle('hidden', !me.isAdmin);
-    $('#btnUsers').classList.toggle('hidden', !me.isAdmin);
-    $('#btnGroups').classList.toggle('hidden', !me.isAdmin);
+    account.username = me.user || '';
+    renderAccount();
+    $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
+    try {
+      const { profile, avatar } = await api('ownProfile');
+      account.profile = profile;
+      account.avatar = avatar;
+      renderAccount();
+    } catch (error) {
+      toast(error.message, true);
+    }
   } catch (e) { showLogin(); return; }
   await refreshAll();
 }

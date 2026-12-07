@@ -109,6 +109,38 @@ function adminJson(): array
     return jsonPost();
 }
 
+function contactFields(array $data): array
+{
+    $profile = [];
+    foreach (['full_name' => 160, 'email' => 254, 'mobile' => 40, 'whatsapp' => 40] as $key => $max) {
+        $value = $data[$key] ?? '';
+        if (!is_string($value) || strlen(trim($value)) > $max) {
+            throw new FileManagerException('Dados de contato inválidos.', 400);
+        }
+        $profile[$key] = trim($value);
+    }
+    if ($profile['email'] !== '' && !filter_var($profile['email'], FILTER_VALIDATE_EMAIL)) {
+        throw new FileManagerException('Informe um e-mail válido.', 400);
+    }
+    return $profile;
+}
+
+function avatarData(mixed $data): ?string
+{
+    if ($data === null) return null;
+    if (!is_string($data) || strlen($data) > 350000
+        || !preg_match('~^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$~D', $data, $parts)) {
+        throw new FileManagerException('Escolha uma imagem PNG, JPEG ou WebP de até 256 KiB.', 400);
+    }
+    $bytes = base64_decode($parts[2], true);
+    $info = $bytes === false ? false : @getimagesizefromstring($bytes);
+    if ($info === false || strlen($bytes) > 256 * 1024 || $info['mime'] !== $parts[1]
+        || $info[0] > 1024 || $info[1] > 1024 || $info[0] < 1 || $info[1] < 1) {
+        throw new FileManagerException('Imagem inválida. O avatar pode ter até 1024 × 1024 pixels e 256 KiB.', 400);
+    }
+    return 'data:' . $info['mime'] . ';base64,' . base64_encode($bytes);
+}
+
 $storageLock = null;
 try {
     $auth = new Auth($DB);
@@ -125,7 +157,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
-        'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile',
+        'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
@@ -290,6 +322,50 @@ try {
             break;
         }
 
+        case 'ownProfile': {
+            needLogin();
+            $directory = $fm->accessDirectory();
+            echo json_encode(['ok' => true, 'profile' => $directory->profile($userId), 'avatar' => $directory->avatar($userId)]);
+            break;
+        }
+
+        case 'saveOwnProfile': {
+            needLogin();
+            $fm->accessDirectory()->saveContact($userId, contactFields(jsonPost()));
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'saveOwnAvatar': {
+            needLogin();
+            $data = jsonPost();
+            if (!array_key_exists('avatar', $data)) throw new FileManagerException('Informe o avatar.', 400);
+            $avatar = avatarData($data['avatar']);
+            $fm->accessDirectory()->saveAvatar($userId, $avatar);
+            echo json_encode(['ok' => true, 'avatar' => $avatar]);
+            break;
+        }
+
+        case 'adminWebDavSettings':
+        case 'adminAdSettings': {
+            needAdmin();
+            $project = dirname(__DIR__);
+            $dav = $action === 'adminWebDavSettings' ? new RemoteDav($DB) : null;
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                $config = $dav ? $dav->settings() : MediaAds::settings($project);
+                echo json_encode(['ok' => true, 'config' => (object)$config]);
+                break;
+            }
+            $data = jsonPost();
+            if (!is_array($data['config'] ?? null) || count($data['config']) > 100) {
+                throw new FileManagerException('Informe um objeto JSON de configuração válido.', 400);
+            }
+            if ($dav) $dav->saveSettings($data['config']);
+            else MediaAds::saveSettings($project, $data['config']);
+            echo json_encode(['ok' => true]);
+            break;
+        }
+
         case 'folderShare': {
             needLogin();
             $selected = $fm->folderRecipients((string)($_GET['path'] ?? ''), $userId);
@@ -393,17 +469,7 @@ try {
             if (!in_array($id, array_column($auth->listUsers(), 'id'), true)) {
                 throw new FileManagerException('Usuário não encontrado.', 404);
             }
-            $profile = [];
-            foreach (['full_name' => 160, 'email' => 254, 'mobile' => 40, 'whatsapp' => 40] as $key => $max) {
-                $value = $data[$key] ?? '';
-                if (!is_string($value) || strlen(trim($value)) > $max) {
-                    throw new FileManagerException('Dados de contato inválidos.', 400);
-                }
-                $profile[$key] = trim($value);
-            }
-            if ($profile['email'] !== '' && !filter_var($profile['email'], FILTER_VALIDATE_EMAIL)) {
-                throw new FileManagerException('Informe um e-mail válido.', 400);
-            }
+            $profile = contactFields($data);
             $directory = $fm->accessDirectory();
             $groups = $data['groupIds'] ?? null;
             if (!is_array($groups)) throw new FileManagerException('Seleção de grupos inválida.', 400);

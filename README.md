@@ -273,7 +273,7 @@ e na barra lateral. No MySQL ou MariaDB, importe novamente
 
 ## Abrir Minha pasta por WebDAV
 
-Em **Segurança → Acesso WebDAV**, informe um nome para o dispositivo e
+Em **Menu da conta → Senhas de aplicativo WebDAV**, informe um nome para o dispositivo e
 confirme sua senha atual. Copie a senha de aplicativo exibida e conecte
 um cliente WebDAV ao endereço mostrado, por exemplo
 `https://phpfileman.test/webdav.php/`. Use seu nome de usuário do
@@ -291,7 +291,7 @@ Se a instalação usa MySQL ou MariaDB, importe novamente
 
 ### Diagnosticar HTTP 401 no AirLiveDrive
 
-Abra **Segurança → Acesso WebDAV → Testar autenticação WebDAV**, ou
+Abra **Menu da conta → Senhas de aplicativo WebDAV → Testar autenticação WebDAV**, ou
 acesse `/webdav-check.html` no mesmo domínio. Use seu nome de usuário
 do PHPFileMan e uma senha gerada em **Acesso WebDAV**. O testador
 distingue credenciais rejeitadas de um cabeçalho Basic que não chegou
@@ -318,7 +318,7 @@ O administrador copia `config/webdav-servers.example.php` para
 Use a URL HTTPS da pasta WebDAV. Para teste no próprio servidor,
 também é permitido HTTP em `127.0.0.1` ou `[::1]`.
 
-Em **Conexões WebDAV**, cada usuário escolhe um desses servidores,
+Em **Menu da conta → Minhas conexões WebDAV**, cada usuário escolhe um desses servidores,
 indica um nome para a montagem e informa as suas credenciais. O local
 aparece na raiz virtual e permite navegar e baixar arquivos. Remover a
 conexão retira o cadastro do PHPFileMan.
@@ -346,3 +346,19 @@ contrário, usará os certificados já configurados no PHP/cURL.
 Para um servidor interno com autoridade certificadora própria, use
 um pacote PEM que contenha a autoridade aceita pela sua organização.
 O nome na URL deve corresponder ao certificado do servidor.
+
+
+## Menus da barra superior
+
+- **Ações** reúne os comandos da pasta atual, da seleção e dos links de mídia.
+- **Gerenciamento** aparece para administradores. O editor de anúncios grava
+  `config/media-ads.json`. As mídias referenciadas devem estar em
+  `public/anuncios/`. O editor de servidores WebDAV grava
+  `config/webdav-servers.json` e começa com os dados de
+  `config/webdav-servers.local.php`, quando presentes. Depois do primeiro
+  salvamento, o JSON tem prioridade. O PHP precisa de acesso de escrita à
+  pasta `config` para esses dois editores.
+- **Menu da conta** permite editar os próprios dados, escolher uma imagem de
+  avatar em PNG, JPEG ou WebP, administrar conexões externas, gerar senhas de
+  aplicativo WebDAV e ajustar a autenticação em dois fatores. As iniciais
+  aparecem quando nenhuma imagem está selecionada.

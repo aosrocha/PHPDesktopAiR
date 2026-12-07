@@ -4,3 +4,6 @@
 /config/webdav-servers.local.php
 /config/webdav.key
 /config/webdav-ca.pem
+/config/webdav-servers.json
+/config/media-ads.json
+/config/.settings-*

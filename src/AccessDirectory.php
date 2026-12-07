@@ -70,13 +70,64 @@ final class AccessDirectory
         return $profiles;
     }
 
+    public function profile(int $user): array
+    {
+        $st = $this->db->prepare('SELECT full_name, email, mobile, whatsapp FROM user_profiles WHERE user_id = ?');
+        $st->execute([$user]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    public function saveContact(int $user, array $profile): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->replaceContact($user, $profile);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    private function replaceContact(int $user, array $profile): void
+    {
+        $this->db->prepare('DELETE FROM user_profiles WHERE user_id = ?')->execute([$user]);
+        $this->db->prepare('INSERT INTO user_profiles (user_id, full_name, email, mobile, whatsapp) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$user, $profile['full_name'], $profile['email'], $profile['mobile'], $profile['whatsapp']]);
+    }
+
+    private function ensureAvatarTable(): void
+    {
+        $this->db->exec(
+            'CREATE TABLE IF NOT EXISTS user_avatars (user_id BIGINT PRIMARY KEY, image MEDIUMTEXT NOT NULL)'
+        );
+    }
+
+    public function avatar(int $user): ?string
+    {
+        $this->ensureAvatarTable();
+        $st = $this->db->prepare('SELECT image FROM user_avatars WHERE user_id = ?');
+        $st->execute([$user]);
+        $image = $st->fetchColumn();
+        return $image === false ? null : $image;
+    }
+
+    public function saveAvatar(int $user, ?string $image): void
+    {
+        $this->ensureAvatarTable();
+        if ($image === null) {
+            $this->db->prepare('DELETE FROM user_avatars WHERE user_id = ?')->execute([$user]);
+            return;
+        }
+        // REPLACE é compatível com SQLite e MySQL e atualiza a imagem em uma operação.
+        $this->db->prepare('REPLACE INTO user_avatars (user_id, image) VALUES (?, ?)')->execute([$user, $image]);
+    }
+
     public function saveProfile(int $user, array $profile, array $groups): void
     {
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('DELETE FROM user_profiles WHERE user_id = ?')->execute([$user]);
-            $this->db->prepare('INSERT INTO user_profiles (user_id, full_name, email, mobile, whatsapp) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$user, $profile['full_name'], $profile['email'], $profile['mobile'], $profile['whatsapp']]);
+            $this->replaceContact($user, $profile);
             $this->db->prepare('DELETE FROM access_group_users WHERE user_id = ?')->execute([$user]);
             $insert = $this->db->prepare('INSERT INTO access_group_users (group_id, user_id) VALUES (?, ?)');
             foreach ($groups as $group) $insert->execute([$group, $user]);

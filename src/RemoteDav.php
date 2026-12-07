@@ -2,11 +2,13 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/SettingsFile.php';
 
 final class RemoteDav
 {
     private PDO $db;
     private const CONFIG = __DIR__ . '/../config/webdav-servers.local.php';
+    private const JSON_CONFIG = __DIR__ . '/../config/webdav-servers.json';
     private const KEY = __DIR__ . '/../config/webdav.key';
     private const CA_FILE = __DIR__ . '/../config/webdav-ca.pem';
 
@@ -24,16 +26,27 @@ final class RemoteDav
         }
     }
 
-    private function servers(): array
+    public function settings(): array
     {
-        if (!is_file(self::CONFIG)) return [];
-        $config = require self::CONFIG;
-        if (!is_array($config)) throw new RuntimeException('Configuração de servidores WebDAV inválida.');
+        $config = is_file(self::JSON_CONFIG) ? SettingsFile::read(self::JSON_CONFIG)
+            : (is_file(self::CONFIG) ? require self::CONFIG : []);
+        if (!is_array($config)) throw new FileManagerException('Configuração de servidores WebDAV inválida.', 400);
+        return $this->normalizeServers($config);
+    }
+
+    public function saveSettings(array $config): void
+    {
+        SettingsFile::save(self::JSON_CONFIG, $this->normalizeServers($config));
+    }
+
+    private function normalizeServers(array $config): array
+    {
         $servers = [];
         foreach ($config as $id => $server) {
             if (!is_string($id) || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $id)
-                || !is_array($server) || !is_string($server['name'] ?? null) || !is_string($server['url'] ?? null)) {
-                throw new RuntimeException('Servidor WebDAV configurado de forma inválida.');
+                || !is_array($server) || !is_string($server['name'] ?? null) || !is_string($server['url'] ?? null)
+                || trim($server['name']) === '' || strlen($server['name']) > 100) {
+                throw new FileManagerException('Servidor WebDAV configurado de forma inválida.', 400);
             }
             $url = rtrim($server['url'], '/') . '/';
             $parts = parse_url($url);
@@ -44,7 +57,7 @@ final class RemoteDav
                 || ($scheme !== 'https' && !($scheme === 'http' && $loopback))
                 || isset($parts['user']) || isset($parts['pass'])
                 || isset($parts['query']) || isset($parts['fragment'])) {
-                throw new RuntimeException('O servidor WebDAV precisa de uma URL HTTPS sem credenciais, consulta ou fragmento.');
+                throw new FileManagerException('O servidor WebDAV precisa de uma URL HTTPS sem credenciais, consulta ou fragmento.', 400);
             }
             $this->pathParts($parts['path'] ?? '/');
             $servers[$id] = ['name' => $server['name'], 'url' => $url];
@@ -55,7 +68,7 @@ final class RemoteDav
     public function availableServers(): array
     {
         $out = [];
-        foreach ($this->servers() as $id => $server) {
+        foreach ($this->settings() as $id => $server) {
             $out[] = ['id' => $id, 'name' => $server['name']];
         }
         return $out;
@@ -72,7 +85,7 @@ final class RemoteDav
 
     public function add(int $owner, string $server, string $name, string $username, string $password): void
     {
-        $endpoint = $this->servers()[$server]['url'] ?? null;
+        $endpoint = $this->settings()[$server]['url'] ?? null;
         if ($endpoint === null) throw new FileManagerException('Escolha um servidor WebDAV autorizado.', 400);
         if ($name === '' || strlen($name) > 100 || strlen($username) > 255 || strlen($password) > 512
             || str_contains($username, ':') || preg_match('/[\x00-\x1f]/', $username . $password)) {
@@ -171,7 +184,7 @@ final class RemoteDav
         $st->execute([$id, $owner]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new FileManagerException('Conexão WebDAV não encontrada.', 404);
-        $endpoint = $this->servers()[$row['server_id']]['url'] ?? null;
+        $endpoint = $this->settings()[$row['server_id']]['url'] ?? null;
         if ($endpoint !== $row['endpoint']) {
             throw new FileManagerException('O endereço autorizado mudou. Cadastre novamente a conexão.', 409);
         }

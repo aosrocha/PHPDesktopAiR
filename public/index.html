@@ -33,20 +33,39 @@
     <div class="brand"><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> FileManager</div>
     <div id="breadcrumbs" class="breadcrumbs"></div>
     <div class="top-actions">
-      <span id="whoami" class="muted"></span>
-      <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Pasta</button>
-      <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Upload</button>
       <input type="file" id="fileInput" multiple hidden>
-      <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
-      <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar ZIP</button>
-      <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias</button>
-      <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
-      <button id="btnGroups" class="btn hidden"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
-      <button id="btnUsers" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
-      <button id="btnLocations" class="btn hidden" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
-      <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Conexões WebDAV</button>
-      <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
-      <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
+      <details id="actionsMenu" class="toolbar-menu">
+        <summary class="btn">Ações</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
+          <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
+          <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
+          <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
+          <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
+          <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
+        </div>
+      </details>
+      <details id="adminMenu" class="toolbar-menu hidden">
+        <summary class="btn">Gerenciamento</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnUsers" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
+          <button id="btnGroups" class="btn"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
+          <button id="btnLocations" class="btn" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
+          <button id="btnAdSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Configurar anúncios</button>
+          <button id="btnDavSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Servidores WebDAV permitidos</button>
+        </div>
+      </details>
+      <details id="accountMenu" class="toolbar-menu">
+        <summary class="btn"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
+        <div class="toolbar-menu-items">
+          <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+          <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
+          <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
+          <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
+          <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
+          <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
+        </div>
+      </details>
     </div>
   </header>
 
