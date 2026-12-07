@@ -502,3 +502,25 @@ Se a conta MySQL do PHP não tiver permissão de criar tabelas, crie
 `microsoft_identities` a partir de `database/mysql.sql` antes do vínculo.
 
 [Documentação de URIs de retorno no Microsoft Entra](https://learn.microsoft.com/entra/identity-platform/reply-url)
+
+
+### Domínios de download do OneDrive
+
+O arquivo `config/onedrive-download-hosts.json` lista os domínios aceitos
+para baixar arquivos e copiá-los para outros locais. Para autorizar um
+novo host retornado pelo Microsoft Graph, crie ou edite o arquivo local
+`config/onedrive-download-hosts.local.json`. Ele acrescenta entradas à
+lista padrão e fica fora do Git.
+
+```json
+{
+    "exact": ["downloads.exemplo.com"],
+    "suffixes": []
+}
+```
+
+Use `exact` para autorizar somente o nome indicado. Use `suffixes` para
+autorizar também todos os seus subdomínios. Informe apenas domínios que
+você confirmou como pertencentes ao serviço, sem `https://`, caminhos,
+portas ou curingas. O PHPFileMan continua exigindo HTTPS e aplica a
+mesma lista a cada redirecionamento das cópias.

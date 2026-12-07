@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/SettingsFile.php';
+
 final class OneDrive
 {
     private const ROOT = '/~onedrive';
@@ -307,11 +309,53 @@ final class OneDrive
         }
 
         $host = strtolower($match[1]);
-        if ($host === 'my.microsoftpersonalcontent.com') return;
-        $domains = ['1drv.com', 'live.com', 'onedrive.com', 'sharepoint.com', 'sharepointonline.com', 'svc.ms'];
-        foreach ($domains as $domain) {
+        $hosts = self::downloadHosts();
+        if (in_array($host, $hosts['exact'], true)) return;
+        foreach ($hosts['suffixes'] as $domain) {
             if ($host === $domain || str_ends_with($host, '.' . $domain)) return;
         }
         throw new FileManagerException("Domínio de download do OneDrive não reconhecido: $host.", 502);
     }
+
+    private static function downloadHosts(): array
+    {
+        static $hosts = null;
+        if ($hosts !== null) return $hosts;
+
+        $accepted = ['exact' => [], 'suffixes' => []];
+        $directory = dirname(__DIR__) . '/config/';
+        $default = $directory . 'onedrive-download-hosts.json';
+        if (!is_file($default)) {
+            throw new FileManagerException('A lista de downloads do OneDrive está ausente em config/onedrive-download-hosts.json.', 503);
+        }
+        $local = $directory . 'onedrive-download-hosts.local.json';
+        foreach ([$default, $local] as $file) {
+            if (!is_file($file)) continue;
+            $name = basename($file);
+            try {
+                $config = SettingsFile::read($file);
+            } catch (FileManagerException) {
+                throw new FileManagerException("Configuração JSON inválida em config/$name.", 503);
+            }
+            if (array_diff_key($config, $accepted)) {
+                throw new FileManagerException("Use apenas exact e suffixes em config/$name.", 503);
+            }
+            foreach ($accepted as $group => $entries) {
+                $extra = $config[$group] ?? [];
+                if (!is_array($extra) || array_values($extra) !== $extra) {
+                    throw new FileManagerException("O campo $group precisa ser uma lista em config/$name.", 503);
+                }
+                foreach ($extra as $domain) {
+                    if (!is_string($domain) || strlen($domain) > 253
+                        || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iD', $domain)) {
+                        throw new FileManagerException("Use somente nomes de domínio em config/$name, sem URL, porta ou curinga.", 503);
+                    }
+                    $entries[] = strtolower($domain);
+                }
+                $accepted[$group] = array_values(array_unique($entries));
+            }
+        }
+        return $hosts = $accepted;
+    }
+
 }
