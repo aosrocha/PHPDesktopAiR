@@ -62,7 +62,7 @@ final class MicrosoftIdentity
             || !is_string($query['code'] ?? null) || $query['code'] === '' || strlen($query['code']) > 8192) {
             throw new FileManagerException('A confirmação da Microsoft foi cancelada, é inválida ou expirou.', 400);
         }
-        $tokens = self::request(self::LOGIN . $config['authority'] . '/oauth2/v2.0/token', $config, [
+        $tokens = self::request(self::LOGIN . $config['authority'] . '/oauth2/v2.0/token', 'troca do código', $config, [
             CURLOPT_POSTFIELDS => http_build_query([
                 'client_id' => $config['client_id'],
                 'client_secret' => $config['client_secret'],
@@ -106,12 +106,12 @@ final class MicrosoftIdentity
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment'])) {
             throw new FileManagerException('Endereço do Microsoft Graph inválido.', 502);
         }
-        return self::request($url, $config, [
+        return self::request($url, str_starts_with($resource, '/me?') ? 'consulta do perfil' : 'Microsoft Graph', $config, [
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Accept: application/json'],
         ]);
     }
 
-    private static function request(string $url, array $config, array $options): array
+    private static function request(string $url, string $stage, array $config, array $options): array
     {
         $ca = $config['ca_file'] ?? '';
         if (!is_string($ca) || ($ca !== '' && (!is_file($ca) || !is_readable($ca)))) {
@@ -139,19 +139,37 @@ final class MicrosoftIdentity
                 $detail = in_array($code, [60, 77], true)
                     ? 'Confira o pacote de certificados em ca_file ou curl.cainfo.'
                     : 'O PHP não conseguiu se comunicar com a Microsoft.';
-                throw new FileManagerException("Microsoft: $detail (cURL $code)", 502);
+                throw new FileManagerException("Microsoft ($stage): $detail (cURL $code)", 502);
             }
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             $result = json_decode($body, true);
             if ($status !== 200 || !is_array($result)) {
+                if ($stage === 'troca do código') {
+                    $codes = $result['error_codes'] ?? [];
+                    $code = is_array($codes) ? ($codes[0] ?? null) : null;
+                    $code = is_int($code) && $code > 0 && $code < 1000000000 ? $code : null;
+                    $detail = match ($code) {
+                        7000215, 7000218 => 'Use o Valor de um segredo do mesmo aplicativo em client_secret.',
+                        7000222 => 'O segredo expirou. Crie um novo no Microsoft Entra e atualize client_secret.',
+                        700016 => 'Confira o ID do aplicativo e o tipo de conta em authority.',
+                        50011 => 'Confira a URL de retorno cadastrada para a plataforma Web.',
+                        default => match ($result['error'] ?? null) {
+                            'invalid_client' => 'Confira o ID e o Valor do segredo do mesmo aplicativo no Microsoft Entra.',
+                            'invalid_grant' => 'Inicie um novo vínculo. Se persistir, confira a URL de retorno.',
+                            default => 'Confira o registro do aplicativo, o segredo e a URL de retorno.',
+                        },
+                    };
+                    $reference = $code === null ? '' : ", AADSTS$code";
+                    throw new FileManagerException("Microsoft ($stage): $detail (HTTP $status$reference)", 502);
+                }
                 $detail = match ($status) {
-                    401 => 'Confira o segredo do aplicativo ou autorize a conta novamente.',
+                    401 => 'O Microsoft Graph recusou a autorização. Confira a permissão delegada User.Read e inicie um novo vínculo.',
                     403 => 'A conta ou as permissões delegadas da Microsoft bloqueiam a operação.',
                     404 => 'O item ou o OneDrive da conta não está disponível.',
                     429 => 'A Microsoft limitou as solicitações. Aguarde e tente novamente.',
-                    default => 'Confira o registro do aplicativo, o segredo e a URL de retorno no Microsoft Entra.',
+                    default => 'O Microsoft Graph não retornou a resposta esperada.',
                 };
-                throw new FileManagerException("Microsoft: $detail (HTTP $status)", 502);
+                throw new FileManagerException("Microsoft ($stage): $detail (HTTP $status)", 502);
             }
             return $result;
         } finally {
