@@ -268,3 +268,5 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
   .top-actions { flex-basis: 100%; justify-content: flex-end; }
   .toolbar-menu:first-of-type .toolbar-menu-items { right: auto; left: 0; }
 }
+
+.google-login { display: block; margin-top: .5rem; text-align: center; text-decoration: none; }

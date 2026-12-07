@@ -362,3 +362,32 @@ O nome na URL deve corresponder ao certificado do servidor.
   avatar em PNG, JPEG ou WebP, administrar conexões externas, gerar senhas de
   aplicativo WebDAV e ajustar a autenticação em dois fatores. As iniciais
   aparecem quando nenhuma imagem está selecionada.
+
+## Login com Google
+
+1. No Google Cloud, configure a tela de consentimento e crie um cliente OAuth
+   do tipo **Aplicativo da Web**. Se estiver em modo de teste, adicione a
+   conta Google que usará no teste como usuária de teste.
+2. No LampRabit, abra o PHPFileMan pelo endereço que usará durante todo o
+   vínculo, por exemplo `http://localhost/PHPFileMan/public/`. Cadastre
+   `http://localhost/PHPFileMan/public/api/index.php?action=googleCallback`
+   como URI de redirecionamento autorizada. Ajuste a porta ou o caminho se sua
+   instalação for diferente. O endereço deve coincidir com o cadastrado no
+   Google. O domínio local `phpfileman.test` não é aceito pelo Google como
+   substituto de `localhost`.
+3. Copie `config/google.example.php` para `config/google.local.php` e
+   preencha o identificador, o segredo e a URI cadastrada. Habilite cURL no
+   PHP. Em uma instalação MySQL com permissões restritas, execute a criação
+   de `google_identities` a partir de `database/mysql.sql` com uma conta
+   que possa criar tabelas.
+4. Entre com seu usuário local, abra **Menu da conta → Conta Google** e
+   confirme sua senha do PHPFileMan para iniciar o vínculo. Depois, teste
+   **Entrar com Google** na tela de login. Contas com autenticação em dois
+   fatores continuam pedindo o código do autenticador. A foto fica em
+   **Menu da conta → Meu avatar**.
+
+O vínculo usa o identificador da conta Google, sem associação por e-mail.
+O Google Drive exigirá uma autorização própria. Os tokens usados para
+consultar a identidade não são armazenados.
+
+[Documentação do Google sobre OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)

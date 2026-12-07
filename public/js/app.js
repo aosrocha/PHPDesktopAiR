@@ -1036,7 +1036,10 @@ function openQuotaEditor(user) {
 function showLogin() { $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
+let googleEnabled = false;
+
 function showLoginFactor(active) {
+  $('#googleLogin').classList.toggle('hidden', active || !googleEnabled);
   $('#loginPasswordFields').classList.toggle('hidden', active);
   $('#loginFactorFields').classList.toggle('hidden', !active);
   $('#loginFactorCancel').classList.toggle('hidden', !active);
@@ -1243,7 +1246,7 @@ window.addEventListener('resize', () => {
   for (const menu of toolbarMenus) menu.open = false;
 });
 
-let account = { username: '', profile: {}, avatar: null };
+let account = { username: '', profile: {}, avatar: null, google: null };
 
 function accountInitials(name, username) {
   const parts = (name?.trim() || username || '').split(/\s+/u).filter(Boolean);
@@ -1258,6 +1261,7 @@ function renderAvatar(target, image) {
   if (!image) return;
   const img = document.createElement('img');
   img.alt = '';
+  img.referrerPolicy = 'no-referrer';
   img.onerror = () => { target.textContent = initials; };
   img.src = image;
   target.replaceChildren(img);
@@ -1265,7 +1269,7 @@ function renderAvatar(target, image) {
 
 function renderAccount() {
   $('#whoami').textContent = account.profile.full_name || account.username || 'Minha conta';
-  renderAvatar($('#accountAvatar'), account.avatar);
+  renderAvatar($('#accountAvatar'), account.google?.usePicture ? account.google.picture || account.avatar : account.avatar);
 }
 
 $('#btnProfile').onclick = async () => {
@@ -1307,25 +1311,71 @@ function readAvatar(file) {
   });
 }
 
+$('#btnGoogleAccount').onclick = async () => {
+  try {
+    const { linked } = await api('googleAccount');
+    openModal('Conta Google', `
+      <p>${linked ? 'Esta conta está vinculada ao Google.' : 'Vincule sua conta para entrar com Google e usar a foto do perfil.'}</p>
+      <label for="googlePassword">Senha atual do PHPFileMan</label>
+      <input id="googlePassword" type="password" autocomplete="current-password" required>
+    `, async () => {
+      const input = $('#googlePassword');
+      if (!input.reportValidity()) return true;
+      if (linked) {
+        await api('googleAccount', { method: 'POST', data: { password: input.value } });
+        account.google = null;
+        renderAccount();
+        toast('Conta Google desvinculada.');
+        return false;
+      }
+      const { url } = await api('googleStart', { method: 'POST', data: { password: input.value } });
+      location.assign(url);
+      return true;
+    }, linked ? 'Desvincular' : 'Vincular');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
 $('#btnAvatar').onclick = () => {
   openModal('Meu avatar', `
     <span id="avatarPreview" class="account-avatar avatar-preview" aria-hidden="true"></span>
     <label for="avatarFile">Imagem PNG, JPEG ou WebP, até 256 KiB e 1024 × 1024 pixels</label>
     <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp">
-    <label><input id="avatarInitials" type="checkbox" ${account.avatar ? '' : 'checked'}> Usar minhas iniciais</label>
+    <label><input id="avatarInitials" type="checkbox" ${account.avatar || account.google?.usePicture ? '' : 'checked'}> Usar minhas iniciais</label>
+    ${account.google?.picture ? `<label><input id="avatarGoogle" type="checkbox" ${account.google.usePicture ? 'checked' : ''}> Usar a foto do Google</label>` : ''}
   `, async () => {
+    if ($('#avatarGoogle')?.checked) {
+      await api('saveOwnAvatar', { method: 'POST', data: { avatar: null, source: 'google' } });
+      account.google.usePicture = true;
+      renderAccount();
+      toast('Avatar atualizado.');
+      return false;
+    }
     const file = $('#avatarFile').files[0];
     const avatar = $('#avatarInitials').checked ? null : (file ? await readAvatar(file) : account.avatar);
     if (!avatar && !$('#avatarInitials').checked) throw new Error('Escolha uma imagem ou use suas iniciais.');
     const saved = await api('saveOwnAvatar', { method: 'POST', data: { avatar } });
     account.avatar = saved.avatar;
+    if (account.google) account.google.usePicture = false;
     renderAccount();
     toast('Avatar atualizado.');
     return false;
   }, 'Salvar');
-  renderAvatar($('#avatarPreview'), account.avatar);
+  const googleChoice = $('#avatarGoogle');
+  renderAvatar($('#avatarPreview'), googleChoice?.checked ? account.google.picture : account.avatar);
+  if (googleChoice) {
+    googleChoice.onchange = () => {
+      if (googleChoice.checked) {
+        $('#avatarInitials').checked = false;
+        $('#avatarFile').value = '';
+      }
+      renderAvatar($('#avatarPreview'), googleChoice.checked ? account.google.picture : account.avatar);
+    };
+  }
   $('#avatarInitials').onchange = () => {
     if ($('#avatarInitials').checked) {
+      if (googleChoice) googleChoice.checked = false;
       $('#avatarFile').value = '';
       renderAvatar($('#avatarPreview'), null);
     } else {
@@ -1339,6 +1389,7 @@ $('#btnAvatar').onclick = () => {
       const image = await readAvatar(file);
       if (event.target.files[0] !== file || !event.target.isConnected) return;
       $('#avatarInitials').checked = false;
+      if (googleChoice) googleChoice.checked = false;
       renderAvatar($('#avatarPreview'), image);
     } catch (error) {
       event.target.value = '';
@@ -1448,10 +1499,12 @@ async function bootApp() {
     account.username = me.user || '';
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
+    $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
     try {
-      const { profile, avatar } = await api('ownProfile');
+      const { profile, avatar, google } = await api('ownProfile');
       account.profile = profile;
       account.avatar = avatar;
+      account.google = google;
       renderAccount();
     } catch (error) {
       toast(error.message, true);
@@ -1464,7 +1517,18 @@ async function bootApp() {
 (async () => {
   try {
     const me = await api('me');
-    if (me.user) { state.isAdmin = me.isAdmin; await bootApp(); }
-    else showLogin();
+    googleEnabled = me.googleEnabled;
+    if (me.user) {
+      state.isAdmin = me.isAdmin;
+      await bootApp();
+      if (me.googleNotice) toast(me.googleNotice.text, me.googleNotice.error);
+    } else {
+      showLogin();
+      showLoginFactor(me.requiresSecondFactor);
+      if (me.googleNotice) {
+        $('#loginError').textContent = me.googleNotice.text;
+        $('#loginError').classList.remove('hidden');
+      }
+    }
   } catch { showLogin(); }
 })();

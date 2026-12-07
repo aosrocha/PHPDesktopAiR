@@ -7,3 +7,4 @@
 /config/webdav-servers.json
 /config/media-ads.json
 /config/.settings-*
+/config/google.local.php

@@ -12,7 +12,7 @@
 <div id="loginView" class="login-wrap hidden">
   <form id="loginForm" class="login-card" autocomplete="off">
     <h1><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> Gerenciador de Arquivos</h1>
-    <p class="muted">Acesso local — fase 1</p>
+    <p class="muted">Entre na sua conta</p>
     <div id="loginPasswordFields">
       <label>Usuário <input type="text" id="loginUser" autocomplete="username" required autofocus></label>
       <label>Senha <input type="password" id="loginPass" autocomplete="current-password" required></label>
@@ -22,6 +22,7 @@
     </label>
     <button type="submit" class="btn primary" id="loginSubmit">Entrar</button>
     <button type="button" class="btn hidden" id="loginFactorCancel">Voltar</button>
+    <a id="googleLogin" class="btn google-login hidden" href="api/index.php?action=googleStart">Entrar com Google</a>
     <div id="loginError" class="error hidden"></div>
     <p class="muted small">Padrão: admin / admin123</p>
   </form>
@@ -59,6 +60,7 @@
         <summary class="btn"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
         <div class="toolbar-menu-items">
           <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+          <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
           <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
           <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
           <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>

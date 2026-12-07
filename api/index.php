@@ -15,6 +15,7 @@ require_once dirname(__DIR__) . '/src/DavTokens.php';
 require_once dirname(__DIR__) . '/src/RemoteDav.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
+require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -109,6 +110,29 @@ function adminJson(): array
     return jsonPost();
 }
 
+function beginSignIn(Auth $auth, string $db, array $user): bool
+{
+    unset($_SESSION['googleFlow'], $_SESSION['totpAuth']);
+    if (!(new TwoFactor(Database::connect($db)))->enabled((int)$user['id'])) {
+        $auth->signIn($user);
+        return false;
+    }
+    session_regenerate_id(true);
+    unset($_SESSION['userID'], $_SESSION['username'], $_SESSION['isAdmin'], $_SESSION['userVersion'], $_SESSION['totpSetup']);
+    $_SESSION['totpAuth'] = ['user' => $user, 'expires' => time() + 300];
+    return true;
+}
+
+function googlePassword(Auth $auth, ?int $id, array $data): void
+{
+    needLogin();
+    $password = $data['password'] ?? null;
+    $identity = is_string($password) ? $auth->credentials(Auth::username(), $password) : null;
+    if (!$identity || (int)$identity['id'] !== $id) {
+        throw new FileManagerException('Confirme sua senha atual do PHPFileMan.', 401);
+    }
+}
+
 function contactFields(array $data): array
 {
     $profile = [];
@@ -158,7 +182,7 @@ try {
         && in_array($action, [
         'upload', 'write', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
-        'loginSecondFactor', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
+        'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
@@ -179,16 +203,83 @@ try {
             if ($user === null) {
                 throw new FileManagerException('Usuário ou senha inválidos.', 401);
             }
-            $totp = new TwoFactor(Database::connect($DB));
-            if ($totp->enabled((int)$user['id'])) {
-                session_regenerate_id(true);
-                unset($_SESSION['userID'], $_SESSION['username'], $_SESSION['isAdmin'], $_SESSION['totpSetup']);
-                $_SESSION['totpAuth'] = ['user' => $user, 'expires' => time() + 300];
+            if (beginSignIn($auth, $DB, $user)) {
                 echo json_encode(['ok' => true, 'requiresSecondFactor' => true]);
                 break;
             }
-            $auth->signIn($user);
             echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            break;
+        }
+
+        case 'googleStart': {
+            $config = GoogleIdentity::config();
+            if ($config === null) throw new FileManagerException('O login com Google ainda não foi configurado.', 404);
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+                googlePassword($auth, $userId, jsonPost());
+                if ((new GoogleIdentity(Database::connect($DB)))->linked($userId)) {
+                    throw new FileManagerException('Já existe uma conta Google vinculada.', 409);
+                }
+                echo json_encode(['ok' => true, 'url' => GoogleIdentity::begin($config, $userId)]);
+                break;
+            }
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || $userId !== null) {
+                throw new FileManagerException('Use o menu da conta para vincular o Google.', 400);
+            }
+            unset($_SESSION['totpAuth']);
+            header('Location: ' . GoogleIdentity::begin($config, null), true, 303);
+            break;
+        }
+
+        case 'googleCallback': {
+            header('Referrer-Policy: no-referrer');
+            try {
+                $config = GoogleIdentity::config();
+                if ($config === null) throw new FileManagerException('O login com Google ainda não foi configurado.', 404);
+                $profile = GoogleIdentity::complete($config, $userId, $_GET);
+                $google = new GoogleIdentity(Database::connect($DB));
+                if ($userId !== null) {
+                    if ($auth->validateSession() !== $userId) {
+                        throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+                    }
+                    try {
+                        $google->link($userId, $profile);
+                    } catch (PDOException $e) {
+                        if ($e->getCode() !== '23000') throw $e;
+                        throw new FileManagerException('Uma das contas já está vinculada.', 409);
+                    }
+                    $_SESSION['googleNotice'] = ['text' => 'Conta Google vinculada.', 'error' => false];
+                } else {
+                    $owner = $google->owner($profile);
+                    $identity = $owner === null ? null : $auth->activeIdentity($owner);
+                    if ($identity === null) {
+                        throw new FileManagerException('Entre com sua conta local e vincule o Google no menu da conta.', 403);
+                    }
+                    if (beginSignIn($auth, $DB, $identity)) {
+                        $_SESSION['totpAuth']['googleSubject'] = $profile['sub'];
+                    }
+                }
+            } catch (Throwable $e) {
+                $_SESSION['googleNotice'] = [
+                    'text' => $e instanceof FileManagerException ? $e->getMessage() : 'Falha ao confirmar a conta Google.',
+                    'error' => true,
+                ];
+            }
+            header('Location: ../index.html', true, 303);
+            break;
+        }
+
+        case 'googleAccount': {
+            needLogin();
+            $google = new GoogleIdentity(Database::connect($DB));
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                echo json_encode(['ok' => true, 'linked' => $google->linked($userId) !== null,
+                    'enabled' => GoogleIdentity::config() !== null]);
+                break;
+            }
+            googlePassword($auth, $userId, jsonPost());
+            $google->unlink($userId);
+            unset($_SESSION['googleFlow']);
+            echo json_encode(['ok' => true]);
             break;
         }
 
@@ -203,6 +294,11 @@ try {
             if ($identity === null || (int)$identity['session_version'] !== (int)$pending['user']['session_version']) {
                 unset($_SESSION['totpAuth']);
                 throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+            }
+            if (isset($pending['googleSubject'])
+                && !(new GoogleIdentity(Database::connect($DB)))->matches((int)$identity['id'], $pending['googleSubject'])) {
+                unset($_SESSION['totpAuth']);
+                throw new FileManagerException('O vínculo com o Google foi removido. Entre novamente.', 401);
             }
             $totp = new TwoFactor(Database::connect($DB));
             $code = is_string($data['code'] ?? null) ? $data['code'] : '';
@@ -314,10 +410,15 @@ try {
         }
 
         case 'me': {
+            $notice = $_SESSION['googleNotice'] ?? null;
+            unset($_SESSION['googleNotice']);
             echo json_encode([
                 'ok'    => true,
                 'user'  => Auth::username(),
                 'isAdmin' => Auth::isAdmin(),
+                'googleEnabled' => GoogleIdentity::config() !== null,
+                'googleNotice' => $notice,
+                'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
             ]);
             break;
         }
@@ -325,7 +426,10 @@ try {
         case 'ownProfile': {
             needLogin();
             $directory = $fm->accessDirectory();
-            echo json_encode(['ok' => true, 'profile' => $directory->profile($userId), 'avatar' => $directory->avatar($userId)]);
+            $google = GoogleIdentity::config() !== null
+                ? (new GoogleIdentity(Database::connect($DB)))->linked($userId) : null;
+            echo json_encode(['ok' => true, 'profile' => $directory->profile($userId),
+                'avatar' => $directory->avatar($userId), 'google' => $google]);
             break;
         }
 
@@ -340,8 +444,20 @@ try {
             needLogin();
             $data = jsonPost();
             if (!array_key_exists('avatar', $data)) throw new FileManagerException('Informe o avatar.', 400);
+            if (($data['source'] ?? null) === 'google') {
+                $google = new GoogleIdentity(Database::connect($DB));
+                if (GoogleIdentity::config() === null || empty($google->linked($userId)['picture'])) {
+                    throw new FileManagerException('A conta Google vinculada não tem uma foto disponível.', 400);
+                }
+                $google->selectPicture($userId, true);
+                echo json_encode(['ok' => true]);
+                break;
+            }
             $avatar = avatarData($data['avatar']);
             $fm->accessDirectory()->saveAvatar($userId, $avatar);
+            if (GoogleIdentity::config() !== null) {
+                (new GoogleIdentity(Database::connect($DB)))->selectPicture($userId, false);
+            }
             echo json_encode(['ok' => true, 'avatar' => $avatar]);
             break;
         }
