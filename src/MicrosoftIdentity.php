@@ -119,7 +119,7 @@ final class MicrosoftIdentity
         return $result;
     }
 
-    public static function graph(array $config, string $token, string $resource, array $options = []): array
+    public static function graph(array $config, string $token, string $resource, array $options = [], bool $download = false): array
     {
         $url = str_starts_with($resource, '/') ? self::GRAPH . $resource : $resource;
         $parts = parse_url($url);
@@ -130,10 +130,11 @@ final class MicrosoftIdentity
         }
         $options[CURLOPT_HTTPHEADER] = ['Authorization: Bearer ' . $token, 'Accept: application/json',
             ...($options[CURLOPT_HTTPHEADER] ?? [])];
-        return self::request($url, str_starts_with($resource, '/me?') ? 'consulta do perfil' : 'Microsoft Graph', $config, $options);
+        $stage = $download ? 'conteúdo do OneDrive' : (str_starts_with($resource, '/me?') ? 'consulta do perfil' : 'Microsoft Graph');
+        return self::request($url, $stage, $config, $options, $download);
     }
 
-    private static function request(string $url, string $stage, array $config, array $options): array
+    private static function request(string $url, string $stage, array $config, array $options, bool $download = false): array
     {
         $ca = $config['ca_file'] ?? '';
         if (!is_string($ca) || ($ca !== '' && (!is_file($ca) || !is_readable($ca)))) {
@@ -164,6 +165,13 @@ final class MicrosoftIdentity
                 throw new FileManagerException("Microsoft ($stage): $detail (cURL $code)", 502);
             }
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($download && in_array($status, [301, 302, 303, 307, 308], true)) {
+                $location = curl_getinfo($curl, CURLINFO_REDIRECT_URL);
+                if (!is_string($location) || $location === '') {
+                    throw new FileManagerException('O Microsoft Graph não informou o endereço de download do OneDrive.', 502);
+                }
+                return ['location' => $location];
+            }
             if ($stage === 'Microsoft Graph' && $status === 204) return [];
             $result = json_decode($body, true);
             if (!(($status === 200 || ($stage === 'Microsoft Graph' && $status === 201)) && is_array($result))) {
@@ -186,7 +194,9 @@ final class MicrosoftIdentity
                     throw new FileManagerException("Microsoft ($stage): $detail (HTTP $status$reference)", 502);
                 }
                 $detail = match ($status) {
-                    401 => 'O Microsoft Graph recusou a autorização. Confira a permissão delegada User.Read e inicie um novo vínculo.',
+                    401 => $download
+                        ? 'O Microsoft Graph recusou o acesso ao conteúdo. Autorize o OneDrive novamente.'
+                        : 'O Microsoft Graph recusou a autorização. Confira a permissão delegada User.Read e inicie um novo vínculo.',
                     403 => 'A conta ou as permissões delegadas da Microsoft bloqueiam a operação.',
                     404 => 'O item ou o OneDrive da conta não está disponível.',
                     409, 412 => 'O destino já contém um item com esse nome ou mudou durante a operação.',

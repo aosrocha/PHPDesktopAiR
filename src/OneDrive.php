@@ -287,11 +287,11 @@ final class OneDrive
 
     private function downloadUrl(string $path): string
     {
-        $item = MicrosoftIdentity::graph($this->config, $this->token,
-            self::itemResource($path) . '?%24select=file,%40microsoft.graph.downloadUrl');
-        $url = $item['@microsoft.graph.downloadUrl'] ?? null;
-        if (!isset($item['file']) || !is_string($url)) {
-            throw new FileManagerException('Esse item não está disponível para download no OneDrive.', 403);
+        $response = MicrosoftIdentity::graph($this->config, $this->token,
+            self::itemResource($path) . '/content', [], true);
+        $url = $response['location'] ?? null;
+        if (!is_string($url) || $url === '') {
+            throw new FileManagerException('O Microsoft Graph não retornou um link para baixar este item do OneDrive.', 502);
         }
         self::assertDownloadUrl($url);
         return $url;
