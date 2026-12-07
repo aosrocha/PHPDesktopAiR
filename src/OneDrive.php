@@ -307,6 +307,7 @@ final class OneDrive
         }
 
         $host = strtolower($match[1]);
+        if ($host === 'my.microsoftpersonalcontent.com') return;
         $domains = ['1drv.com', 'live.com', 'onedrive.com', 'sharepoint.com', 'sharepointonline.com', 'svc.ms'];
         foreach ($domains as $domain) {
             if ($host === $domain || str_ends_with($host, '.' . $domain)) return;
