@@ -17,6 +17,8 @@ require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
 require_once dirname(__DIR__) . '/src/GoogleDrive.php';
+require_once dirname(__DIR__) . '/src/MicrosoftIdentity.php';
+require_once dirname(__DIR__) . '/src/OneDrive.php';
 require_once dirname(__DIR__) . '/src/CrossLocationTransfer.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -114,7 +116,7 @@ function adminJson(): array
 
 function beginSignIn(Auth $auth, string $db, array $user): bool
 {
-    unset($_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['totpAuth']);
+    unset($_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['microsoftFlow'], $_SESSION['oneDrive'], $_SESSION['totpAuth']);
     if (!(new TwoFactor(Database::connect($db)))->enabled((int)$user['id'])) {
         $auth->signIn($user);
         return false;
@@ -125,7 +127,7 @@ function beginSignIn(Auth $auth, string $db, array $user): bool
     return true;
 }
 
-function googlePassword(Auth $auth, ?int $id, array $data): void
+function confirmAccountPassword(Auth $auth, ?int $id, array $data): void
 {
     needLogin();
     $password = $data['password'] ?? null;
@@ -217,7 +219,7 @@ try {
             $config = GoogleIdentity::config();
             if ($config === null) throw new FileManagerException('O login com Google ainda não foi configurado.', 404);
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-                googlePassword($auth, $userId, jsonPost());
+                confirmAccountPassword($auth, $userId, jsonPost());
                 if ((new GoogleIdentity(Database::connect($DB)))->linked($userId)) {
                     throw new FileManagerException('Já existe uma conta Google vinculada.', 409);
                 }
@@ -314,10 +316,107 @@ try {
                     'enabled' => GoogleIdentity::config() !== null]);
                 break;
             }
-            googlePassword($auth, $userId, jsonPost());
+            confirmAccountPassword($auth, $userId, jsonPost());
             $google->unlink($userId);
             unset($_SESSION['googleFlow'], $_SESSION['googleDrive']);
             echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'microsoftStart': {
+            $config = MicrosoftIdentity::config();
+            if ($config === null) throw new FileManagerException('Configure o login da Microsoft primeiro.', 404);
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || $userId !== null) {
+                throw new FileManagerException('Use o menu da conta para vincular a Microsoft.', 400);
+            }
+            unset($_SESSION['totpAuth']);
+            header('Location: ' . MicrosoftIdentity::begin($config, null), true, 303);
+            break;
+        }
+
+        case 'microsoftAccount':
+        case 'oneDriveAccess': {
+            needLogin();
+            $config = MicrosoftIdentity::config();
+            if ($config === null) throw new FileManagerException('Configure a integração com Microsoft primeiro.', 404);
+            $db = Database::connect($DB);
+            $microsoft = new MicrosoftIdentity($db);
+            $linked = $microsoft->linked($userId) !== null;
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                echo json_encode(['ok' => true, 'linked' => $linked,
+                    'connected' => $linked && OneDrive::authorization($userId, $db, $config) !== null]);
+                break;
+            }
+            $data = jsonPost();
+            $operation = $data['operation'] ?? null;
+            if ($action === 'microsoftAccount') {
+                confirmAccountPassword($auth, $userId, $data);
+                if ($operation === 'unlink' && $linked) {
+                    $microsoft->unlink($userId);
+                    unset($_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
+                    echo json_encode(['ok' => true]);
+                    break;
+                }
+                if ($operation === 'link' && !$linked) {
+                    echo json_encode(['ok' => true, 'url' => MicrosoftIdentity::begin($config, $userId)]);
+                    break;
+                }
+            } else {
+                if ($operation === 'disconnect') {
+                    unset($_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
+                    echo json_encode(['ok' => true]);
+                    break;
+                }
+                if ($operation === 'connect' && $linked) {
+                    echo json_encode(['ok' => true, 'url' => MicrosoftIdentity::begin($config, $userId, true)]);
+                    break;
+                }
+            }
+            throw new FileManagerException('A operação não está disponível para o estado atual da conta Microsoft.', 409);
+        }
+
+        case 'microsoftCallback': {
+            header('Referrer-Policy: no-referrer');
+            try {
+                $config = MicrosoftIdentity::config();
+                if ($config === null) throw new FileManagerException('O login da Microsoft ainda não foi configurado.', 404);
+                $identity = MicrosoftIdentity::complete($config, $userId, $_GET);
+                $microsoft = new MicrosoftIdentity(Database::connect($DB));
+                $subject = $identity['subject'];
+                if ($userId !== null && $auth->validateSession() !== $userId) {
+                    throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+                }
+                if (isset($identity['drive'])) {
+                    if ($userId === null || $microsoft->linked($userId) !== $subject) {
+                        throw new FileManagerException('Autorize o OneDrive com a conta Microsoft já vinculada.', 403);
+                    }
+                    $_SESSION['oneDrive'] = $identity['drive'];
+                    $_SESSION['microsoftNotice'] = ['text' => 'OneDrive disponível na raiz virtual.', 'error' => false];
+                } elseif ($userId !== null) {
+                    try {
+                        $microsoft->link($userId, $subject);
+                    } catch (PDOException $e) {
+                        if ((string)$e->getCode() !== '23000') throw $e;
+                        throw new FileManagerException('Uma das contas já está vinculada.', 409);
+                    }
+                    $_SESSION['microsoftNotice'] = ['text' => 'Conta Microsoft vinculada.', 'error' => false];
+                } else {
+                    $owner = $microsoft->owner($subject);
+                    $account = $owner === null ? null : $auth->activeIdentity($owner);
+                    if ($account === null) {
+                        throw new FileManagerException('Entre com sua conta local e vincule a Microsoft no menu da conta.', 403);
+                    }
+                    if (beginSignIn($auth, $DB, $account)) {
+                        $_SESSION['totpAuth']['microsoftSubject'] = $subject;
+                    }
+                }
+            } catch (Throwable $e) {
+                $_SESSION['microsoftNotice'] = [
+                    'text' => $e instanceof FileManagerException ? $e->getMessage() : 'Falha ao confirmar a conta Microsoft.',
+                    'error' => true,
+                ];
+            }
+            header('Location: ../index.html', true, 303);
             break;
         }
 
@@ -337,6 +436,11 @@ try {
                 && !(new GoogleIdentity(Database::connect($DB)))->matches((int)$identity['id'], $pending['googleSubject'])) {
                 unset($_SESSION['totpAuth']);
                 throw new FileManagerException('O vínculo com o Google foi removido. Entre novamente.', 401);
+            }
+            if (isset($pending['microsoftSubject'])
+                && (new MicrosoftIdentity(Database::connect($DB)))->linked((int)$identity['id']) !== $pending['microsoftSubject']) {
+                unset($_SESSION['totpAuth']);
+                throw new FileManagerException('O vínculo com a Microsoft foi removido. Entre novamente.', 401);
             }
             $totp = new TwoFactor(Database::connect($DB));
             $code = is_string($data['code'] ?? null) ? $data['code'] : '';
@@ -450,7 +554,8 @@ try {
         case 'me': {
             $googleStatus = GoogleIdentity::configuration()['status'];
             $notice = $_SESSION['googleNotice'] ?? null;
-            unset($_SESSION['googleNotice']);
+            $microsoftNotice = $_SESSION['microsoftNotice'] ?? null;
+            unset($_SESSION['googleNotice'], $_SESSION['microsoftNotice']);
             echo json_encode([
                 'ok'    => true,
                 'user'  => Auth::username(),
@@ -458,6 +563,8 @@ try {
                 'googleEnabled' => $googleStatus === 'ready',
                 'googleStatus' => $googleStatus,
                 'googleNotice' => $notice,
+                'microsoftEnabled' => MicrosoftIdentity::config() !== null,
+                'microsoftNotice' => $microsoftNotice,
                 'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
             ]);
             break;
@@ -790,6 +897,10 @@ try {
             if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
                 $locs[] = GoogleDrive::mount($authorization);
             }
+            $microsoftConfig = MicrosoftIdentity::config();
+            if ($microsoftConfig !== null && OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig) !== null) {
+                $locs[] = OneDrive::mount();
+            }
             echo json_encode(['ok' => true, 'locations' => $locs]);
             break;
         }
@@ -820,6 +931,10 @@ try {
                 if (GoogleIdentity::config() !== null && ($authorization = GoogleDrive::authorization($userId, Database::connect($DB))) !== null) {
                     $mounts[] = GoogleDrive::mount($authorization);
                 }
+                $microsoftConfig = MicrosoftIdentity::config();
+                if ($microsoftConfig !== null && OneDrive::authorization($userId, Database::connect($DB), $microsoftConfig) !== null) {
+                    $mounts[] = OneDrive::mount();
+                }
                 foreach ($mounts as $mount) {
                     $items[] = [
                         'name' => $mount['name'], 'vpath' => '/' . $mount['id'], 'isDir' => true,
@@ -830,7 +945,11 @@ try {
                 echo json_encode(['ok' => true, 'vpath' => '/', 'items' => $items, 'virtualRoot' => true]);
                 break;
             }
-            if (GoogleDrive::contains($vpath)) {
+            if (OneDrive::contains($vpath)) {
+                $oneDrive = OneDrive::open($userId, Database::connect($DB));
+                session_write_close();
+                echo json_encode(['ok' => true, 'remote' => true] + $oneDrive->listing($vpath));
+            } elseif (GoogleDrive::contains($vpath)) {
                 $drive = GoogleDrive::open($userId, Database::connect($DB));
                 session_write_close();
                 echo json_encode(['ok' => true, 'remote' => true] + $drive->listing($vpath));
@@ -926,6 +1045,9 @@ try {
             $to = $data['to'] ?? null;
             if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
                 throw new FileManagerException('Informe a origem e a pasta de destino.', 400);
+            }
+            if (OneDrive::contains($from) || OneDrive::contains($to)) {
+                throw new FileManagerException('Use o download para salvar arquivos do OneDrive nesta versão.', 403);
             }
             $fromDrive = GoogleDrive::contains($from);
             $toDrive = GoogleDrive::contains($to);
@@ -1111,7 +1233,11 @@ try {
         case 'download': {
             needLogin();
             $path = (string)($_GET['path'] ?? '');
-            if (GoogleDrive::contains($path)) {
+            if (OneDrive::contains($path)) {
+                $oneDrive = OneDrive::open($userId, Database::connect($DB));
+                session_write_close();
+                $oneDrive->download($path);
+            } elseif (GoogleDrive::contains($path)) {
                 $drive = GoogleDrive::open($userId, Database::connect($DB));
                 session_write_close();
                 $drive->download($path);

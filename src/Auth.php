@@ -67,7 +67,7 @@ class Auth
     {
         self::startSession();
         session_regenerate_id(true);
-        unset($_SESSION['totpAuth'], $_SESSION['totpSetup'], $_SESSION['googleDrive']);
+        unset($_SESSION['totpAuth'], $_SESSION['totpSetup'], $_SESSION['googleDrive'], $_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
         $_SESSION['userID'] = (int)$user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['isAdmin'] = (bool)$user['is_admin'];
@@ -92,7 +92,7 @@ class Auth
         $identity = $this->activeIdentity($id);
         if ($identity === null || (int)$identity['session_version'] !== (int)($_SESSION['userVersion'] ?? 0)) {
             unset($_SESSION['userID'], $_SESSION['username'], $_SESSION['isAdmin'], $_SESSION['userVersion'],
-                $_SESSION['totpAuth'], $_SESSION['totpSetup'], $_SESSION['googleDrive']);
+                $_SESSION['totpAuth'], $_SESSION['totpSetup'], $_SESSION['googleDrive'], $_SESSION['oneDrive'], $_SESSION['microsoftFlow']);
             return null;
         }
         return $id;

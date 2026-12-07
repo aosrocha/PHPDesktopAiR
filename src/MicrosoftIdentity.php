@@ -1,0 +1,194 @@
+<?php
+declare(strict_types=1);
+
+final class MicrosoftIdentity
+{
+    private const LOGIN = 'https://login.microsoftonline.com/';
+    private const GRAPH = 'https://graph.microsoft.com/v1.0';
+
+    public static function config(): ?array
+    {
+        $file = __DIR__ . '/../config/microsoft.local.php';
+        if (!is_file($file) || !function_exists('curl_init')) return null;
+        try {
+            $config = require $file;
+        } catch (Throwable) {
+            return null;
+        }
+        if (!is_array($config) || !is_string($config['client_id'] ?? null)
+            || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $config['client_id'])
+            || !is_string($config['client_secret'] ?? null) || trim($config['client_secret']) === ''
+            || !is_string($config['redirect_uri'] ?? null)
+            || !filter_var($config['redirect_uri'], FILTER_VALIDATE_URL)) return null;
+        $config['authority'] ??= 'consumers';
+        if (!in_array($config['authority'], ['consumers', 'common'], true)) return null;
+        $url = parse_url($config['redirect_uri']);
+        if (isset($url['query']) || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])
+            || !str_ends_with($url['path'] ?? '', '/api/microsoft-callback.php')
+            || ($url['scheme'] !== 'https' && !($url['scheme'] === 'http' && $url['host'] === 'localhost'))) return null;
+        return $config;
+    }
+
+    private static function base64Url(string $bytes): string
+    {
+        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    public static function begin(array $config, ?int $owner, bool $drive = false): string
+    {
+        $state = self::base64Url(random_bytes(32));
+        $verifier = self::base64Url(random_bytes(32));
+        $_SESSION['microsoftFlow'] = ['state' => $state, 'verifier' => $verifier, 'owner' => $owner,
+            'drive' => $drive, 'expires' => time() + 300];
+        return self::LOGIN . $config['authority'] . '/oauth2/v2.0/authorize?' . http_build_query([
+            'client_id' => $config['client_id'],
+            'redirect_uri' => $config['redirect_uri'],
+            'response_type' => 'code',
+            'response_mode' => 'query',
+            'scope' => 'https://graph.microsoft.com/User.Read' . ($drive ? ' https://graph.microsoft.com/Files.Read' : ''),
+            'state' => $state,
+            'code_challenge' => self::base64Url(hash('sha256', $verifier, true)),
+            'code_challenge_method' => 'S256',
+            'prompt' => 'select_account',
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public static function complete(array $config, ?int $owner, array $query): array
+    {
+        $flow = $_SESSION['microsoftFlow'] ?? null;
+        unset($_SESSION['microsoftFlow']);
+        if (!$flow || $flow['owner'] !== $owner || $flow['expires'] < time()
+            || !is_string($query['state'] ?? null) || !hash_equals($flow['state'], $query['state'])
+            || !is_string($query['code'] ?? null) || $query['code'] === '' || strlen($query['code']) > 8192) {
+            throw new FileManagerException('A confirmação da Microsoft foi cancelada, é inválida ou expirou.', 400);
+        }
+        $tokens = self::request(self::LOGIN . $config['authority'] . '/oauth2/v2.0/token', $config, [
+            CURLOPT_POSTFIELDS => http_build_query([
+                'client_id' => $config['client_id'],
+                'client_secret' => $config['client_secret'],
+                'redirect_uri' => $config['redirect_uri'],
+                'grant_type' => 'authorization_code',
+                'code' => $query['code'],
+                'code_verifier' => $flow['verifier'],
+            ]),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
+        ]);
+        $token = $tokens['access_token'] ?? null;
+        if (!is_string($token) || !preg_match('#^[A-Za-z0-9._~+/-]+=*$#D', $token)) {
+            throw new FileManagerException('A Microsoft não confirmou a conta.', 502);
+        }
+        $profile = self::graph($config, $token, '/me?%24select=id');
+        $subject = $profile['id'] ?? null;
+        if (!is_string($subject) || !preg_match('/^[A-Za-z0-9_.!-]{1,128}$/D', $subject)) {
+            throw new FileManagerException('A Microsoft não retornou um identificador de conta válido.', 502);
+        }
+        $subject = hash('sha256', $subject);
+        $result = ['subject' => $subject];
+        if ($flow['drive']) {
+            $scope = strtolower((string)($tokens['scope'] ?? ''));
+            $scopes = array_map(static fn(string $value): string => str_replace('https://graph.microsoft.com/', '', $value), explode(' ', $scope));
+            if (!in_array('files.read', $scopes, true)) {
+                throw new FileManagerException('Conceda a permissão de leitura do OneDrive.', 403);
+            }
+            $result['drive'] = ['owner' => $owner, 'subject' => $subject, 'token' => $token,
+                'client' => $config['client_id'],
+                'expires' => time() + max(0, min(3600, (int)($tokens['expires_in'] ?? 0) - 30))];
+        }
+        return $result;
+    }
+
+    public static function graph(array $config, string $token, string $resource): array
+    {
+        $url = str_starts_with($resource, '/') ? self::GRAPH . $resource : $resource;
+        $parts = parse_url($url);
+        if (($parts['scheme'] ?? '') !== 'https' || ($parts['host'] ?? '') !== 'graph.microsoft.com'
+            || !str_starts_with($parts['path'] ?? '', '/v1.0/')
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment'])) {
+            throw new FileManagerException('Endereço do Microsoft Graph inválido.', 502);
+        }
+        return self::request($url, $config, [
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Accept: application/json'],
+        ]);
+    }
+
+    private static function request(string $url, array $config, array $options): array
+    {
+        $ca = $config['ca_file'] ?? '';
+        if (!is_string($ca) || ($ca !== '' && (!is_file($ca) || !is_readable($ca)))) {
+            throw new FileManagerException('A Microsoft não pôde usar o pacote PEM definido em ca_file.', 502);
+        }
+        if ($ca !== '') $options[CURLOPT_CAINFO] = $ca;
+        $curl = curl_init($url);
+        $body = '';
+        try {
+            curl_setopt_array($curl, $options + [
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 15,
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
+                    if (strlen($body) + strlen($chunk) > 2 * 1024 * 1024) return 0;
+                    $body .= $chunk;
+                    return strlen($chunk);
+                },
+            ]);
+            if (curl_exec($curl) === false) {
+                $code = curl_errno($curl);
+                $detail = in_array($code, [60, 77], true)
+                    ? 'Confira o pacote de certificados em ca_file ou curl.cainfo.'
+                    : 'O PHP não conseguiu se comunicar com a Microsoft.';
+                throw new FileManagerException("Microsoft: $detail (cURL $code)", 502);
+            }
+            $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            $result = json_decode($body, true);
+            if ($status !== 200 || !is_array($result)) {
+                $detail = match ($status) {
+                    401 => 'Confira o segredo do aplicativo ou autorize a conta novamente.',
+                    403 => 'A conta ou as permissões delegadas da Microsoft bloqueiam a operação.',
+                    404 => 'O item ou o OneDrive da conta não está disponível.',
+                    429 => 'A Microsoft limitou as solicitações. Aguarde e tente novamente.',
+                    default => 'Confira o registro do aplicativo, o segredo e a URL de retorno no Microsoft Entra.',
+                };
+                throw new FileManagerException("Microsoft: $detail (HTTP $status)", 502);
+            }
+            return $result;
+        } finally {
+            curl_close($curl);
+        }
+    }
+
+    public function __construct(private PDO $db)
+    {
+        $db->exec('CREATE TABLE IF NOT EXISTS microsoft_identities (
+            user_id BIGINT PRIMARY KEY, subject VARCHAR(128) NOT NULL UNIQUE
+        )');
+    }
+
+    public function owner(string $subject): ?int
+    {
+        $st = $this->db->prepare('SELECT user_id FROM microsoft_identities WHERE subject = ?');
+        $st->execute([$subject]);
+        $owner = $st->fetchColumn();
+        return $owner === false ? null : (int)$owner;
+    }
+
+    public function linked(int $id): ?string
+    {
+        $st = $this->db->prepare('SELECT subject FROM microsoft_identities WHERE user_id = ?');
+        $st->execute([$id]);
+        $subject = $st->fetchColumn();
+        return $subject === false ? null : $subject;
+    }
+
+    public function link(int $id, string $subject): void
+    {
+        $this->db->prepare('INSERT INTO microsoft_identities (user_id, subject) VALUES (?, ?)')->execute([$id, $subject]);
+    }
+
+    public function unlink(int $id): void
+    {
+        $this->db->prepare('DELETE FROM microsoft_identities WHERE user_id = ?')->execute([$id]);
+    }
+}

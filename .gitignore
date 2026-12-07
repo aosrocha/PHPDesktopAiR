@@ -8,3 +8,4 @@
 /config/media-ads.json
 /config/.settings-*
 /config/google.local.php
+/config/microsoft.local.php

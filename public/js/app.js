@@ -177,7 +177,7 @@ const state = {
 };
 
 // ---------- render ----------
-const driveNames = new Map();
+const remoteFolderNames = new Map();
 
 function renderBreadcrumbs() {
   const bc = $('#breadcrumbs');
@@ -186,7 +186,7 @@ function renderBreadcrumbs() {
   let acc = '';
   for (const p of parts) {
     acc += '/' + p;
-    const name = driveNames.get(acc) || state.locations.find(l => l.id === p)?.name || decodeURIComponent(p);
+    const name = remoteFolderNames.get(acc) || state.locations.find(l => l.id === p)?.name || decodeURIComponent(p);
     html += ` / <a data-vpath="${esc(acc)}">${esc(name)}</a>`;
   }
   bc.innerHTML = html;
@@ -504,7 +504,7 @@ function openContextPanel(entries, title, trigger, x, y) {
 }
 
 function itemCanTransfer(item, action) {
-  if (item.readable === false) return false;
+  if (item.readable === false || item.transferSupported === false) return false;
   if (action === 'move') return item.writable !== false && item.canMove !== false;
   return item.canCopy !== false || item.canStream === true || Boolean(item.remote && item.isDir);
 }
@@ -788,7 +788,7 @@ function describeCurrentFolder() {
   const location = listing?.loc || state.locations.find(entry => entry.id === id);
   const items = listing?.items;
   return {
-    name: path === '/' ? 'Raiz virtual' : driveNames.get(path) || (path === '/' + id ? location?.name : null) || path.split('/').at(-1),
+    name: path === '/' ? 'Raiz virtual' : remoteFolderNames.get(path) || (path === '/' + id ? location?.name : null) || path.split('/').at(-1),
     vpath: path,
     isDir: true,
     mount: location,
@@ -936,9 +936,9 @@ async function navigate(vpath) {
     const playlistButton = $('#btnPlaylist');
     playlistButton.classList.add('hidden');
     playlistButton.onclick = null;
-    if (vpath === '/~google-drive' || vpath.startsWith('/~google-drive/')) {
+    if (/^\/(?:~google-drive|~onedrive)(?:\/|$)/.test(vpath)) {
       for (const item of data.items) {
-        if (item.isDir) driveNames.set(item.vpath, item.name);
+        if (item.isDir) remoteFolderNames.set(item.vpath, item.name);
       }
     }
     renderBreadcrumbs();
@@ -1670,8 +1670,17 @@ function renderGoogleLogin(enabled, status) {
   hint.textContent = enabled ? '' : messages.get(status) || 'O servidor não informou se o login com Google está disponível.';
 }
 
+function renderMicrosoftLogin(enabled) {
+  $('#microsoftLogin').classList.toggle('hidden', !enabled);
+  $('#microsoftLoginDisabled').classList.toggle('hidden', enabled);
+  const hint = $('#microsoftLoginStatus');
+  hint.classList.toggle('hidden', enabled);
+  hint.textContent = enabled ? '' : 'Para ativar, confira config/microsoft.local.php e a extensão cURL do PHP.';
+}
+
 function showLoginFactor(active) {
   $('#googleLoginOptions').classList.toggle('hidden', active);
+  $('#microsoftLoginOptions').classList.toggle('hidden', active);
   $('#loginPasswordFields').classList.toggle('hidden', active);
   $('#loginFactorFields').classList.toggle('hidden', !active);
   $('#loginFactorCancel').classList.toggle('hidden', !active);
@@ -1943,6 +1952,68 @@ function readAvatar(file) {
   });
 }
 
+$('#btnMicrosoftAccount').onclick = async () => {
+  try {
+    const { linked } = await api('microsoftAccount');
+    openModal('Conta Microsoft', `
+      <p>${linked ? 'Esta conta está vinculada à Microsoft.' : 'Vincule sua conta Outlook.com ou Hotmail para entrar com Microsoft.'}</p>
+      <label for="microsoftPassword">Senha atual do PHPFileMan</label>
+      <input id="microsoftPassword" type="password" autocomplete="current-password" required>
+    `, async () => {
+      const input = $('#microsoftPassword');
+      if (!input.reportValidity()) return true;
+      const { url } = await api('microsoftAccount', {
+        method: 'POST', data: { operation: linked ? 'unlink' : 'link', password: input.value },
+      });
+      if (!linked) {
+        location.assign(url);
+        return true;
+      }
+      await refreshOneDriveLocations();
+      toast('Conta Microsoft desvinculada.');
+      return false;
+    }, linked ? 'Desvincular' : 'Vincular');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
+async function refreshOneDriveLocations() {
+  for (const path of remoteFolderNames.keys()) {
+    if (path.startsWith('/~onedrive/')) remoteFolderNames.delete(path);
+  }
+  if (state.path === '/~onedrive' || state.path.startsWith('/~onedrive/')) state.path = '/';
+  await refreshAll();
+}
+
+$('#btnOneDrive').onclick = async () => {
+  try {
+    const { linked, connected } = await api('oneDriveAccess');
+    if (!linked) {
+      openModal('OneDrive', '<p>Vincule sua conta em <strong>Conta Microsoft</strong> para autorizar o OneDrive.</p>',
+        () => false, 'Fechar');
+      return;
+    }
+    openModal('OneDrive', connected
+      ? '<p>O OneDrive está na raiz virtual. A permissão de leitura vale para a sessão atual.</p>'
+      : '<p>Autorize a leitura do OneDrive da conta Microsoft vinculada para navegar e baixar seus arquivos.</p>',
+    async () => {
+      const { url } = await api('oneDriveAccess', {
+        method: 'POST', data: { operation: connected ? 'disconnect' : 'connect' },
+      });
+      if (!connected) {
+        location.assign(url);
+        return true;
+      }
+      await refreshOneDriveLocations();
+      toast('OneDrive desconectado desta sessão.');
+      return false;
+    }, connected ? 'Desconectar' : 'Autorizar leitura');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
 $('#btnGoogleDrive').onclick = async () => {
   try {
     const { linked, connected, access } = await api('googleDriveAccess');
@@ -1971,7 +2042,7 @@ $('#btnGoogleDrive').onclick = async () => {
       $('#disconnectDrive').onclick = async () => {
         try {
           await api('googleDriveAccess', { method: 'POST', data: { operation: 'disconnect' } });
-          driveNames.clear();
+          remoteFolderNames.clear();
           if (state.path === '/~google-drive' || state.path.startsWith('/~google-drive/')) state.path = '/';
           closeModal();
           await refreshAll();
@@ -2190,6 +2261,8 @@ async function bootApp() {
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
     $('#btnGoogleDrive').classList.toggle('hidden', !me.googleEnabled);
+    $('#btnMicrosoftAccount').classList.toggle('hidden', !me.microsoftEnabled);
+    $('#btnOneDrive').classList.toggle('hidden', !me.microsoftEnabled);
     try {
       const { profile, avatar, google } = await api('ownProfile');
       account.profile = profile;
@@ -2208,20 +2281,23 @@ async function bootApp() {
   try {
     const me = await api('me');
     renderGoogleLogin(me.googleEnabled === true, me.googleStatus);
+    renderMicrosoftLogin(me.microsoftEnabled === true);
+    const notice = me.microsoftNotice || me.googleNotice;
     if (me.user) {
       state.isAdmin = me.isAdmin;
       await bootApp();
-      if (me.googleNotice) toast(me.googleNotice.text, me.googleNotice.error);
+      if (notice) toast(notice.text, notice.error);
     } else {
       showLogin();
       showLoginFactor(me.requiresSecondFactor);
-      if (me.googleNotice) {
-        $('#loginError').textContent = me.googleNotice.text;
+      if (notice) {
+        $('#loginError').textContent = notice.text;
         $('#loginError').classList.remove('hidden');
       }
     }
   } catch {
     renderGoogleLogin(false);
+    renderMicrosoftLogin(false);
     showLogin();
   }
 })();

@@ -27,6 +27,11 @@
       <button id="googleLoginDisabled" type="button" class="btn google-login" aria-describedby="googleLoginStatus" disabled>Entrar com Google</button>
       <p id="googleLoginStatus" class="muted small" role="status">Verificando a disponibilidade do login com Google…</p>
     </div>
+    <div id="microsoftLoginOptions">
+      <a id="microsoftLogin" class="btn google-login hidden" href="api/index.php?action=microsoftStart">Entrar com Microsoft</a>
+      <button id="microsoftLoginDisabled" type="button" class="btn google-login" aria-describedby="microsoftLoginStatus" disabled>Entrar com Microsoft</button>
+      <p id="microsoftLoginStatus" class="muted small" role="status">Verificando a disponibilidade do login com Microsoft…</p>
+    </div>
     <div id="loginError" class="error hidden"></div>
     <p class="muted small">Padrão: admin / admin123</p>
   </form>
@@ -69,6 +74,8 @@
         <summary class="btn"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
         <div class="toolbar-menu-items">
           <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+          <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
+          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/146-computacao-em-nuvem.png" width="20" height="20" alt=""> OneDrive</button>
           <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/146-computacao-em-nuvem.png" width="20" height="20" alt=""> Google Drive</button>
           <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
           <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
@@ -120,6 +127,6 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/app.js?v=cross-location-transfer"></script>
+<script src="js/app.js?v=microsoft-onedrive"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ final class SqliteImport
         'user_profiles' => 'user_id,full_name,email,mobile,whatsapp',
         'user_avatars' => 'user_id,image',
         'google_identities' => 'user_id,subject,picture,use_picture',
+        'microsoft_identities' => 'user_id,subject',
         'access_groups' => 'id,name',
         'access_group_users' => 'group_id,user_id',
         'group_locations' => 'location_id',

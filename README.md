@@ -465,3 +465,35 @@ a contagem de itens visíveis na listagem.
 
 Os locais e as subpastas da árvore lateral também abrem o menu de contexto
 com as ações da pasta clicada.
+
+## Conta Microsoft e OneDrive
+
+1. No **Microsoft Entra → Registros de aplicativo**, crie um aplicativo
+   que aceite **contas pessoais da Microsoft** (Outlook.com ou Hotmail).
+   Se for usar também contas corporativas ou escolares, escolha o tipo que
+   aceita contas pessoais e organizacionais.
+2. Em **Autenticação**, adicione a plataforma **Web** e cadastre a URI
+   `http://localhost/PHPFileMan/public/api/microsoft-callback.php`.
+   Ajuste a porta e o caminho à instalação e abra o PHPFileMan por esse
+   mesmo endereço de origem. Use a URI de retorno sem parâmetros.
+3. Em **Permissões de API → Microsoft Graph → Permissões delegadas**,
+   adicione `User.Read` para o login e `Files.Read` para o OneDrive. Em
+   **Certificados e segredos**, crie um segredo do cliente e use o **valor**
+   do segredo.
+4. Copie `config/microsoft.example.php` para `config/microsoft.local.php`
+   e preencha `client_id`, `client_secret` e `redirect_uri`. Deixe
+   `authority` como `consumers` para contas pessoais ou use `common` se
+   registrou o aplicativo para contas pessoais e organizacionais. Se o PHP
+   do LampRabit precisar de um pacote CA, informe o caminho PEM em `ca_file`.
+5. Entre com a conta local e faça o vínculo em **Menu da conta → Conta
+   Microsoft**, confirmando a senha local. Depois, teste **Entrar com
+   Microsoft**. O segundo fator do PHPFileMan continua valendo quando ativo.
+6. Em **Menu da conta → OneDrive → Autorizar leitura**, escolha a mesma
+   conta Microsoft. A pasta **OneDrive** aparece na raiz virtual e permite
+   navegar e baixar arquivos. A autorização é separada do login e fica
+   na sessão por até uma hora. Esta versão monta o OneDrive em modo RO.
+
+Se a conta MySQL do PHP não tiver permissão de criar tabelas, crie
+`microsoft_identities` a partir de `database/mysql.sql` antes do vínculo.
+
+[Documentação de URIs de retorno no Microsoft Entra](https://learn.microsoft.com/entra/identity-platform/reply-url)
