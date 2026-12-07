@@ -220,6 +220,8 @@ async function renderTree() {
       <span class="grow">${esc(loc.name)}</span>
       ${badges.map(b => `<span class="badge">${esc(b)}</span>`).join('')}`;
     node.onclick = () => navigate('/' + loc.id);
+    bindTreeContext(node, { name: loc.name, vpath: '/' + loc.id, isDir: true, mount: loc,
+      writable: loc.access === 'RW', remote: loc.type !== 'local' });
     li.appendChild(node);
 
     // expande o local atual mostrando subpastas de nível 1
@@ -234,6 +236,7 @@ async function renderTree() {
           sn.className = 'node' + (state.path === it.vpath ? ' active' : '');
           sn.innerHTML = `<span>${folderIcon(it.name, it.icon)}</span><span class="grow">${esc(it.name)}</span>`;
           sn.onclick = (ev) => { ev.stopPropagation(); navigate(it.vpath); };
+          bindTreeContext(sn, it);
           sub.appendChild(sn);
           ul.appendChild(sub);
         }
@@ -358,12 +361,9 @@ function contextActions(it, atRoot) {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
-  if (!it.remote && !atRoot && it.readable !== false) {
-    actions.push(['copy', 'Copiar'], ['copyTo', 'Copiar para…']);
-    if (it.writable !== false) actions.push(['cut', 'Recortar'], ['moveTo', 'Mover para…']);
-  }
-  if (fileClipboard && (atRoot ? it.mount?.type === 'local' && it.mount.access === 'RW' :
-    it.isDir && !it.remote && it.writable !== false)) {
+  if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar'], ['copyTo', 'Copiar para…']);
+  if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar'], ['moveTo', 'Mover para…']);
+  if (fileClipboard && it.isDir && it.writable !== false && it.canReceive !== false && canTransferTo(fileClipboard.paths, it.vpath)) {
     actions.push(['pasteInto', 'Colar nesta pasta']);
   }
   if (!atRoot && canEditImage(it)) actions.push(['editImage', 'Editar imagem', '112-lapis.png']);
@@ -503,9 +503,40 @@ function openContextPanel(entries, title, trigger, x, y) {
   contextButtons(itemContextMenu)[0]?.focus({ preventScroll: true });
 }
 
+function itemCanTransfer(item, action) {
+  if (item.readable === false || (item.remote && item.writable === false)) return false;
+  if (action === 'move') return item.writable !== false && item.canMove !== false;
+  return item.canCopy !== false;
+}
+
+function transferGroup(path) {
+  const id = path.split('/')[1];
+  if (id === '~google-drive' || /^webdav-[a-f0-9]{24}$/.test(id)) return id;
+  return 'local';
+}
+
+function canTransferTo(paths, destination) {
+  return destination !== '/' && paths.every(path =>
+    transferGroup(path) === transferGroup(destination) &&
+    destination !== path && !destination.startsWith(path + '/'));
+}
+
+function transferRoots(paths) {
+  return state.locations.filter(location => location.access === 'RW' &&
+    canTransferTo(paths, '/' + location.id));
+}
+
+function transferFolders(listing) {
+  return listing.items.filter(item => item.isDir && item.readable !== false);
+}
+
+function destinationWritable(listing) {
+  return listing.remote ? listing.writable === true : listing.loc?.access === 'RW';
+}
+
 function transferDestinations(action, source) {
   const verb = action === 'move' ? 'Mover' : 'Copiar';
-  const allowed = path => path !== source && !path.startsWith(source + '/');
+  const allowed = path => canTransferTo([source], path);
   function folder(name, path) {
     if (!allowed(path)) return { label: name, icon: '028-pasta.png', disabled: true };
     return {
@@ -513,10 +544,11 @@ function transferDestinations(action, source) {
       icon: '028-pasta.png',
       async children() {
         const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
-        const subfolders = listing.items.filter(item => item.isDir && !item.remote && item.readable !== false && item.writable !== false);
+        const subfolders = transferFolders(listing);
         return [
           {
             label: `${verb} aqui`,
+            disabled: !destinationWritable(listing),
             run: () => { closeItemContextMenu(true); transferFiles(action, [source], path); },
           },
           ...subfolders.map(item => folder(item.name, item.vpath)),
@@ -524,19 +556,48 @@ function transferDestinations(action, source) {
       },
     };
   }
-  const roots = state.locations.filter(location => location.type === 'local' && location.access === 'RW');
+  const roots = transferRoots([source]);
   return roots.length ? roots.map(location => folder(location.name, '/' + location.id))
     : [{ label: 'Nenhum local disponível para gravação.', disabled: true }];
 }
 
-function openItemContextMenu(it, trigger, x, y) {
-  const entries = contextActions(it, state.path === '/').map(([op, label, icon]) => {
+function openItemContextMenu(it, trigger, x, y, tree = false) {
+  const entries = contextActions(it, Boolean(it.mount)).map(([op, label, icon]) => {
     if (op === 'copyTo' || op === 'moveTo') {
       return { label, icon, children: () => transferDestinations(op === 'moveTo' ? 'move' : 'copy', it.vpath) };
     }
     return { label, icon, danger: op === 'delete', run: () => { closeItemContextMenu(true); itemOp(op, it); } };
   });
+  if (tree) {
+    entries.push(...folderContextEntries(it).filter(entry => !['Propriedades', 'Colar'].includes(entry.label)));
+  }
   openContextPanel(entries, `Ações para ${it.name}`, trigger, x, y);
+}
+
+function bindTreeContext(node, item) {
+  node.tabIndex = 0;
+  node.setAttribute('role', 'button');
+  node.setAttribute('aria-haspopup', 'menu');
+  node.setAttribute('aria-keyshortcuts', 'Shift+F10 ContextMenu');
+  function openAtNode() {
+    const { left, bottom } = node.getBoundingClientRect();
+    openItemContextMenu(item, node, left, bottom, true);
+  }
+  node.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.clientX || event.clientY) openItemContextMenu(item, node, event.clientX, event.clientY, true);
+    else openAtNode();
+  });
+  node.addEventListener('keydown', event => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      openAtNode();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      navigate(item.vpath);
+    }
+  });
 }
 
 function contextKeydown(event) {
@@ -590,12 +651,12 @@ function refreshTransferActions() {
   const selected = [...document.querySelectorAll('#listing tbody input:checked')];
   const canCopy = state.path !== '/' && selected.length > 0 &&
     selected.every(input => input.dataset.copy === 'true');
-  const canMove = canCopy && selected.every(input => input.dataset.move === 'true');
+  const canMove = state.path !== '/' && selected.length > 0 && selected.every(input => input.dataset.move === 'true');
   $('#btnCopyItems').disabled = !canCopy;
   $('#btnCutItems').disabled = !canMove;
   $('#btnCopyTo').disabled = !canCopy;
   $('#btnMoveTo').disabled = !canMove;
-  $('#btnPasteItems').disabled = !fileClipboard || !currentFolderAcceptsTransfer || transferRunning;
+  $('#btnPasteItems').disabled = !fileClipboard || !currentFolderAcceptsTransfer || !canTransferTo(fileClipboard.paths, state.path) || transferRunning;
   $('#btnPasteItems').textContent = fileClipboard ? `Colar (${fileClipboard.paths.length})` : 'Colar';
 }
 
@@ -639,7 +700,7 @@ async function transferFiles(action, paths, destination) {
 
 async function pasteFiles(destination = state.path) {
   const clipboard = fileClipboard;
-  if (!clipboard || transferRunning) return;
+  if (!clipboard || transferRunning || !canTransferTo(clipboard.paths, destination)) return;
   const failed = await transferFiles(clipboard.action, clipboard.paths, destination);
   if (clipboard.action === 'move' && fileClipboard === clipboard) {
     fileClipboard = failed.length ? { action: clipboard.action, paths: failed } : null;
@@ -650,7 +711,7 @@ async function pasteFiles(destination = state.path) {
 function openTransferDestination(action, paths) {
   if (!paths.length || transferRunning) return;
   const title = action === 'move' ? 'Mover para' : 'Copiar para';
-  const roots = state.locations.filter(location => location.type === 'local' && location.access === 'RW');
+  const roots = transferRoots(paths);
   let destination = null;
   let pending = [...paths];
   openModal(title, `
@@ -681,7 +742,7 @@ function openTransferDestination(action, paths) {
     choose.type = 'button';
     choose.className = 'btn link';
     choose.textContent = 'Selecionar esta pasta';
-    choose.disabled = paths.some(source => path === source || path.startsWith(source + '/'));
+    choose.disabled = true;
     choose.onclick = () => {
       destination = path;
       label.textContent = `Destino: ${displayPath}`;
@@ -691,12 +752,13 @@ function openTransferDestination(action, paths) {
     let loaded = false;
     details.append(title, choose, children);
     details.addEventListener('toggle', async () => {
-      if (!details.open || loaded) return;
+      if (!details.open || loaded || !canTransferTo(paths, path)) return;
       loaded = true;
       children.textContent = 'Carregando…';
       try {
         const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
-        const folders = listing.items.filter(item => item.isDir && !item.remote && item.readable !== false && item.writable !== false);
+        choose.disabled = !destinationWritable(listing);
+        const folders = transferFolders(listing);
         children.replaceChildren(...folders.map(item => folderNode(item.name, item.vpath, `${displayPath} / ${item.name}`)));
         if (!folders.length) children.textContent = 'Sem subpastas disponíveis.';
       } catch (error) {
@@ -768,14 +830,15 @@ function folderContextEntries(folder) {
     run: () => { closeItemContextMenu(true); run(); },
   });
   const entries = [];
-  if (folder.writable) {
+  if (folder.writable && folder.canReceive !== false) {
     entries.push(
-      fromAction('Nova pasta', '101-mais.png', () => $('#btnNewFolder').click()),
-      fromAction('Enviar arquivos', '088-transferir.png', () => $('#btnUpload').click()),
+      fromAction('Nova pasta', '101-mais.png', () => newFolderAt(folder.vpath)),
+      fromAction('Enviar arquivos', '088-transferir.png', () => chooseUploadFolder(folder.vpath)),
     );
   }
-  if (currentFolderAcceptsTransfer && folder.vpath !== '/') {
-    entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath), !fileClipboard || transferRunning));
+  if (folder.writable && folder.canReceive !== false && folder.vpath !== '/') {
+    entries.push(fromAction('Colar', null, () => pasteFiles(folder.vpath),
+      !fileClipboard || !canTransferTo(fileClipboard.paths, folder.vpath) || transferRunning));
   }
   entries.push(
     fromAction('Atualizar', null, () => navigate(folder.vpath)),
@@ -820,14 +883,16 @@ function renderListing(items) {
     const checkbox = tr.querySelector('input');
     checkbox.value = it.vpath;
     checkbox.dataset.file = String(!it.isDir);
-    checkbox.dataset.copy = String(!it.remote && it.readable !== false);
-    checkbox.dataset.move = String(!it.remote && it.writable !== false);
-    checkbox.disabled = Boolean(it.remote);
+    checkbox.dataset.copy = String(itemCanTransfer(it, 'copy'));
+    checkbox.dataset.move = String(itemCanTransfer(it, 'move'));
+    checkbox.dataset.remote = String(Boolean(it.remote));
+    checkbox.disabled = Boolean(it.remote && !itemCanTransfer(it, 'copy') && !itemCanTransfer(it, 'move'));
     checkbox.onchange = () => {
       const selected = [...tbody.querySelectorAll('input:checked')];
       refreshTransferActions();
-      $('#btnZip').disabled = selected.length === 0;
-      $('#btnPublishMedia').disabled = selected.length === 0 || selected.some(input => input.dataset.file !== 'true');
+      const allLocal = selected.length > 0 && selected.every(input => input.dataset.remote === 'false');
+      $('#btnZip').disabled = !allLocal;
+      $('#btnPublishMedia').disabled = !allLocal || selected.some(input => input.dataset.file !== 'true');
     };
     const name = tr.querySelector('.item-name');
     name.onclick = () => {
@@ -870,7 +935,7 @@ async function navigate(vpath) {
     closeItemContextMenu();
     state.path = vpath;
     currentListing = data;
-    currentFolderAcceptsTransfer = Boolean(data.loc?.type === 'local' && data.loc.access === 'RW');
+    currentFolderAcceptsTransfer = destinationWritable(data);
     const playlistButton = $('#btnPlaylist');
     playlistButton.classList.add('hidden');
     playlistButton.onclick = null;
@@ -1249,10 +1314,9 @@ async function viewFile(it) {
 }
 
 // ---------- upload ----------
-async function doUpload(files) {
-  if (state.path === '/') { toast('Entre em um local antes de enviar.', true); return; }
-  if ($('#btnUpload').disabled) { toast('Este local é somente leitura.', true); return; }
-  const path = state.path;
+async function doUpload(files, path = state.path) {
+  if (path === '/') { toast('Entre em um local antes de enviar.', true); return; }
+  if (path === state.path && $('#btnUpload').disabled) { toast('Este local é somente leitura.', true); return; }
   for (const file of files) {
     const fd = new FormData();
     fd.append('file', file);
@@ -2074,9 +2138,8 @@ $('#btnSecurity').onclick = async () => {
 };
 
 $('#btnLogout').onclick = async () => { try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
-$('#btnNewFolder').onclick = () => {
-  if (state.path === '/') { toast('Escolha um local primeiro.', true); return; }
-  const path = state.path;
+function newFolderAt(path) {
+  if (path === '/') { toast('Escolha um local primeiro.', true); return; }
   const remote = state.locations.some(loc => loc.type !== 'local' && path.split('/')[1] === loc.id);
   openModal('Nova pasta', `<label for="nfName">Nome</label><input type="text" id="nfName">${remote ? '' : folderIconPicker()}`, async () => {
     const name = $('#nfName').value.trim();
@@ -2087,12 +2150,24 @@ $('#btnNewFolder').onclick = () => {
       data: { path: joinV(path, name), icon: $('#folderIconChoice')?.value || null },
     });
     toast('Pasta criada.');
-    navigate(state.path);
+    if (state.path === path) await navigate(path);
+    else await renderTree();
     return false;
   }, 'Criar');
+}
+$('#btnNewFolder').onclick = () => newFolderAt(state.path);
+let uploadDestination = null;
+function chooseUploadFolder(path) {
+  uploadDestination = path;
+  $('#fileInput').click();
+}
+$('#btnUpload').onclick = () => chooseUploadFolder(state.path);
+$('#fileInput').onchange = event => {
+  doUpload([...event.target.files], uploadDestination || state.path);
+  uploadDestination = null;
+  event.target.value = '';
 };
-$('#btnUpload').onclick = () => $('#fileInput').click();
-$('#fileInput').onchange = (e) => { doUpload([...e.target.files]); e.target.value = ''; };
+
 $('#btnLocations').onclick = openLocationsManager;
 $('#btnUsers').onclick = openUsersManager;
 $('#btnGroups').onclick = openGroupsManager;

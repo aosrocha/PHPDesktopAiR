@@ -10,7 +10,7 @@ final class GoogleDrive
         'application/vnd.google-apps.spreadsheet',
         'application/vnd.google-apps.presentation',
     ];
-    private const FIELDS = 'id,name,mimeType,size,modifiedTime,trashed,capabilities(canDownload,canRename,canTrash,canAddChildren)';
+    private const FIELDS = 'id,name,mimeType,size,modifiedTime,trashed,capabilities(canDownload,canRename,canTrash,canAddChildren,canCopy,canMoveItemWithinDrive)';
 
     public function __construct(private array $config, private string $token, private bool $writable)
     {
@@ -104,6 +104,9 @@ final class GoogleDrive
                     'canRename' => $this->writable && ($file['capabilities']['canRename'] ?? false),
                     'canDelete' => $this->writable && ($file['capabilities']['canTrash'] ?? false),
                     'canDownload' => self::canDownload($file),
+                    'canReceive' => $this->writable && ($file['capabilities']['canAddChildren'] ?? false),
+                    'canCopy' => $this->writable && ($folder || ($file['capabilities']['canCopy'] ?? false)),
+                    'canMove' => $this->writable && ($file['capabilities']['canMoveItemWithinDrive'] ?? false),
                 ];
             }
             $query['pageToken'] = $page['nextPageToken'] ?? '';
@@ -135,13 +138,130 @@ final class GoogleDrive
         return $id;
     }
 
-    private function save(string $resource, array $metadata, string $method): void
+    private function save(string $resource, array $metadata, string $method, array $query = []): array
     {
-        GoogleIdentity::driveRequest($this->config, $this->token, $resource, ['fields' => 'id'], null, [
+        return GoogleIdentity::driveRequest($this->config, $this->token, $resource, $query + ['fields' => 'id'], null, [
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-            CURLOPT_POSTFIELDS => json_encode($metadata, JSON_THROW_ON_ERROR),
+            CURLOPT_POSTFIELDS => json_encode((object)$metadata, JSON_THROW_ON_ERROR),
         ]);
+    }
+
+    public function transferItem(string $from, string $to, bool $move): array
+    {
+        $this->assertWritable();
+        $sourceId = self::mutationId($from);
+        if (str_starts_with($to, $from . '/')) {
+            throw new FileManagerException('O destino está dentro da origem.', 400);
+        }
+        $destination = $this->request('/' . self::resourceId($to),
+            ['fields' => 'id,mimeType,trashed,capabilities(canAddChildren)']);
+        $destinationId = self::id($destination['id']);
+        if ($destination['mimeType'] !== self::FOLDER || !empty($destination['trashed'])
+            || empty($destination['capabilities']['canAddChildren'])) {
+            throw new FileManagerException('A conta não pode gravar na pasta de destino do Drive.', 403);
+        }
+        $source = $this->request('/' . $sourceId, ['fields' => self::FIELDS . ',parents']);
+        $parents = $source['parents'] ?? [];
+        if (!empty($source['trashed']) || $destinationId === $sourceId) {
+            throw new FileManagerException('Origem ou destino inválido para a transferência.', 400);
+        }
+        if ($move && in_array($destinationId, $parents, true)) {
+            return ['ok' => true, 'vpath' => rtrim($to, '/') . '/' . $sourceId];
+        }
+        $name = str_replace([chr(92), "'"], [chr(92) . chr(92), chr(92) . "'"], $source['name']);
+        $existing = $this->request('', [
+            'q' => "'$destinationId' in parents and trashed = false and name = '$name'",
+            'fields' => 'files(id),nextPageToken', 'pageSize' => 1,
+        ]);
+        if (!empty($existing['files']) || !empty($existing['nextPageToken'])) {
+            throw new FileManagerException('Já existe um item com esse nome no destino do Drive.', 409);
+        }
+
+        if ($move) {
+            if (empty($source['capabilities']['canMoveItemWithinDrive'])) {
+                throw new FileManagerException('A conta não pode mover este item no Drive.', 403);
+            }
+            $query = ['addParents' => $destinationId];
+            if ($parents !== []) $query['removeParents'] = implode(',', array_map(static fn(string $id): string => self::id($id), $parents));
+            $result = $this->save('/' . $sourceId, [], 'PATCH', $query);
+            return ['ok' => true, 'vpath' => rtrim($to, '/') . '/' . self::id($result['id'])];
+        }
+
+        $remaining = 200;
+        $deadline = microtime(true) + 110;
+        $plan = $this->copyPlan($source, $destinationId, $remaining, 0, $deadline);
+        $created = null;
+        try {
+            $created = $this->copyOne($plan, $destinationId);
+            $this->copyChildren($plan, $created, $deadline);
+        } catch (Throwable $error) {
+            if ($created !== null && $plan['mimeType'] === self::FOLDER) {
+                try {
+                    $this->save('/' . $created, ['trashed' => true], 'PATCH');
+                } catch (Throwable) {
+                    throw new FileManagerException('A cópia da pasta ficou incompleta no destino e não pôde ser enviada à lixeira.', 502);
+                }
+            }
+            throw $error;
+        }
+        return ['ok' => true, 'vpath' => rtrim($to, '/') . '/' . $created];
+    }
+
+    private function copyPlan(array $file, string $destination, int &$remaining, int $depth, float $deadline): array
+    {
+        self::checkCopyTime($deadline);
+        if (--$remaining < 0 || $depth > 20) {
+            throw new FileManagerException('A cópia de pasta no Drive aceita até 200 itens e 20 níveis de subpastas.', 413);
+        }
+        $id = self::id($file['id']);
+        if ($id === $destination) throw new FileManagerException('O destino está dentro da origem.', 400);
+        $file['children'] = [];
+        if ($file['mimeType'] !== self::FOLDER) {
+            if (empty($file['capabilities']['canCopy'])) {
+                throw new FileManagerException('A origem contém um item que a conta não pode copiar no Drive.', 403);
+            }
+            return $file;
+        }
+        $query = [
+            'q' => "'$id' in parents and trashed = false", 'fields' => 'nextPageToken,files(' . self::FIELDS . ')',
+            'pageSize' => 200,
+        ];
+        for ($pages = 0; $pages < 10; $pages++) {
+            self::checkCopyTime($deadline);
+            $page = $this->request('', $query);
+            foreach ($page['files'] ?? [] as $child) {
+                $file['children'][] = $this->copyPlan($child, $destination, $remaining, $depth + 1, $deadline);
+            }
+            if (empty($page['nextPageToken'])) return $file;
+            $query['pageToken'] = $page['nextPageToken'];
+        }
+        throw new FileManagerException('A pasta excedeu o limite de listagem para cópia no Drive.', 413);
+    }
+
+    private function copyOne(array $file, string $parent): string
+    {
+        $metadata = ['name' => $file['name'], 'parents' => [$parent]];
+        if ($file['mimeType'] === self::FOLDER) $metadata['mimeType'] = self::FOLDER;
+        $resource = $file['mimeType'] === self::FOLDER ? '' : '/' . self::id($file['id']) . '/copy';
+        $result = $this->save($resource, $metadata, 'POST');
+        return self::id($result['id']);
+    }
+
+    private function copyChildren(array $file, string $parent, float $deadline): void
+    {
+        foreach ($file['children'] as $child) {
+            self::checkCopyTime($deadline);
+            $copy = $this->copyOne($child, $parent);
+            $this->copyChildren($child, $copy, $deadline);
+        }
+    }
+
+    private static function checkCopyTime(float $deadline): void
+    {
+        if (microtime(true) >= $deadline) {
+            throw new FileManagerException('A cópia excedeu o tempo permitido. Tente copiar uma pasta menor.', 504);
+        }
     }
 
     public function makeDirectory(string $path): void

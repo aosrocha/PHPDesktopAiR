@@ -433,8 +433,11 @@ A tela de login continua solicitando apenas a identidade do Google.
 
 ### Copiar, mover e editar imagens
 
-No menu de contexto de um item local, ou em **Ações** após marcar itens,
-use **Copiar** ou **Recortar** e abra uma pasta local gravável para **Colar**.
+No menu de contexto de um item, ou em **Ações** após marcar itens,
+use **Copiar** ou **Recortar** e abra uma pasta gravável para **Colar**.
+No WebDAV e no Google Drive, essas ações exigem acesso RW e o destino fica
+na mesma conexão da origem. No Drive, a cópia de uma árvore aceita até
+200 itens e 20 níveis de subpastas.
 A área de transferência do PHPFileMan vale até recarregar a página.
 No menu de contexto, **Copiar para…** e **Mover para…** abrem submenus
 com os locais graváveis da raiz virtual. Escolha as subpastas e clique em
@@ -452,3 +455,6 @@ Clique com o botão direito na área livre, inclusive em uma pasta vazia,
 para acessar os comandos da pasta atual. **Propriedades** mostra o caminho
 virtual, o acesso e outros dados disponíveis. Na pasta atual, também mostra
 a contagem de itens visíveis na listagem.
+
+Os locais e as subpastas da árvore lateral também abrem o menu de contexto
+com as ações da pasta clicada.

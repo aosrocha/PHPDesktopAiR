@@ -926,6 +926,26 @@ try {
             if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
                 throw new FileManagerException('Informe a origem e a pasta de destino.', 400);
             }
+            $fromDrive = GoogleDrive::contains($from);
+            $toDrive = GoogleDrive::contains($to);
+            $fromDav = RemoteDav::isRemotePath($from);
+            $toDav = RemoteDav::isRemotePath($to);
+            if ($fromDrive || $toDrive || $fromDav || $toDav) {
+                if (!(($fromDrive && $toDrive) || ($fromDav && $toDav))) {
+                    throw new FileManagerException('Escolha um destino na mesma conexão remota.', 400);
+                }
+                if (is_resource($storageLock)) {
+                    fclose($storageLock);
+                    $storageLock = null;
+                }
+                $drive = $fromDrive ? GoogleDrive::open($userId, Database::connect($DB)) : null;
+                session_write_close();
+                @set_time_limit(180);
+                $result = $drive ? $drive->transferItem($from, $to, $action === 'move')
+                    : (new RemoteDav($DB))->transferItem($userId, $from, $to, $action === 'move');
+                echo json_encode($result);
+                break;
+            }
             $result = $action === 'copy' ? $fm->copyItem($from, $to, $userId) : $fm->move($from, $to, $userId);
             echo json_encode($result);
             break;

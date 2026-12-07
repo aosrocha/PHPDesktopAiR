@@ -403,6 +403,27 @@ final class RemoteDav
         ]);
     }
 
+    public function transferItem(int $owner, string $from, string $to, bool $move): array
+    {
+        [$sourceId, $mount, $source] = $this->target($owner, $from);
+        [$targetId, , $directory] = $this->target($owner, $to);
+        if ($sourceId !== $targetId || $source === []) {
+            throw new FileManagerException('Escolha um item e um destino na mesma conexão WebDAV.', 400);
+        }
+        if (array_slice($directory, 0, count($source)) === $source) {
+            throw new FileManagerException('O destino está dentro da origem.', 400);
+        }
+        $target = [...$directory, end($source)];
+        $path = '/' . $sourceId . '/' . implode('/', $target);
+        if ($move && $target === $source && $mount['access'] === 'RW') return ['ok' => true, 'vpath' => $path];
+        if ($target === $source) throw new FileManagerException('Escolha outra pasta para copiar o item.', 409);
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        $headers = ['Destination: ' . self::itemUrl($mount, $target), 'Overwrite: F'];
+        if (!$move) $headers[] = 'Depth: infinity';
+        $this->change($mount, $source, $move ? 'MOVE' : 'COPY', [CURLOPT_HTTPHEADER => $headers]);
+        return ['ok' => true, 'vpath' => $path];
+    }
+
     public function deleteItem(int $owner, string $path): void
     {
         [, $mount, $parts] = $this->target($owner, $path);
