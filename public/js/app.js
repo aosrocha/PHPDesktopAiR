@@ -479,22 +479,25 @@ function renderListing(items) {
 }
 
 // ---------- navegação ----------
+let navigationRequest = 0;
+
 async function navigate(vpath) {
   closeItemContextMenu();
-  state.path = vpath;
-  const playlistButton = $('#btnPlaylist');
-  playlistButton.classList.add('hidden');
-  playlistButton.onclick = null;
-  renderBreadcrumbs();
+  const request = ++navigationRequest;
   try {
     const data = await fetchJson(`?action=list&path=${encodeURIComponent(vpath)}`);
-    if (state.path !== vpath) return;
+    if (request !== navigationRequest) return;
+    closeItemContextMenu();
+    state.path = vpath;
+    const playlistButton = $('#btnPlaylist');
+    playlistButton.classList.add('hidden');
+    playlistButton.onclick = null;
     if (vpath === '/~google-drive' || vpath.startsWith('/~google-drive/')) {
       for (const item of data.items) {
         if (item.isDir) driveNames.set(item.vpath, item.name);
       }
-      renderBreadcrumbs();
     }
+    renderBreadcrumbs();
     renderListing(data.items);
     renderQuota(data.quota);
     $('#btnNewFolder').disabled = Boolean(data.remote);
@@ -508,7 +511,7 @@ async function navigate(vpath) {
     if (rootId) { state.expanded.add(rootId); }
     await renderTree();
   } catch (e) {
-    toast(e.message, true);
+    if (request === navigationRequest) toast(e.message, true);
   }
 }
 

@@ -116,7 +116,7 @@ final class GoogleIdentity
     {
         return self::request(
             'https://www.googleapis.com/drive/v3/files' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
-            'Google Drive',
+            'Drive',
             self::tlsOptions($config) + [CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]],
             $stream
         );
@@ -161,9 +161,16 @@ final class GoogleIdentity
                 throw new FileManagerException("Google ($stage): $detail (cURL $code).", 502);
             }
             $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-            if ($stream !== null && $status === 200) return [];
+            if ($stream !== null) {
+                if ($status === 200) return [];
+                rewind($stream);
+                $body = stream_get_contents($stream, 65536) ?: '';
+            }
             $data = json_decode($body, true);
             if ($status !== 200) {
+                if ($stage === 'Drive') {
+                    throw new FileManagerException(self::driveError($data['error'] ?? null, $status), 502);
+                }
                 $detail = match ($data['error'] ?? null) {
                     'invalid_client' => 'Confira o ID e o segredo do mesmo cliente OAuth em config/google.local.php',
                     'invalid_grant' => 'O Google recusou o código. Inicie um novo login e confira a URL de retorno se persistir',
@@ -178,6 +185,43 @@ final class GoogleIdentity
         } finally {
             curl_close($curl);
         }
+    }
+
+    private static function driveError(mixed $error, int $status): string
+    {
+        $reasons = [];
+        if (is_array($error)) {
+            foreach (['details', 'errors'] as $key) {
+                $entries = $error[$key] ?? [];
+                if (!is_array($entries)) continue;
+                foreach ($entries as $entry) {
+                    if (is_array($entry) && is_string($entry['reason'] ?? null)) $reasons[] = $entry['reason'];
+                }
+            }
+        }
+
+        $messages = [
+            'SERVICE_DISABLED' => 'Habilite a Google Drive API no projeto do cliente OAuth, aguarde alguns minutos e tente abrir a pasta Google novamente.',
+            'accessNotConfigured' => 'Habilite a Google Drive API no projeto do cliente OAuth, aguarde alguns minutos e tente abrir a pasta Google novamente.',
+            'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => 'Confira a permissão drive.readonly e autorize novamente em Menu da conta → Google Drive.',
+            'insufficientPermissions' => 'Confira a permissão drive.readonly e autorize novamente em Menu da conta → Google Drive.',
+            'domainPolicy' => 'A política do Google Workspace bloqueou o acesso ao Drive. Consulte o administrador da organização.',
+            'insufficientFilePermissions' => 'A conta vinculada não tem permissão para acessar este item.',
+            'downloadRestrictedForRevision' => 'O Google Drive bloqueou o download desta versão.',
+            'rateLimitExceeded' => 'O Drive atingiu o limite de solicitações. Aguarde e tente novamente.',
+            'userRateLimitExceeded' => 'O Drive atingiu o limite de solicitações. Aguarde e tente novamente.',
+            'dailyLimitExceeded' => 'O projeto atingiu o limite diário da API do Drive.',
+        ];
+        foreach ($reasons as $reason) {
+            if (isset($messages[$reason])) return "Google Drive (HTTP $status, $reason): " . $messages[$reason];
+        }
+        return match ($status) {
+            401 => 'Google Drive (HTTP 401): autorize novamente em Menu da conta → Google Drive.',
+            403 => 'Google Drive (HTTP 403): confira se a Google Drive API está habilitada no projeto do cliente OAuth e se a conta vinculada tem acesso.',
+            404 => 'Google Drive (HTTP 404): item indisponível para a conta vinculada.',
+            429 => 'Google Drive (HTTP 429): aguarde e tente novamente.',
+            default => "Google Drive (HTTP $status): a API recusou a solicitação.",
+        };
     }
 
     private static function picture(mixed $url): ?string
