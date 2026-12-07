@@ -10,7 +10,7 @@ final class GoogleDrive
         'application/vnd.google-apps.spreadsheet',
         'application/vnd.google-apps.presentation',
     ];
-    private const FIELDS = 'id,name,mimeType,size,modifiedTime,trashed,capabilities(canDownload,canRename,canTrash,canAddChildren,canCopy,canMoveItemWithinDrive)';
+    private const FIELDS = 'id,name,mimeType,size,modifiedTime,version,trashed,capabilities(canDownload,canRename,canTrash,canAddChildren,canCopy,canMoveItemWithinDrive)';
 
     public function __construct(private array $config, private string $token, private bool $writable)
     {
@@ -100,6 +100,10 @@ final class GoogleDrive
                     'isDir' => $folder,
                     'size' => isset($file['size']) ? (int)$file['size'] : null,
                     'mtime' => strtotime($file['modifiedTime'] ?? '') ?: null,
+                    'version' => $file['version'] ?? null,
+                    'nativeDocument' => !$folder && str_starts_with($file['mimeType'], 'application/vnd.google-apps.'),
+                    'canStream' => ($file['capabilities']['canDownload'] ?? false)
+                        && !str_starts_with($file['mimeType'], 'application/vnd.google-apps.'),
                     'readable' => true, 'writable' => $this->writable, 'remote' => true,
                     'canRename' => $this->writable && ($file['capabilities']['canRename'] ?? false),
                     'canDelete' => $this->writable && ($file['capabilities']['canTrash'] ?? false),
@@ -296,23 +300,57 @@ final class GoogleDrive
         if (!is_string($name) || !is_string($temp) || !is_uploaded_file($temp)) {
             throw new FileManagerException('Arquivo enviado inválido.', 400);
         }
+        $source = fopen($temp, 'rb');
+        if ($source === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        try {
+            $this->storeTransferFile($directory, $name, $source);
+            return ['name' => $name];
+        } finally {
+            fclose($source);
+        }
+    }
+
+    public function createTransferFolder(string $directory, string $name): string
+    {
+        $this->assertWritable();
         self::validateName($name);
-        $size = filesize($temp);
-        if ($size === false || $size > 5 * 1024 * 1024) {
+        $result = $this->save('', ['name' => $name, 'mimeType' => self::FOLDER,
+            'parents' => [self::resourceId($directory)]], 'POST');
+        return rtrim($directory, '/') . '/' . self::id($result['id']);
+    }
+
+    public function storeTransferFile(string $directory, string $name, $source): string
+    {
+        $this->assertWritable();
+        self::validateName($name);
+        if (!rewind($source)) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        $limit = 5 * 1024 * 1024;
+        $bytes = stream_get_contents($source, $limit + 1);
+        if ($bytes === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
+        if (strlen($bytes) > $limit) {
             throw new FileManagerException('O envio ao Google Drive aceita arquivos de até 5 MiB.', 413);
         }
-        $bytes = file_get_contents($temp);
-        if ($bytes === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
         $metadata = json_encode(['name' => $name, 'parents' => [self::resourceId($directory)]], JSON_THROW_ON_ERROR);
         $boundary = 'phpfileman-' . bin2hex(random_bytes(16));
         $body = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadata\r\n"
             . "--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n$bytes\r\n--$boundary--\r\n";
-        GoogleIdentity::driveRequest($this->config, $this->token, '', ['uploadType' => 'multipart', 'fields' => 'id'], null, [
+        $file = GoogleIdentity::driveRequest($this->config, $this->token, '', ['uploadType' => 'multipart', 'fields' => 'id'], null, [
             CURLOPT_CUSTOMREQUEST => 'POST',
             CURLOPT_HTTPHEADER => ['Content-Type: multipart/related; boundary=' . $boundary],
             CURLOPT_POSTFIELDS => $body,
         ], true);
-        return ['name' => $name];
+        return rtrim($directory, '/') . '/' . self::id($file['id']);
+    }
+
+    public function fetchTransferFile(string $path, $output): void
+    {
+        $resource = '/' . self::mutationId($path);
+        $file = $this->request($resource, ['fields' => self::FIELDS]);
+        if (!empty($file['trashed']) || empty($file['capabilities']['canDownload'])
+            || str_starts_with($file['mimeType'], 'application/vnd.google-apps.')) {
+            throw new FileManagerException('Este item do Google Drive não pode ser transferido no formato original.', 403);
+        }
+        $this->request($resource, ['alt' => 'media'], $output);
     }
 
     public function download(string $path): void

@@ -17,6 +17,7 @@ require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
 require_once dirname(__DIR__) . '/src/GoogleDrive.php';
+require_once dirname(__DIR__) . '/src/CrossLocationTransfer.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -931,18 +932,24 @@ try {
             $fromDav = RemoteDav::isRemotePath($from);
             $toDav = RemoteDav::isRemotePath($to);
             if ($fromDrive || $toDrive || $fromDav || $toDav) {
-                if (!(($fromDrive && $toDrive) || ($fromDav && $toDav))) {
-                    throw new FileManagerException('Escolha um destino na mesma conexão remota.', 400);
-                }
-                if (is_resource($storageLock)) {
+                $sameDrive = $fromDrive && $toDrive;
+                $sameDav = $fromDav && $toDav && explode('/', $from)[1] === explode('/', $to)[1];
+                $bothRemote = ($fromDrive || $fromDav) && ($toDrive || $toDav);
+                if ($bothRemote && is_resource($storageLock)) {
                     fclose($storageLock);
                     $storageLock = null;
                 }
-                $drive = $fromDrive ? GoogleDrive::open($userId, Database::connect($DB)) : null;
+                $drive = ($fromDrive || $toDrive) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
                 session_write_close();
-                @set_time_limit(180);
-                $result = $drive ? $drive->transferItem($from, $to, $action === 'move')
-                    : (new RemoteDav($DB))->transferItem($userId, $from, $to, $action === 'move');
+                @set_time_limit(240);
+                $move = $action === 'move';
+                if ($sameDrive) {
+                    $result = $drive->transferItem($from, $to, $move);
+                } else {
+                    $dav = new RemoteDav($DB);
+                    $result = $sameDav ? $dav->transferItem($userId, $from, $to, $move)
+                        : (new CrossLocationTransfer($fm, $dav, $drive, $userId))->run($from, $to, $move);
+                }
                 echo json_encode($result);
                 break;
             }

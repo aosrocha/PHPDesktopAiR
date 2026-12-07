@@ -199,11 +199,11 @@ final class RemoteDav
         return [$id, $row, $parts, $baseParts];
     }
 
-    private function transfer(array $mount, string $url, string $method, $output): void
+    private function transfer(array $mount, string $url, string $method, $output, ?int $limit = null): void
     {
         if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
         $credentials = $this->decrypt($mount['credentials']);
-        $response = $this->request($credentials, $url, $method, $output);
+        $response = $this->request($credentials, $url, $method, $output, $limit === null ? [] : [CURLOPT_TIMEOUT => 45], $limit);
         if ($method === 'PROPFIND' && str_ends_with($url, '/')
             && parse_url($url, PHP_URL_PATH) !== '/'
             && ($response['status'] === 404 || (
@@ -246,7 +246,7 @@ final class RemoteDav
         rewind($output);
     }
 
-    private function request(array $credentials, string $url, string $method, $output, array $extra = []): array
+    private function request(array $credentials, string $url, string $method, $output, array $extra = [], ?int $limit = null): array
     {
         [$user, $password] = $credentials;
         $curl = curl_init($url);
@@ -269,9 +269,9 @@ final class RemoteDav
                     if (strncasecmp($line, 'Location:', 9) === 0) $location = trim(substr($line, 9));
                     return strlen($line);
                 },
-                CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use ($output, $method, &$received): int {
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use ($output, $method, $limit, &$received): int {
                     $received += strlen($data);
-                    if ($method !== 'GET' && $received > 2 * 1024 * 1024) return 0;
+                    if ($received > ($limit ?? ($method === 'GET' ? PHP_INT_MAX : 2 * 1024 * 1024))) return 0;
                     return fwrite($output, $data) ?: 0;
                 },
             ];
@@ -285,7 +285,7 @@ final class RemoteDav
                 $options[CURLOPT_HTTPHEADER] = ['Depth: 1', 'Content-Type: application/xml; charset=utf-8'];
                 $options[CURLOPT_POSTFIELDS] = '<?xml version="1.0" encoding="UTF-8"?>'
                     . '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/>'
-                    . '<D:getlastmodified/></D:prop></D:propfind>';
+                    . '<D:getlastmodified/><D:getetag/></D:prop></D:propfind>';
             }
             curl_setopt_array($curl, $extra + $options);
             curl_exec($curl);
@@ -345,6 +345,7 @@ final class RemoteDav
                     'name' => $name, 'vpath' => '/' . $id . '/' . implode('/', [...$parts, $name]),
                     'isDir' => $dir, 'size' => $dir || !preg_match('/^[0-9]+$/D', $length) ? null : (int)$length,
                     'mtime' => $modified === '' ? null : (strtotime($modified) ?: null),
+                    'version' => $xp->evaluate('string(d:getetag)', $property),
                     'readable' => true, 'writable' => $mount['access'] === 'RW', 'remote' => true,
                 ];
             }
@@ -432,26 +433,43 @@ final class RemoteDav
 
     public function upload(int $owner, string $directory, array $file): array
     {
-        [, $mount, $parts] = $this->target($owner, $directory);
         $name = $file['name'] ?? '';
         $temp = $file['tmp_name'] ?? '';
-        if (!is_string($name) || !self::validName($name) || !is_string($temp) || !is_uploaded_file($temp)) {
+        if (!is_string($name) || !is_string($temp) || !is_uploaded_file($temp)) {
             throw new FileManagerException('Arquivo enviado inválido.', 400);
         }
-        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
         $source = fopen($temp, 'rb');
         if ($source === false) throw new FileManagerException('Não foi possível ler o arquivo enviado.', 503);
         try {
-            $this->change($mount, [...$parts, $name], 'PUT', [
-                CURLOPT_UPLOAD => true,
-                CURLOPT_INFILE => $source,
-                CURLOPT_INFILESIZE => (int)$file['size'],
-                CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'If-None-Match: *'],
-            ]);
+            $this->storeTransferFile($owner, $directory, $name, $source);
             return ['name' => $name];
         } finally {
             fclose($source);
         }
+    }
+
+    public function storeTransferFile(int $owner, string $directory, string $name, $source, int $timeout = 300): string
+    {
+        [, $mount, $parts] = $this->target($owner, $directory);
+        if (!self::validName($name)) throw new FileManagerException('Nome inválido no WebDAV.', 400);
+        if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL no PHP.', 501);
+        $stat = fstat($source);
+        if ($stat === false || !rewind($source)) throw new FileManagerException('Não foi possível preparar o arquivo.', 503);
+        $this->change($mount, [...$parts, $name], 'PUT', [
+            CURLOPT_UPLOAD => true,
+            CURLOPT_INFILE => $source,
+            CURLOPT_INFILESIZE => $stat['size'],
+            CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'If-None-Match: *'],
+            CURLOPT_TIMEOUT => $timeout,
+        ]);
+        return rtrim($directory, '/') . '/' . $name;
+    }
+
+    public function fetchTransferFile(int $owner, string $path, $output, int $limit): void
+    {
+        [, $mount, $parts] = $this->target($owner, $path);
+        if ($parts === []) throw new FileManagerException('Escolha um arquivo WebDAV.', 400);
+        $this->transfer($mount, self::itemUrl($mount, $parts), 'GET', $output, $limit);
     }
 
     public function download(int $owner, string $virtual): void

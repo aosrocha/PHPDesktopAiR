@@ -504,20 +504,13 @@ function openContextPanel(entries, title, trigger, x, y) {
 }
 
 function itemCanTransfer(item, action) {
-  if (item.readable === false || (item.remote && item.writable === false)) return false;
+  if (item.readable === false) return false;
   if (action === 'move') return item.writable !== false && item.canMove !== false;
-  return item.canCopy !== false;
-}
-
-function transferGroup(path) {
-  const id = path.split('/')[1];
-  if (id === '~google-drive' || /^webdav-[a-f0-9]{24}$/.test(id)) return id;
-  return 'local';
+  return item.canCopy !== false || item.canStream === true || Boolean(item.remote && item.isDir);
 }
 
 function canTransferTo(paths, destination) {
-  return destination !== '/' && paths.every(path =>
-    transferGroup(path) === transferGroup(destination) &&
+  return destination.startsWith('/') && destination !== '/' && paths.every(path =>
     destination !== path && !destination.startsWith(path + '/'));
 }
 
@@ -675,10 +668,12 @@ async function transferFiles(action, paths, destination) {
   refreshTransferActions();
   const failed = [];
   let firstError = '';
+  let firstWarning = '';
   try {
     for (const path of paths) {
       try {
-        await api(action, { method: 'POST', data: { path, to: destination } });
+        const result = await api(action, { method: 'POST', data: { path, to: destination } });
+        if (result.warning && !firstWarning) firstWarning = result.warning;
       } catch (error) {
         failed.push(path);
         if (!firstError) firstError = error.message;
@@ -686,7 +681,9 @@ async function transferFiles(action, paths, destination) {
     }
     const completed = paths.length - failed.length;
     if (failed.length) {
-      toast(`${completed} de ${paths.length} concluídos. ${firstError}`, true);
+      toast(`${completed} de ${paths.length} cópias ou movimentos concluídos. ${firstError}${firstWarning ? ' ' + firstWarning : ''}`, true);
+    } else if (firstWarning) {
+      toast(firstWarning, true);
     } else {
       toast(action === 'move' ? `${completed} item(ns) movido(s).` : `${completed} item(ns) copiado(s).`);
     }

@@ -182,7 +182,7 @@ class FileManager
             return false;
         }
         $real = realpath($expected);
-        if ($real === false || !is_dir($real) || is_link($expected) || $this->iconPath($real) !== $this->iconPath($expected)) {
+        if ($real === false || !is_dir($real) || is_link($expected) || rtrim($this->iconPath($real), '/') !== rtrim($this->iconPath($expected), '/')) {
             throw new FileManagerException('O caminho da pasta pessoal não é seguro para exclusão.', 409);
         }
 
@@ -1114,6 +1114,68 @@ class FileManager
             $this->moveFolderIcons($directory, realpath($target) ?: $target);
         }
         return ['ok' => true, 'vpath' => rtrim($toDirV, '/') . '/' . $name];
+    }
+
+    public function transferPath(string $path, int $userId, bool $write = false): string
+    {
+        [$location, $relative, $candidate] = $this->resolveVirtualPath($path, $userId);
+        if ($write) $this->assertWritable($location);
+        $root = realpath($location->path);
+        $real = realpath($candidate);
+        $expected = $root === false ? '' : $root;
+        if ($relative !== '') $expected = rtrim($expected, '/' . chr(92)) . '/' . $relative;
+        if ($root === false || $real === false || rtrim($this->iconPath($real), '/') !== rtrim($this->iconPath($expected), '/')
+            || ($relative !== '' && is_link($candidate))) {
+            throw new FileManagerException('O caminho da transferência contém um link ou está inacessível.', 403);
+        }
+        return $real;
+    }
+
+    public function assertTransferRemoval(string $path, int $userId): string
+    {
+        $real = $this->transferPath($path, $userId, true);
+        if (count(explode('/', trim($path, '/'))) < 2) {
+            throw new FileManagerException('A raiz da montagem está protegida.', 403);
+        }
+        $this->assertNotMountedDirectory($real);
+        $this->assertNoSharedFolders($real);
+        return $real;
+    }
+
+    public function removeTransferTree(string $path, int $userId): void
+    {
+        $real = $this->assertTransferRemoval($path, $userId);
+        if (is_dir($real)) $this->assertPlainMoveTree($real);
+        $this->removeTree($real);
+        clearstatcache(true, $real);
+        if (file_exists($real) || is_link($real)) {
+            throw new FileManagerException('Não foi possível remover todos os itens da pasta.', 409);
+        }
+    }
+
+    public function storeTransferFile(string $directory, string $name, $source, int $userId): string
+    {
+        $this->assertValidName($name);
+        if (str_contains($name, '/') || str_contains($name, chr(92))) {
+            throw new FileManagerException('Nome inválido para o arquivo de destino.', 400);
+        }
+        $real = $this->transferPath($directory, $userId, true);
+        [$location] = $this->resolveVirtualPath($directory, $userId);
+        $stat = fstat($source);
+        if ($stat === false || !rewind($source)) throw new FileManagerException('Não foi possível ler o arquivo temporário.', 503);
+        $this->assertQuota($location, $stat['size']);
+        $target = rtrim($real, '/'.chr(92)) . '/' . $name;
+        $output = @fopen($target, 'xb');
+        if ($output === false) throw new FileManagerException('O destino já existe ou não pode ser gravado.', 409);
+        $copied = false;
+        try {
+            $copied = stream_copy_to_stream($source, $output) === $stat['size'] && fflush($output);
+            if (!$copied) throw new FileManagerException('A gravação do arquivo no destino ficou incompleta.', 503);
+        } finally {
+            fclose($output);
+            if (!$copied) @unlink($target);
+        }
+        return rtrim($directory, '/') . '/' . $name;
     }
 
     public function copyItem(string $fromV, string $toDirV, int $userId): array
