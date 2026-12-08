@@ -337,7 +337,7 @@ final class GoogleDrive
         return rtrim($directory, '/') . '/' . self::id($file['id']);
     }
 
-    public function fetchTransferFile(string $path, $output): void
+    public function fetchTransferFile(string $path, $output, ?int $limit = null): void
     {
         $resource = '/' . self::mutationId($path);
         $file = $this->request($resource, ['fields' => self::FIELDS]);
@@ -345,7 +345,7 @@ final class GoogleDrive
             || str_starts_with($file['mimeType'], 'application/vnd.google-apps.')) {
             throw new FileManagerException('Este item do Google Drive não pode ser transferido no formato original.', 403);
         }
-        $this->request($resource, ['alt' => 'media'], $output);
+        GoogleIdentity::driveRequest($this->config, $this->token, $resource, ['alt' => 'media'], $output, [], false, $limit);
     }
 
     public function fetchPreviewFile(string $path, $output, int $limit): void

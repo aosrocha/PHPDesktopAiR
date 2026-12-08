@@ -1315,6 +1315,65 @@ class FileManager
         return ['ok' => true, 'name' => $name, 'vpath' => rtrim($dirV, '/') . '/' . $name, 'size' => $size];
     }
 
+    public const CODE_LIMIT = 2 * 1024 * 1024;
+
+    public static function codeContent(string $content, bool $writable): array
+    {
+        if (strlen($content) > self::CODE_LIMIT) {
+            throw new FileManagerException('O editor aceita arquivos de até 2 MiB.', 413);
+        }
+        if (str_contains($content, "\0") || preg_match('//u', $content) !== 1) {
+            throw new FileManagerException('O editor aceita somente arquivos de texto UTF-8.', 415);
+        }
+        return ['content' => $content, 'hash' => hash('sha256', $content), 'writable' => $writable];
+    }
+
+    public function readCode(string $path, int $userId): array
+    {
+        $real = $this->transferPath($path, $userId);
+        if (!is_file($real)) throw new FileManagerException('Arquivo não encontrado.', 404);
+        $content = @file_get_contents($real, false, null, 0, self::CODE_LIMIT + 1);
+        if ($content === false) throw new FileManagerException('Não foi possível ler o arquivo.', 403);
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        return self::codeContent($content, !$location->isReadOnly() && is_writable($real) && is_writable(dirname($real)));
+    }
+
+    public function writeCode(string $path, string $content, string $expectedHash, int $userId): array
+    {
+        $real = $this->transferPath($path, $userId, true);
+        $current = $this->readCode($path, $userId);
+        if (!hash_equals($current['hash'], $expectedHash)) {
+            throw new FileManagerException('O arquivo mudou desde que foi aberto. Copie suas alterações e reabra o arquivo.', 409);
+        }
+        if (!$current['writable']) throw new FileManagerException('Arquivo somente leitura.', 403);
+        $result = self::codeContent($content, true);
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $growth = strlen($content) - strlen($current['content']);
+        if ($growth > 0) $this->assertQuota($location, $growth);
+
+        $directory = dirname($real);
+        $temporary = @tempnam($directory, '.phpfileman-');
+        if ($temporary === false) throw new FileManagerException('Não foi possível preparar a gravação.', 500);
+        try {
+            if ($this->iconPath(dirname($temporary)) !== $this->iconPath($directory)
+                || @file_put_contents($temporary, $content) !== strlen($content)) {
+                throw new FileManagerException('Não foi possível gravar o arquivo temporário.', 500);
+            }
+            if (PHP_OS_FAMILY !== 'Windows') {
+                $mode = fileperms($real);
+                if ($mode === false || !@chmod($temporary, $mode & 0777)) {
+                    throw new FileManagerException('Não foi possível preservar as permissões do arquivo.', 500);
+                }
+            }
+            if (!@rename($temporary, $real)) {
+                throw new FileManagerException('Não foi possível substituir o arquivo. Confira as permissões e se ele está em uso.', 500);
+            }
+        } finally {
+            if (is_file($temporary)) @unlink($temporary);
+        }
+        return ['hash' => $result['hash']];
+    }
+
     /** Conteúdo de arquivo pequeno (para pré-visualização/edição de texto) */
     public function readFile(string $vpath, ?int $userId = null, int $maxBytes = 2 * 1024 * 1024): array
     {

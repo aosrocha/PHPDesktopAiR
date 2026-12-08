@@ -586,3 +586,9 @@ WebDAV ou FTP/SFTP. O visualizador remoto aceita até 25 MiB por arquivo e
 confere o tipo do conteúdo antes de exibi-lo. No Google Drive, documentos
 nativos compatíveis também podem abrir como prévia em PDF. A opção
 **Baixar** continua disponível.
+
+### Editor de código
+
+Clique no nome de um arquivo de código ou selecione **Abrir código** no menu de contexto. O editor oferece realce por extensão, números de linha, busca literal (Ctrl+F ou ⌘F) e validação de JSON. Para arquivos locais graváveis, use **Salvar**, Ctrl+S ou ⌘S. Se o arquivo mudou desde a abertura, o servidor pede que você reabra a versão atual antes de salvar.
+
+Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O realce está disponível para arquivos com até 180.000 caracteres. Acima desse limite, o editor continua disponível em texto simples. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.

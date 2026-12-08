@@ -187,7 +187,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'writeCode', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -1175,6 +1175,46 @@ try {
                 break;
             }
             echo json_encode(['ok' => true] + $fm->upload($dir, $_FILES['file'], $userId));
+            break;
+        }
+
+        case 'readCode': {
+            needLogin();
+            $path = (string)($_GET['path'] ?? '');
+            if (!GoogleDrive::contains($path) && !OneDrive::contains($path)
+                && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path)) {
+                echo json_encode(['ok' => true] + $fm->readCode($path, $userId));
+                break;
+            }
+            $drive = GoogleDrive::contains($path) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
+            $oneDrive = OneDrive::contains($path) ? OneDrive::open($userId, Database::connect($DB)) : null;
+            session_write_close();
+            $output = tmpfile();
+            if ($output === false) throw new FileManagerException('Não foi possível preparar a leitura remota.', 500);
+            try {
+                $limit = FileManager::CODE_LIMIT;
+                if ($drive !== null) $drive->fetchTransferFile($path, $output, $limit);
+                elseif ($oneDrive !== null) $oneDrive->fetchTransferFile($path, $output, $limit);
+                elseif (RemoteDav::isRemotePath($path)) (new RemoteDav($DB))->fetchTransferFile($userId, $path, $output, $limit);
+                else (new RemoteFtp($DB))->fetchTransferFile($userId, $path, $output, $limit);
+                rewind($output);
+                $content = stream_get_contents($output, $limit + 1);
+                if ($content === false) throw new FileManagerException('Não foi possível ler o arquivo remoto.', 500);
+                echo json_encode(['ok' => true] + FileManager::codeContent($content, false));
+            } finally {
+                fclose($output);
+            }
+            break;
+        }
+
+        case 'writeCode': {
+            needLogin();
+            $input = jsonPost();
+            if (!is_string($input['path'] ?? null) || !is_string($input['content'] ?? null)
+                || !is_string($input['hash'] ?? null) || preg_match('/^[a-f0-9]{64}$/D', $input['hash']) !== 1) {
+                throw new FileManagerException('Dados de edição inválidos.', 400);
+            }
+            echo json_encode(['ok' => true] + $fm->writeCode($input['path'], $input['content'], $input['hash'], $userId));
             break;
         }
 

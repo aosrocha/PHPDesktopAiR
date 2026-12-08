@@ -1,0 +1,54 @@
+.modal-box:has(.code-editor) { width: min(72rem, 92vw); }
+.modal-box:has(.code-editor) h3 { overflow-wrap: anywhere; }
+.code-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .65rem; }
+.code-tools span { color: var(--muted); margin-right: auto; }
+.code-tools input[type=text] { width: min(15rem, 100%); }
+
+.code-surface {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: min(54vh, 34rem);
+  min-height: 10rem;
+  border-radius: .5rem;
+  overflow: hidden;
+  background: #151d2b;
+  color: #e6edf7;
+}
+.code-source { position: relative; min-width: 0; min-height: 0; }
+.code-editor .code-lines,
+.code-editor .code-highlight,
+.code-editor .code-source textarea {
+  margin: 0;
+  padding: 10px 12px;
+  font: 14px/21px ui-monospace, Consolas, monospace;
+  font-variant-ligatures: none;
+  tab-size: 4;
+  white-space: pre;
+}
+.code-editor .code-lines { background: #1d293a; color: #a6b7cd; text-align: right; min-width: 3rem; overflow: hidden; }
+.code-editor .code-highlight { position: absolute; overflow: hidden; pointer-events: none; }
+.code-editor .code-source textarea {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  color: inherit;
+  caret-color: #f8fafc;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+}
+.code-editor .code-source textarea:focus-visible { outline: 2px solid #91baff; outline-offset: -2px; }
+.code-editor .code-source textarea.has-highlight { color: transparent; }
+.code-editor .code-source textarea::selection { background: #355885; color: #fff; }
+.code-status { min-height: 1.3em; margin: .55rem 0 0; color: var(--muted); }
+.code-highlight .hljs-comment, .code-highlight .hljs-quote { color: #9eadc0; }
+.code-highlight .hljs-keyword, .code-highlight .hljs-meta, .code-highlight .hljs-selector-tag { color: #e4a8fb; }
+.code-highlight .hljs-string, .code-highlight .hljs-regexp, .code-highlight .hljs-addition { color: #a9e1a3; }
+.code-highlight .hljs-number, .code-highlight .hljs-literal { color: #ffd59b; }
+.code-highlight .hljs-tag, .code-highlight .hljs-name, .code-highlight .hljs-title { color: #92c5ff; }
+.code-highlight .hljs-variable, .code-highlight .hljs-attr, .code-highlight .hljs-attribute { color: #8edeef; }
+.code-highlight .hljs-built_in, .code-highlight .hljs-type { color: #ffc2a5; }

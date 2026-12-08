@@ -167,6 +167,7 @@ function clearRemotePreview() {
 }
 
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
+  if (!releaseCodeEditor()) return false;
   clearRemotePreview();
   $('#modalTitle').textContent = title;
   $('#modalBody').querySelector('audio, video')?.pause();
@@ -192,8 +193,15 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   }
   const first = $('#modalBody').querySelector('input,textarea,select');
   if (first) first.focus();
+  return true;
+}
+function releaseCodeEditor() {
+  if (activeCodeEditor && !activeCodeEditor.close()) return false;
+  activeCodeEditor = null;
+  return true;
 }
 function closeModal() {
+  if (!releaseCodeEditor()) return;
   clearRemotePreview();
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modal').classList.add('hidden');
@@ -391,7 +399,8 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
-    if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
+    if (canOpenCode(it)) actions.push(['view', 'Abrir código', '112-lapis.png']);
+    else if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
   if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar', 'ui-recortar.png'], ['moveTo', 'Mover para…', 'ui-mover-para.png']);
@@ -935,7 +944,7 @@ function renderListing(items) {
         toast('Este item não está disponível para download no PHPFileMan.', true);
         return;
       }
-      itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) ? 'download' : 'view', it);
+      itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) && !canOpenCode(it) ? 'download' : 'view', it);
     };
     tr.addEventListener('contextmenu', event => {
       event.preventDefault();
@@ -1359,7 +1368,15 @@ async function previewMedia(item) {
   return true;
 }
 
+function canOpenCode(item) {
+  return !item.isDir && (!item.remote || item.canDownload !== false) && Boolean(codeLanguage(item.name));
+}
+
 async function viewFile(it) {
+  if (canOpenCode(it)) {
+    try { await openCodeEditor(it); } catch (error) { toast(error.message, true); }
+    return;
+  }
   try {
     if (await previewMedia(it)) return;
   } catch (e) {
