@@ -638,3 +638,14 @@ Para compilar o pacote, use uma cópia limpa da revisão do ZIZIYI indicada em `
 3. Copie `config/office.example.json` para `config/office.local.json`, mantendo `"editor_path": "/editor"`, e atualize o PHPFileMan.
 
 O código do ZIZIYI é publicado sob AGPL-3.0. A personalização da integração e a revisão utilizada estão nos scripts de instalação deste repositório.
+
+## Calendário
+
+Abra **Aplicativos → Calendário**. A agenda **Minha agenda** é privada e salva no banco já configurado do PHPFileMan (SQLite ou MySQL). A tabela é criada no primeiro acesso.
+
+Para reunir as agendas principais do Google e do Outlook na mesma tela, vincule as contas no menu do usuário e use **Conectar** ao lado de cada agenda. A autorização do calendário é separada daquela usada pelo Drive e pelo OneDrive. Os retornos OAuth continuam usando as URLs existentes em `config/google.local.php` e `config/microsoft.local.php`.
+
+- Ative a **Google Calendar API** no mesmo projeto do login Google e inclua `https://www.googleapis.com/auth/calendar.events` no consentimento OAuth. Se o projeto estiver em modo de teste, use uma conta da lista de usuários de teste.
+- Nas permissões do aplicativo Microsoft Entra, acrescente a permissão **delegada** `Calendars.ReadWrite` do Microsoft Graph. Conceda o acesso conforme a política da sua conta.
+
+Use **Copiar para outra agenda** para criar um evento independente no destino. Alterações futuras na origem e na cópia são independentes. Recorrências, convites e eventos especiais podem ser consultados, e suas alterações são feitas na agenda de origem.

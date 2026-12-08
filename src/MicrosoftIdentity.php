@@ -51,6 +51,7 @@ final class MicrosoftIdentity
     public static function begin(array $config, ?int $owner, ?string $drive = null): string
     {
         $scope = match ($drive) {
+            'CAL' => ' https://graph.microsoft.com/Calendars.ReadWrite',
             'RO' => ' https://graph.microsoft.com/Files.Read',
             'RW' => ' https://graph.microsoft.com/Files.ReadWrite',
             default => '',
@@ -107,12 +108,12 @@ final class MicrosoftIdentity
             $scope = strtolower((string)($tokens['scope'] ?? ''));
             $scopes = array_map(static fn(string $value): string => str_replace('https://graph.microsoft.com/', '', $value), explode(' ', $scope));
             $writable = in_array('files.readwrite', $scopes, true);
-            if (($flow['drive'] === 'RW' && !$writable)
-                || (!$writable && !in_array('files.read', $scopes, true))) {
-                throw new FileManagerException('Conceda a permissão solicitada para o OneDrive.', 403);
+            if ($flow['drive'] === 'CAL' ? !in_array('calendars.readwrite', $scopes, true)
+                : (($flow['drive'] === 'RW' && !$writable) || (!$writable && !in_array('files.read', $scopes, true)))) {
+                throw new FileManagerException('Conceda a permissão solicitada para a integração Microsoft.', 403);
             }
             $result['drive'] = ['owner' => $owner, 'subject' => $subject, 'token' => $token,
-                'access' => $flow['drive'] === 'RW' ? 'RW' : 'RO',
+                'access' => $flow['drive'],
                 'client' => $config['client_id'],
                 'authority' => $config['authority'],
                 'refresh' => $tokens['refresh_token'] ?? null,
@@ -123,7 +124,11 @@ final class MicrosoftIdentity
 
     public static function refreshDrive(array $config, array $auth): array
     {
-        $scope = $auth['access'] === 'RW' ? 'Files.ReadWrite' : 'Files.Read';
+        $scope = match ($auth['access']) {
+            'CAL' => 'Calendars.ReadWrite',
+            'RW' => 'Files.ReadWrite',
+            default => 'Files.Read',
+        };
         $tokens = self::request(self::LOGIN . $config['authority'] . '/oauth2/v2.0/token', 'renovação do OneDrive', $config, [
             CURLOPT_POSTFIELDS => http_build_query([
                 'client_id' => $config['client_id'], 'client_secret' => $config['client_secret'],
@@ -143,8 +148,9 @@ final class MicrosoftIdentity
             $scopes = explode(' ', str_replace('https://graph.microsoft.com/', '', strtolower((string)$tokens['scope'])));
             $write = in_array('files.readwrite', $scopes, true);
             $read = in_array('files.read', $scopes, true);
-            if (($auth['access'] === 'RW' && !$write) || (!$write && !$read)) {
-                throw new CloudAuthorizationExpired('A permissão do OneDrive mudou. Autorize novamente.', 403);
+            if ($auth['access'] === 'CAL' ? !in_array('calendars.readwrite', $scopes, true)
+                : (($auth['access'] === 'RW' && !$write) || (!$write && !$read))) {
+                throw new CloudAuthorizationExpired('A permissão Microsoft mudou. Autorize novamente.', 403);
             }
         }
         return ['token' => $token, 'refresh' => $refresh, 'expires' => time() + min(3600, $seconds) - 30];

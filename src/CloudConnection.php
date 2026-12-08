@@ -13,7 +13,7 @@ final class CloudConnection
 {
     private const KEY = __DIR__ . '/../config/cloud-oauth.key';
 
-    public function __construct(private PDO $db, private int $owner, private string $provider)
+    public function __construct(private PDO $db, private int $owner, private string $provider, private bool $calendar = false)
     {
         if (!in_array($provider, ['google', 'microsoft'], true) || $owner < 1) {
             throw new InvalidArgumentException('Identificador de conexão inválido.');
@@ -42,7 +42,7 @@ final class CloudConnection
         $lock = $this->lock();
         try {
             if (!$this->linked($auth['subject'])) {
-                throw new FileManagerException('A conta vinculada mudou. Autorize a pasta novamente.', 403);
+                throw new FileManagerException('A conta vinculada mudou. Autorize a conexão novamente.', 403);
             }
             $this->write($auth);
         } finally {
@@ -92,7 +92,7 @@ final class CloudConnection
     private function active(array $config): ?array
     {
         $st = $this->db->prepare('SELECT credentials FROM cloud_connections WHERE user_id = ? AND provider = ?');
-        $st->execute([$this->owner, $this->provider]);
+        $st->execute([$this->owner, $this->slot()]);
         $stored = $st->fetchColumn();
         if ($stored === false) return null;
         $auth = $this->decode($stored);
@@ -112,7 +112,7 @@ final class CloudConnection
     private function delete(): void
     {
         $this->db->prepare('DELETE FROM cloud_connections WHERE user_id = ? AND provider = ?')
-            ->execute([$this->owner, $this->provider]);
+            ->execute([$this->owner, $this->slot()]);
     }
 
     private function write(array $auth): void
@@ -128,7 +128,7 @@ final class CloudConnection
             OPENSSL_RAW_DATA, $nonce, $tag, $this->storageId());
         if ($cipher === false) throw new FileManagerException('Não foi possível proteger a conexão.', 503);
         $this->db->prepare('REPLACE INTO cloud_connections (user_id, provider, credentials) VALUES (?, ?, ?)')
-            ->execute([$this->owner, $this->provider, base64_encode($nonce . $tag . $cipher)]);
+            ->execute([$this->owner, $this->slot(), base64_encode($nonce . $tag . $cipher)]);
     }
 
     private function decode(string $stored): array
@@ -146,15 +146,20 @@ final class CloudConnection
         return $auth;
     }
 
+    private function slot(): string
+    {
+        return $this->provider . ($this->calendar ? '-cal' : '');
+    }
+
     private function storageId(): string
     {
-        return 'cloud-oauth:' . $this->provider . ':' . $this->owner;
+        return 'cloud-oauth:' . $this->slot() . ':' . $this->owner;
     }
 
     /** @return resource */
     private function lock()
     {
-        $file = @fopen(dirname(self::KEY) . '/cloud-' . $this->provider . '-' . $this->owner . '.oauth.lock', 'c');
+        $file = @fopen(dirname(self::KEY) . '/cloud-' . $this->slot() . '-' . $this->owner . '.oauth.lock', 'c');
         if ($file === false) throw new FileManagerException('O PHP não conseguiu bloquear a conexão salva.', 503);
         if (!flock($file, LOCK_EX)) {
             fclose($file);

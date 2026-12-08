@@ -2323,6 +2323,10 @@ async function bootApp() {
     if (me.user) {
       state.isAdmin = me.isAdmin;
       await bootApp();
+      if (location.hash === "#calendar" && !$('#appView').classList.contains('hidden')) {
+        history.replaceState(null, "", location.pathname + location.search);
+        openCalendar();
+      }
       if (notice) toast(notice.text, notice.error);
     } else {
       showLogin();

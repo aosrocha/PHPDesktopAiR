@@ -40,6 +40,7 @@ final class GoogleIdentity
     public static function begin(array $config, ?int $owner, ?string $drive = null): string
     {
         $scope = match ($drive) {
+            'CAL' => ' https://www.googleapis.com/auth/calendar.events',
             'RO' => ' https://www.googleapis.com/auth/drive.readonly',
             'RW' => ' https://www.googleapis.com/auth/drive',
             default => '',
@@ -97,8 +98,9 @@ final class GoogleIdentity
             $scopes = explode(' ', (string)($tokens['scope'] ?? ''));
             $write = in_array('https://www.googleapis.com/auth/drive', $scopes, true);
             $read = in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true);
-            if (($flow['drive'] === 'RW' && !$write) || (!$write && !$read)) {
-                throw new FileManagerException('Conceda a permissão solicitada para o Google Drive.', 403);
+            if ($flow['drive'] === 'CAL' ? !in_array('https://www.googleapis.com/auth/calendar.events', $scopes, true)
+                : (($flow['drive'] === 'RW' && !$write) || (!$write && !$read))) {
+                throw new FileManagerException('Conceda a permissão solicitada para a integração Google.', 403);
             }
             $identity['drive'] = [
                 'token' => $access,
@@ -131,8 +133,9 @@ final class GoogleIdentity
             $scopes = explode(' ', (string)$tokens['scope']);
             $write = in_array('https://www.googleapis.com/auth/drive', $scopes, true);
             $read = in_array('https://www.googleapis.com/auth/drive.readonly', $scopes, true);
-            if (($auth['access'] === 'RW' && !$write) || (!$write && !$read)) {
-                throw new CloudAuthorizationExpired('A permissão do Google Drive mudou. Autorize novamente.', 403);
+            if ($auth['access'] === 'CAL' ? !in_array('https://www.googleapis.com/auth/calendar.events', $scopes, true)
+                : (($auth['access'] === 'RW' && !$write) || (!$write && !$read))) {
+                throw new CloudAuthorizationExpired('A permissão Google mudou. Autorize novamente.', 403);
             }
         }
         $refresh = $tokens['refresh_token'] ?? $auth['refresh'];
@@ -162,6 +165,14 @@ final class GoogleIdentity
             $stream,
             $limit
         );
+    }
+
+    public static function calendar(array $config, string $token, string $resource, array $options): array
+    {
+        $options[CURLOPT_HTTPHEADER] = ['Authorization: Bearer ' . $token,
+            ...($options[CURLOPT_HTTPHEADER] ?? [])];
+        return self::request('https://www.googleapis.com/calendar/v3/calendars/primary/events' . $resource,
+            'Agenda', self::tlsOptions($config) + $options);
     }
 
     private static function request(string $url, string $stage, array $options, mixed $stream = null, ?int $limit = null): array
@@ -208,13 +219,17 @@ final class GoogleIdentity
                 rewind($stream);
                 $body = stream_get_contents($stream, 65536) ?: '';
             }
+            if ($stage === 'Agenda' && $status === 204) return [];
             $data = json_decode($body, true);
-            if ($status !== 200 && !($stage === 'Drive' && $stream === null && $status === 201)) {
+            if ($status !== 200 && !(in_array($stage, ['Drive', 'Agenda'], true) && $stream === null && $status === 201)) {
                 if ($stage === 'renovação do Drive' && ($data['error'] ?? null) === 'invalid_grant') {
                     throw new CloudAuthorizationExpired('A autorização salva do Google Drive expirou ou foi revogada. Autorize novamente.', 403);
                 }
                 if ($stage === 'Drive') {
                     throw new FileManagerException(self::driveError($data['error'] ?? null, $status), 502);
+                }
+                if ($stage === 'Agenda') {
+                    throw new FileManagerException('O Google recusou a solicitação da agenda (HTTP ' . $status . '). Confira a API e a autorização da agenda.', 502);
                 }
                 $detail = match ($data['error'] ?? null) {
                     'invalid_client' => 'Confira o ID e o segredo do mesmo cliente OAuth em config/google.local.php',
