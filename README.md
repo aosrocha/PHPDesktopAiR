@@ -576,3 +576,13 @@ para os demais locais graváveis. Os downloads diretos aceitam até 256 MiB.
 Para FTP, o conector prefere MLSD e aceita listagens convencionais Unix
 e IIS quando o servidor não implementa MLSD. SFTP aceita listagens Unix
 e autenticação por senha.
+
+
+### Visualizar imagens e PDFs remotos
+
+Abra **Visualizar** no menu de contexto ou clique no nome de uma imagem
+PNG, JPEG, GIF, WebP, AVIF ou BMP, ou de um PDF no Google Drive, OneDrive,
+WebDAV ou FTP/SFTP. O visualizador remoto aceita até 25 MiB por arquivo e
+confere o tipo do conteúdo antes de exibi-lo. No Google Drive, documentos
+nativos compatíveis também podem abrir como prévia em PDF. A opção
+**Baixar** continua disponível.

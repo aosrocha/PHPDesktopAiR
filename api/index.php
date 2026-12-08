@@ -14,6 +14,7 @@ require_once dirname(__DIR__) . '/src/TwoFactor.php';
 require_once dirname(__DIR__) . '/src/DavTokens.php';
 require_once dirname(__DIR__) . '/src/RemoteDav.php';
 require_once dirname(__DIR__) . '/src/RemoteFtp.php';
+require_once dirname(__DIR__) . '/src/RemotePreview.php';
 require_once dirname(__DIR__) . '/src/MediaShares.php';
 require_once dirname(__DIR__) . '/src/MediaAds.php';
 require_once dirname(__DIR__) . '/src/GoogleIdentity.php';
@@ -1270,10 +1271,29 @@ try {
                 header('Allow: GET, HEAD');
                 throw new FileManagerException('Método inválido para visualizar arquivos.', 405);
             }
+            $path = (string)($_GET['path'] ?? '');
+            if (OneDrive::contains($path) || GoogleDrive::contains($path)
+                || RemoteDav::isRemotePath($path) || RemoteFtp::contains($path)) {
+                if ($method !== 'GET') {
+                    header('Allow: GET');
+                    throw new FileManagerException('Use GET para solicitar uma prévia remota.', 405);
+                }
+                $drive = GoogleDrive::contains($path) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
+                $oneDrive = OneDrive::contains($path) ? OneDrive::open($userId, Database::connect($DB)) : null;
+                session_write_close();
+                @set_time_limit(100);
+                RemotePreview::send(static function ($output, int $limit) use ($drive, $oneDrive, $DB, $userId, $path): void {
+                    if ($drive !== null) $drive->fetchPreviewFile($path, $output, $limit);
+                    elseif ($oneDrive !== null) $oneDrive->fetchTransferFile($path, $output, $limit);
+                    elseif (RemoteDav::isRemotePath($path)) (new RemoteDav($DB))->fetchTransferFile($userId, $path, $output, $limit);
+                    else (new RemoteFtp($DB))->fetchTransferFile($userId, $path, $output, $limit);
+                });
+                break;
+            }
             $range = $method === 'HEAD' || isset($_SERVER['HTTP_IF_RANGE'])
                 ? null : ($_SERVER['HTTP_RANGE'] ?? null);
             session_write_close();
-            $fm->sendPreview((string)($_GET['path'] ?? ''), $userId, $method === 'HEAD', $range);
+            $fm->sendPreview($path, $userId, $method === 'HEAD', $range);
             break;
         }
 

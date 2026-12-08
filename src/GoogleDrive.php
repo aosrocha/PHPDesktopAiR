@@ -348,6 +348,24 @@ final class GoogleDrive
         $this->request($resource, ['alt' => 'media'], $output);
     }
 
+    public function fetchPreviewFile(string $path, $output, int $limit): void
+    {
+        $resource = '/' . self::mutationId($path);
+        $file = $this->request($resource, ['fields' => self::FIELDS]);
+        if (!empty($file['trashed']) || !self::canDownload($file)) {
+            throw new FileManagerException('O Google Drive não permite visualizar este item.', 403);
+        }
+        if ((int)($file['size'] ?? 0) > $limit) {
+            throw new FileManagerException('O arquivo excede o limite da prévia. Use Baixar.', 413);
+        }
+        $export = in_array($file['mimeType'], self::EXPORT_PDF, true);
+        GoogleIdentity::driveRequest(
+            $this->config, $this->token, $export ? $resource . '/export' : $resource,
+            $export ? ['mimeType' => 'application/pdf'] : ['alt' => 'media'],
+            $output, [], false, $limit
+        );
+    }
+
     public function download(string $path): void
     {
         if ($path === '/' . self::MOUNT) throw new FileManagerException('Escolha um arquivo do Google Drive.', 400);

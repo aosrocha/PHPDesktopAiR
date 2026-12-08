@@ -218,6 +218,7 @@ final class RemoteDav
             }
             $response = $this->request($credentials, rtrim($url, '/'), $method, $output);
         }
+        if ($response['limited']) throw new FileManagerException('O WebDAV excedeu o limite de transferência.', 413);
         $status = $response['status'];
         if ($status === 401 || $status === 403) {
             throw new FileManagerException("O servidor WebDAV recusou o acesso (HTTP $status). Confira as credenciais e as permissões.", 502);
@@ -293,6 +294,7 @@ final class RemoteDav
                 'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
                 'redirect' => $location !== '' ? $location : curl_getinfo($curl, CURLINFO_REDIRECT_URL),
                 'error' => curl_errno($curl),
+                'limited' => $limit !== null && $received > $limit,
             ];
         } finally {
             curl_close($curl);

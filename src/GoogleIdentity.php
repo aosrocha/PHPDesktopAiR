@@ -151,7 +151,7 @@ final class GoogleIdentity
         return $caFile === '' ? [] : [CURLOPT_CAINFO => $caFile];
     }
 
-    public static function driveRequest(array $config, string $token, string $resource, array $query, mixed $stream = null, array $options = [], bool $upload = false): array
+    public static function driveRequest(array $config, string $token, string $resource, array $query, mixed $stream = null, array $options = [], bool $upload = false, ?int $limit = null): array
     {
         $headers = ['Authorization: Bearer ' . $token, ...($options[CURLOPT_HTTPHEADER] ?? [])];
         $options[CURLOPT_HTTPHEADER] = $headers;
@@ -159,11 +159,12 @@ final class GoogleIdentity
             'https://www.googleapis.com' . ($upload ? '/upload' : '') . '/drive/v3/files' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
             'Drive',
             self::tlsOptions($config) + $options,
-            $stream
+            $stream,
+            $limit
         );
     }
 
-    private static function request(string $url, string $stage, array $options, mixed $stream = null): array
+    private static function request(string $url, string $stage, array $options, mixed $stream = null, ?int $limit = null): array
     {
         $curl = curl_init($url);
         $body = '';
@@ -176,10 +177,10 @@ final class GoogleIdentity
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_CONNECTTIMEOUT => 5,
-                CURLOPT_TIMEOUT => $stream === null ? 15 : 180,
-                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$bytes, &$limitReached, $stream): int {
+                CURLOPT_TIMEOUT => $stream === null ? 15 : ($limit === null ? 180 : 45),
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$bytes, &$limitReached, $stream, $limit): int {
                     $bytes += strlen($chunk);
-                    if ($bytes > ($stream === null ? 4 * 1024 * 1024 : 256 * 1024 * 1024)) {
+                    if ($bytes > ($limit ?? ($stream === null ? 4 * 1024 * 1024 : 256 * 1024 * 1024))) {
                         $limitReached = true;
                         return 0;
                     }

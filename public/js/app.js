@@ -156,7 +156,18 @@ function joinV(base, name) {
 }
 
 // ---------- modal ----------
+let remotePreviewRequest = null;
+let activePreviewUrl = null;
+
+function clearRemotePreview() {
+  remotePreviewRequest?.abort();
+  remotePreviewRequest = null;
+  if (activePreviewUrl) URL.revokeObjectURL(activePreviewUrl);
+  activePreviewUrl = null;
+}
+
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
+  clearRemotePreview();
   $('#modalTitle').textContent = title;
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modalBody').innerHTML = bodyHtml;
@@ -183,6 +194,7 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   if (first) first.focus();
 }
 function closeModal() {
+  clearRemotePreview();
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modal').classList.add('hidden');
   $('#modalBody').innerHTML = '';
@@ -379,7 +391,7 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
-    if (!it.remote) actions.push(['view', 'Visualizar', '120-procurar.png']);
+    if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
   if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar', 'ui-recortar.png'], ['moveTo', 'Mover para…', 'ui-mover-para.png']);
@@ -923,7 +935,7 @@ function renderListing(items) {
         toast('Este item não está disponível para download no PHPFileMan.', true);
         return;
       }
-      itemOp(it.isDir ? 'open' : it.remote ? 'download' : 'view', it);
+      itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) ? 'download' : 'view', it);
     };
     tr.addEventListener('contextmenu', event => {
       event.preventDefault();
@@ -950,6 +962,8 @@ function renderListing(items) {
 let navigationRequest = 0;
 
 async function navigate(vpath) {
+  remotePreviewRequest?.abort();
+  remotePreviewRequest = null;
   closeItemContextMenu();
   const request = ++navigationRequest;
   try {
@@ -1274,14 +1288,48 @@ async function editImage(item) {
   redraw();
 }
 
+function canRemotePreview(item) {
+  return item.remote && !item.isDir && item.canDownload !== false &&
+    (item.nativeDocument || /\.(?:pdf|jpe?g|png|gif|webp|avif|bmp)$/i.test(item.name));
+}
+
 async function previewMedia(item) {
   const path = encodeURIComponent(item.vpath);
   const url = `${API}?action=preview&path=${path}`;
-  const response = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
-  if (response.status === 415) return false;
-  if (!response.ok) throw new Error('Não foi possível abrir o arquivo.');
+  let previewUrl = url;
+  let blob = null;
+  let response;
+  if (item.remote) {
+    remotePreviewRequest?.abort();
+    const controller = new AbortController();
+    remotePreviewRequest = controller;
+    try {
+      response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error?.error || 'Não foi possível abrir a prévia remota.');
+      }
+      blob = await response.blob();
+      if (controller.signal.aborted) return true;
+    } catch (error) {
+      if (controller.signal.aborted) return true;
+      throw error;
+    } finally {
+      if (remotePreviewRequest === controller) remotePreviewRequest = null;
+    }
+  } else {
+    response = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+    if (response.status === 415) return false;
+    if (!response.ok) throw new Error('Não foi possível abrir o arquivo.');
+  }
   const mime = response.headers.get('Content-Type') || '';
-  const src = esc(url);
+  if (blob) {
+    if (!mime.startsWith('image/') && mime !== 'application/pdf') {
+      throw new Error('O formato da prévia remota não é compatível.');
+    }
+    previewUrl = URL.createObjectURL(blob);
+  }
+  const src = esc(previewUrl);
   let player;
   if (mime.startsWith('image/')) {
     player = `<img src="${src}" alt="${esc(item.name)}">`;
@@ -1301,6 +1349,7 @@ async function previewMedia(item) {
       <a class="btn link" href="${download}">Baixar arquivo</a>
       ${mime.startsWith('image/') && canEditImage(item) ? '<button type="button" class="btn" id="startImageEditor">Editar imagem</button>' : ''}
     </div>`, () => false, 'Fechar');
+  if (blob) activePreviewUrl = previewUrl;
   const editButton = $('#startImageEditor');
   if (editButton) editButton.onclick = () => itemOp('editImage', item);
   const media = $('#modalBody').querySelector('img, audio, video');
