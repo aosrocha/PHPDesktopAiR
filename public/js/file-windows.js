@@ -27,7 +27,7 @@ function showFileWindow(windowState) {
   windowState.previousFocus = document.activeElement;
   activeFileWindow = windowState;
   fileWindowBackground = [...fileWindowLayer.parentElement.children].filter(element =>
-    element !== fileWindowLayer && element !== closeFileDialog && element.id !== 'toast' && !element.inert);
+    element !== fileWindowLayer && element !== closeFileDialog && element.id !== 'officeDestinationDialog' && element.id !== 'toast' && !element.inert);
   for (const element of fileWindowBackground) element.inert = true;
   windowState.panel.hidden = false;
   windowState.panel.querySelector('[data-window-minimize]').focus();

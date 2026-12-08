@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gerenciador de Arquivos</title>
 <link rel="stylesheet" href="css/style.css?v=monaco">
-<link rel="stylesheet" href="css/code-editor.css?v=menu-janelas">
+<link rel="stylesheet" href="css/code-editor.css?v=office-aplicativos">
 </head>
 <body>
 
@@ -59,6 +59,14 @@
           <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
           <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
           <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
+        </div>
+      </details>
+      <details id="appsMenu" class="toolbar-menu">
+        <summary class="btn"><img class="ui-icon" src="icones/ui-propriedades.png" width="20" height="20" alt=""> Aplicativos</summary>
+        <div class="toolbar-menu-items">
+          <button class="btn" type="button" data-new-office="docx"><img class="ui-icon" src="icones/002-doc.png" width="20" height="20" alt=""> Novo documento (DOCX)</button>
+          <button class="btn" type="button" data-new-office="xlsx"><img class="ui-icon" src="icones/003-xls.png" width="20" height="20" alt=""> Nova planilha (XLSX)</button>
+          <button class="btn" type="button" data-new-office="pptx"><img class="ui-icon" src="icones/004-ppt.png" width="20" height="20" alt=""> Nova apresentação (PPTX)</button>
         </div>
       </details>
       <details id="adminMenu" class="toolbar-menu hidden">
@@ -131,6 +139,18 @@
     </div>
   </dialog>
 
+  <dialog id="officeDestinationDialog" aria-labelledby="officeDestinationTitle">
+    <h3 id="officeDestinationTitle">Salvar como…</h3>
+    <form>
+      <label>Nome do arquivo <input name="name" type="text" required maxlength="255"></label>
+      <p class="office-destination-label">Selecione uma pasta de destino.</p>
+      <div class="transfer-tree" aria-label="Árvore de pastas"></div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-destination-cancel>Cancelar</button>
+        <button class="btn primary" type="submit" disabled>Salvar aqui</button>
+      </div>
+    </form>
+  </dialog>
   <div id="itemContextMenu" class="item-context-menu" role="menu" hidden></div>
 
   <!-- Modal genérico -->
@@ -150,8 +170,8 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=janelas"></script>
-<script src="js/file-windows.js?v=menu-janelas"></script>
-<script src="js/office-editor.js?v=menu-janelas"></script>
+<script src="js/file-windows.js?v=office-aplicativos"></script>
+<script src="js/office-editor.js?v=office-aplicativos"></script>
 <script src="js/csv-preview.js?v=janelas"></script>
 <script src="js/app.js?v=janelas"></script>
 </body>

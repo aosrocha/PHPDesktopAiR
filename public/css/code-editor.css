@@ -191,3 +191,18 @@
 #closeFileDialog p { overflow-wrap: anywhere; }
 #closeFileDialog [role="status"]:empty { display: none; }
 #closeFileDialog .modal-foot { display: flex; flex-wrap: wrap; }
+
+#officeDestinationDialog {
+  width: min(37rem, calc(100vw - 2rem));
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  padding: 1rem;
+  background: var(--panel);
+  color: var(--text);
+}
+#officeDestinationDialog::backdrop { background: #0006; }
+#officeDestinationDialog h3 { margin: 0 0 .6rem; }
+#officeDestinationDialog label { display: grid; gap: .25rem; }
+#officeDestinationDialog input { padding: .4rem; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: .25rem; }
+#officeDestinationDialog .transfer-tree { max-height: 39vh; overflow: auto; }
+.office-destination-label { overflow-wrap: anywhere; }

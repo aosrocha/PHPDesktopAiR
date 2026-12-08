@@ -1401,6 +1401,34 @@ class FileManager
         if (!$copy && !hash_equals($current, $expectedHash)) {
             throw new FileManagerException('O documento mudou desde que foi aberto. Exporte uma cópia das alterações e reabra o original.', 409);
         }
+        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $size = $this->validateOfficeUpload($file, $ext);
+        $upload = $file['tmp_name'];
+
+        if ($copy) {
+            $separator = strrpos($path, '/');
+            $directory = substr($path, 0, $separator);
+            $file['name'] = pathinfo($real, PATHINFO_FILENAME) . ' - cópia.' . $ext;
+            $saved = $this->upload($directory, $file, $userId);
+            return ['hash' => $expectedHash, 'copyName' => $saved['name']];
+        }
+
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $growth = $size - (filesize($real) ?: 0);
+        if ($growth > 0) $this->assertQuota($location, $growth);
+        $content = @file_get_contents($upload, false, null, 0, self::OFFICE_LIMIT + 1);
+        if ($content === false || strlen($content) !== $size) {
+            throw new FileManagerException('Não foi possível ler o documento recebido.', 500);
+        }
+        $this->replaceEditedFile($real, $content);
+        return ['hash' => hash('sha256', $content)];
+    }
+
+    public function validateOfficeUpload(array $file, string $ext): int
+    {
+        if (!in_array($ext, self::OFFICE_EXTENSIONS, true) || !class_exists(ZipArchive::class)) {
+            throw new FileManagerException('Formato Office indisponível. Verifique a extensão ZIP do PHP.', 415);
+        }
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
             throw new FileManagerException('Não foi possível receber o documento. Confira o limite de upload do PHP.', 400);
         }
@@ -1409,7 +1437,6 @@ class FileManager
         if ($size === false || $size > self::OFFICE_LIMIT) {
             throw new FileManagerException('O limite para salvar documentos é 24 MiB.', 413);
         }
-        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
         $signature = match ($ext) {
             'docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml', 'pptx' => 'ppt/presentation.xml',
             default => 'mimetype',
@@ -1429,23 +1456,7 @@ class FileManager
             $zip->close();
         }
 
-        if ($copy) {
-            $separator = strrpos($path, '/');
-            $directory = substr($path, 0, $separator);
-            $file['name'] = pathinfo($real, PATHINFO_FILENAME) . ' - cópia.' . $ext;
-            $saved = $this->upload($directory, $file, $userId);
-            return ['hash' => $expectedHash, 'copyName' => $saved['name']];
-        }
-
-        [$location] = $this->resolveVirtualPath($path, $userId);
-        $growth = $size - (filesize($real) ?: 0);
-        if ($growth > 0) $this->assertQuota($location, $growth);
-        $content = @file_get_contents($upload, false, null, 0, self::OFFICE_LIMIT + 1);
-        if ($content === false || strlen($content) !== $size) {
-            throw new FileManagerException('Não foi possível ler o documento recebido.', 500);
-        }
-        $this->replaceEditedFile($real, $content);
-        return ['hash' => hash('sha256', $content)];
+        return $size;
     }
 
     private function replaceEditedFile(string $real, string $content): void

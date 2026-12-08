@@ -613,6 +613,10 @@ Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfi
 
 Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. O botão direito em uma tarefa abre **Restaurar**, **Tela cheia** e **Fechar**. Ao fechar com alterações pendentes, é possível salvar o original, salvar uma cópia na pasta atual, descartar as alterações ou cancelar. A janela só fecha após o servidor confirmar a gravação. **Salvar cópia** requer a versão atual do pacote portátil.
 
+Use **Aplicativos** para criar um documento DOCX, uma planilha XLSX ou uma apresentação PPTX. Em um arquivo novo, **Salvar** abre o seletor de pastas. **Salvar como…** também está disponível na barra de um documento já aberto para edição. Escolha uma pasta gravável e informe o nome. A extensão do formato é mantida e arquivos existentes são preservados.
+
+Após salvar em uma pasta local, as próximas gravações usam o novo arquivo. Google Drive, OneDrive e WebDAV com escrita autorizada recebem um novo arquivo pelo fluxo de envio. Para novas alterações destinadas a esses serviços, escolha **Salvar como…** e indique o destino novamente.
+
 A barra inferior também restaura prévias de imagem, PDF, áudio e vídeo. O limite de oito janelas é compartilhado. Minimizar preserva as alterações em edição e pausa áudio e vídeo.
 
 Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX, ODS, PPTX e ODP locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.

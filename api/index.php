@@ -187,7 +187,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'writeCode', 'writeOffice', 'writeOfficeCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'writeCode', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -1191,12 +1191,62 @@ try {
             $portable = is_file(dirname(__DIR__) . '/public/vendor/office/phpfileman-office.html');
             if ($portable) $editorPath = 'vendor/office/phpfileman-office.html';
             $path = (string)($_GET['path'] ?? '');
-            $local = !OneDrive::contains($path) && !GoogleDrive::contains($path)
+            $local = $path !== '' && !OneDrive::contains($path) && !GoogleDrive::contains($path)
                 && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
             $version = $editorPath !== '' && $local
                 ? $fm->officeVersion($path, $userId)
                 : ['hash' => null];
             echo json_encode(['ok' => true, 'editorPath' => $editorPath] + $version);
+            break;
+        }
+
+        case 'writeOfficeAs': {
+            needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'office-save') {
+                throw new FileManagerException('Use o editor integrado para salvar documentos.', 403);
+            }
+            $dir = $_POST['directory'] ?? null;
+            $name = $_POST['name'] ?? null;
+            $format = $_POST['format'] ?? null;
+            if (!is_string($dir) || $dir === '/' || !is_string($name) || !is_string($format) ||
+                !str_starts_with($dir, '/') || $name === '' || str_contains($name, '/') ||
+                str_contains($name, chr(92)) || preg_match('/[\x00-\x1F]/', $name) ||
+                strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== $format) {
+                throw new FileManagerException('Informe uma pasta e um nome com a extensão original do documento.', 400);
+            }
+            $file = $_FILES['document'] ?? [];
+            $fm->validateOfficeUpload($file, $format);
+            $file['name'] = $name;
+            $hash = hash_file('sha256', $file['tmp_name']);
+            if ($hash === false) throw new FileManagerException('Não foi possível identificar a versão do arquivo.', 500);
+
+            if (RemoteFtp::contains($dir)) {
+                throw new FileManagerException('Este local não recebe arquivos pelo editor Office.', 403);
+            }
+            $remote = OneDrive::contains($dir) || GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir);
+            if ($remote) {
+                if (is_resource($storageLock)) {
+                    fclose($storageLock);
+                    $storageLock = null;
+                }
+                if (OneDrive::contains($dir)) {
+                    $drive = OneDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    $saved = $drive->upload($dir, $file);
+                } elseif (GoogleDrive::contains($dir)) {
+                    $drive = GoogleDrive::open($userId, Database::connect($DB));
+                    session_write_close();
+                    $saved = $drive->upload($dir, $file);
+                } else {
+                    session_write_close();
+                    $saved = (new RemoteDav($DB))->upload($userId, $dir, $file);
+                }
+            } else {
+                $fm->transferPath($dir, $userId, true);
+                $saved = $fm->upload($dir, $file, $userId);
+            }
+            echo json_encode(['ok' => true, 'hash' => $hash, 'remote' => $remote] + $saved);
             break;
         }
 
