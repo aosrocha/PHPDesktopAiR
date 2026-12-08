@@ -2346,7 +2346,7 @@ $('#btnSecurity').onclick = async () => {
   }
 };
 
-$('#btnLogout').onclick = async () => { try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
+$('#btnLogout').onclick = async () => { if (!confirmOfficeLogout()) return; try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
 function newFolderAt(path) {
   if (path === '/') { toast('Escolha um local primeiro.', true); return; }
   const remote = state.locations.some(loc => loc.type !== 'local' && path.split('/')[1] === loc.id);

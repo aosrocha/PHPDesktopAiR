@@ -33,6 +33,9 @@ update('src/components/editor/page.tsx',
   '      notifyDocumentReady(\n',
   '      if (managed) return;\n      notifyDocumentReady(\n');
 update('src/components/editor/page.tsx',
+  '            ...user,',
+  '            ...user,\n            ...(managed ? { name: fragmentParams.get("pfmAuthor") || user.name } : {}),');
+update('src/components/editor/page.tsx',
   'location.origin + "/logo-name_black.svg"',
   'new URL("./logo-name_black.svg", document.baseURI).href');
 update('src/components/editor/page.tsx',
@@ -87,15 +90,21 @@ export default defineConfig({
 
 const publicDir = resolve(source, 'phpfileman-public');
 mkdirSync(publicDir, { recursive: true });
-for (const asset of ['blank', 'plugins', 'v9.3.0.24-1', 'logo-name_black.svg', 'logo-name_white.svg']) {
+for (const asset of ['blank', 'plugins', 'v9.3.0.24-1']) {
   cpSync(resolve(source, 'public', asset), resolve(publicDir, asset), { recursive: true });
+}
+for (const [mode, color] of [['black', '#182538'], ['white', '#ffffff']]) {
+  writeFileSync(resolve(publicDir, `logo-name_${mode}.svg`),
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="24" viewBox="0 0 160 24"><text x="3" y="17" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="${color}">PHPFileMan Office</text></svg>`);
 }
 for (const file of readdirSync(resolve(publicDir, 'v9.3.0.24-1'), { recursive: true })) {
   if (!file.endsWith('.html')) continue;
   const path = resolve(publicDir, 'v9.3.0.24-1', file);
   const html = readFileSync(path, 'utf8');
   // The embedded editor must not register a service worker at the host root.
-  const cleaned = html.replace(/^\+function registerServiceWorker\(\).*?;\s*$/gm, '');
+  const cleaned = html
+    .replace(/^\+function registerServiceWorker\(\).*?;\s*$/gm, '')
+    .replace('</head>', '<style>#app-title{display:none!important}</style></head>');
   if (cleaned !== html) writeFileSync(path, cleaned);
 }
 
