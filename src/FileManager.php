@@ -1393,12 +1393,12 @@ class FileManager
         return ['hash' => $hash];
     }
 
-    public function writeOffice(string $path, array $file, string $expectedHash, int $userId): array
+    public function writeOffice(string $path, array $file, string $expectedHash, int $userId, bool $copy = false): array
     {
         $real = $this->transferPath($path, $userId, true);
         $current = $this->officeVersion($path, $userId)['hash'];
         if ($current === null) throw new FileManagerException('Documento somente leitura.', 403);
-        if (!hash_equals($current, $expectedHash)) {
+        if (!$copy && !hash_equals($current, $expectedHash)) {
             throw new FileManagerException('O documento mudou desde que foi aberto. Exporte uma cópia das alterações e reabra o original.', 409);
         }
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
@@ -1427,6 +1427,14 @@ class FileManager
             }
         } finally {
             $zip->close();
+        }
+
+        if ($copy) {
+            $separator = strrpos($path, '/');
+            $directory = substr($path, 0, $separator);
+            $file['name'] = pathinfo($real, PATHINFO_FILENAME) . ' - cópia.' . $ext;
+            $saved = $this->upload($directory, $file, $userId);
+            return ['hash' => $expectedHash, 'copyName' => $saved['name']];
         }
 
         [$location] = $this->resolveVirtualPath($path, $userId);

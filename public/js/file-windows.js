@@ -20,25 +20,21 @@ function hideFileWindow(windowState) {
 function showFileWindow(windowState) {
   if (!$('#modal').classList.contains('hidden')) {
     toast('Feche a janela atual antes de restaurar outra janela.', true);
-    return;
+    return false;
   }
-  if (activeFileWindow === windowState) return;
+  if (activeFileWindow === windowState) return true;
   if (activeFileWindow) hideFileWindow(activeFileWindow);
   windowState.previousFocus = document.activeElement;
   activeFileWindow = windowState;
   fileWindowBackground = [...fileWindowLayer.parentElement.children].filter(element =>
-    element !== fileWindowLayer && element.id !== 'toast' && !element.inert);
+    element !== fileWindowLayer && element !== closeFileDialog && element.id !== 'toast' && !element.inert);
   for (const element of fileWindowBackground) element.inert = true;
   windowState.panel.hidden = false;
   windowState.panel.querySelector('[data-window-minimize]').focus();
+  return true;
 }
 
-function closeFileWindow(windowState) {
-  if (windowState.saving) {
-    toast('Aguarde o salvamento antes de fechar o documento.');
-    return;
-  }
-  if (windowState.dirty && !confirm('Descartar as alterações neste documento?')) return;
+function removeFileWindow(windowState) {
   hideFileWindow(windowState);
   windowState.onClose?.();
   windowState.panel.remove();
@@ -48,8 +44,124 @@ function closeFileWindow(windowState) {
   if (windowState.previousFocus?.isConnected) windowState.previousFocus.focus({ preventScroll: true });
 }
 
+const closeFileDialog = document.getElementById('closeFileDialog');
+const fileTaskMenu = document.getElementById('fileTaskMenu');
+let fileTaskAnchor = null;
+
+function closeFileWindow(windowState) {
+  if (windowState.saving || windowState.pendingSave) {
+    toast('Aguarde o salvamento antes de fechar o documento.');
+    return;
+  }
+  if (!windowState.dirty) {
+    removeFileWindow(windowState);
+    return;
+  }
+  if (closeFileDialog.open) return;
+
+  closeFileDialog.querySelector('strong').textContent = windowState.name;
+  const feedback = closeFileDialog.querySelector('[role="status"]');
+  feedback.textContent = '';
+  const buttons = [...closeFileDialog.querySelectorAll('button')];
+  const focus = document.activeElement;
+  function dismiss() {
+    closeFileDialog.close();
+    if (focus?.isConnected) focus.focus({ preventScroll: true });
+  }
+  closeFileDialog.oncancel = event => {
+    event.preventDefault();
+    if (!buttons[0].disabled) dismiss();
+  };
+  closeFileDialog.querySelector('[data-close-cancel]').onclick = dismiss;
+  closeFileDialog.querySelector('[data-close-discard]').onclick = () => {
+    dismiss();
+    removeFileWindow(windowState);
+  };
+  for (const button of closeFileDialog.querySelectorAll('[data-close-save]')) {
+    button.onclick = async () => {
+      for (const action of buttons) action.disabled = true;
+      feedback.textContent = 'Salvando…';
+      try {
+        await windowState.save(button.dataset.closeSave === 'copy');
+        if (windowState.dirty) {
+          feedback.textContent = 'Há alterações feitas durante a gravação. Salve novamente ou mantenha o documento aberto.';
+        } else {
+          dismiss();
+          removeFileWindow(windowState);
+        }
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        for (const action of buttons) action.disabled = false;
+        if (closeFileDialog.open) button.focus();
+      }
+    };
+  }
+  closeFileDialog.showModal();
+  closeFileDialog.querySelector('[data-close-cancel]').focus();
+}
+
+function dismissFileTaskMenu(restoreFocus = false) {
+  fileTaskMenu.hidden = true;
+  fileTaskAnchor?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) fileTaskAnchor?.focus();
+  fileTaskAnchor = null;
+}
+
+async function toggleFileFullscreen(windowState) {
+  if (!document.fullscreenEnabled || !showFileWindow(windowState)) return;
+  try {
+    if (document.fullscreenElement === windowState.panel) await document.exitFullscreen();
+    else await windowState.panel.requestFullscreen();
+  } catch {
+    toast('Não foi possível mudar para tela cheia.', true);
+  }
+}
+
+function openFileTaskMenu(windowState, x, y) {
+  closeItemContextMenu();
+  dismissFileTaskMenu();
+  fileTaskAnchor = windowState.task;
+  fileTaskAnchor.setAttribute('aria-expanded', 'true');
+  fileTaskMenu.hidden = false;
+  const items = [...fileTaskMenu.querySelectorAll('button')];
+  const actions = [showFileWindow, toggleFileFullscreen, closeFileWindow];
+  items[1].disabled = !document.fullscreenEnabled;
+  items.forEach((button, index) => {
+    button.onclick = () => {
+      dismissFileTaskMenu(true);
+      actions[index](windowState);
+    };
+  });
+  const { width, height } = fileTaskMenu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(x, innerWidth - width - 8));
+  const top = Math.max(8, Math.min(y - height, innerHeight - height - 8));
+  fileTaskMenu.style.left = `${left}px`;
+  fileTaskMenu.style.top = `${top}px`;
+  items[0].focus();
+}
+
+fileTaskMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault();
+    dismissFileTaskMenu(true);
+    return;
+  }
+  const items = [...fileTaskMenu.querySelectorAll('button:not(:disabled)')];
+  const current = items.indexOf(document.activeElement);
+  const targets = { ArrowDown: (current + 1) % items.length, ArrowUp: (current + items.length - 1) % items.length, Home: 0, End: items.length - 1 };
+  if (Object.hasOwn(targets, event.key)) {
+    event.preventDefault();
+    items[targets[event.key]].focus();
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if (!fileTaskMenu.hidden && !fileTaskMenu.contains(event.target)) dismissFileTaskMenu();
+});
+window.addEventListener('resize', () => dismissFileTaskMenu());
+
 function confirmFileWindowLogout() {
-  if ([...fileWindows.values()].some(entry => entry.saving)) {
+  if ([...fileWindows.values()].some(entry => entry.saving || entry.pendingSave)) {
     toast('Aguarde o salvamento dos documentos antes de sair.');
     return false;
   }
@@ -82,21 +194,29 @@ function registerFileWindow(key, item, panel) {
   task.className = 'btn office-task';
   task.title = `Restaurar ${item.name}`;
   task.innerHTML = `${fileIcon(item.name)}<span>${esc(item.name)}</span>`;
-  const state = { key, panel, task, dirty: false, saving: false };
+  const state = { key, name: item.name, panel, task, dirty: false, saving: false };
+  task.setAttribute('aria-haspopup', 'menu');
+  task.setAttribute('aria-expanded', 'false');
+  task.setAttribute('aria-keyshortcuts', 'Shift+F10 ContextMenu');
+  task.oncontextmenu = event => {
+    event.preventDefault();
+    const rect = task.getBoundingClientRect();
+    openFileTaskMenu(state, event.clientX || rect.left, event.clientY || rect.top);
+  };
+  task.onkeydown = event => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      const rect = task.getBoundingClientRect();
+      openFileTaskMenu(state, rect.left, rect.top);
+    }
+  };
   panel.querySelector('[data-window-minimize]').onclick = () => {
     hideFileWindow(state);
     task.focus();
   };
   const fullscreen = panel.querySelector('[data-window-fullscreen]');
   fullscreen.disabled = !document.fullscreenEnabled;
-  fullscreen.onclick = async () => {
-    try {
-      if (document.fullscreenElement === panel) await document.exitFullscreen();
-      else await panel.requestFullscreen();
-    } catch {
-      toast('Não foi possível mudar para tela cheia.', true);
-    }
-  };
+  fullscreen.onclick = () => toggleFileFullscreen(state);
   panel.querySelector('[data-window-close]').onclick = () => closeFileWindow(state);
   task.onclick = () => showFileWindow(state);
   fileWindows.set(key, state);

@@ -57,6 +57,8 @@ patch('src/components/editor/page.tsx', [
     const saveUrl = fragmentParams.get("pfmSave");
     const path = fragmentParams.get("pfmPath");
     let version = fragmentParams.get("pfmHash");
+    let copyOnNextSave = false;
+    let copyName = "";
     if (managed) server.useManagedDocument(format);
     const report = (status: string, message = "") => {
       if (managed) window.parent.postMessage({ app: "phpfileman-office", status, message }, location.origin);
@@ -83,7 +85,7 @@ patch('src/components/editor/page.tsx', [
         });
       } else if (fileUrl && !fileId && isSameOrigin(fileUrl)) {`],
   ['            onDocumentReady(doc.title, documentType);', `            onDocumentReady(doc.title, documentType);
-            report("ready");`],
+            report("ready", "save-copy");`],
   ['              isDirty.current = true;\n            }', `              isDirty.current = true;
               report("dirty");
             }`],
@@ -92,6 +94,9 @@ patch('src/components/editor/page.tsx', [
   ['          writeFile: async () => {\n            isDirty.current = false;', '          writeFile: async () => {\n            if (!managed) isDirty.current = false;'],
   ['      const result = await save(request);', `      if (managed) {
         if (!editing || !saveUrl || !path || !version) return null;
+        const copy = copyOnNextSave;
+        copyOnNextSave = false;
+        copyName = "";
         report("saving");
         try {
           const target = new URL(saveUrl, location.origin);
@@ -103,6 +108,7 @@ patch('src/components/editor/page.tsx', [
           form.append("path", path);
           form.append("hash", version);
           form.append("document", blob, request.name);
+          if (copy) target.searchParams.set("action", "writeOfficeCopy");
           const response = await fetch(target, {
             method: "POST", credentials: "same-origin",
             headers: { "X-PHPFileMan": "office-save" }, body: form,
@@ -111,6 +117,10 @@ patch('src/components/editor/page.tsx', [
           if (!response.ok || !result.ok || !/^[a-f0-9]{64}$/.test(result.hash)) {
             throw new Error(result.error || "Não foi possível salvar o documento.");
           }
+          if (copy && typeof result.copyName !== "string") {
+            throw new Error("Atualize o PHPFileMan para salvar uma cópia.");
+          }
+          copyName = copy ? result.copyName : "";
           version = result.hash;
           return true;
         } catch (error) {
@@ -122,7 +132,35 @@ patch('src/components/editor/page.tsx', [
   ['    server.onEdited = () => thumbnails?.markEdited();', `    server.onEdited = () => thumbnails?.markEdited();
     if (managed) server.onManagedSaved = (dirty) => {
       isDirty.current = dirty;
-      report(dirty ? "saved-dirty" : "saved");
+      report(dirty ? "saved-dirty" : "saved", copyName);
+      copyName = "";
     };`],
+  ["    // Download this editor's files", `    if (managed && editing) {
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent || event.origin !== location.origin ||
+            event.data?.app !== "phpfileman-office") return;
+        if (event.data.command === "cancel-copy") {
+          copyOnNextSave = false;
+          return;
+        }
+        if (event.data.command !== "save-copy" || copyOnNextSave) return;
+        const frame = document.querySelector<HTMLIFrameElement>('iframe[name="frameEditor"]');
+        type SaveEngine = { asc_Save?: () => void };
+        const win = frame?.contentWindow as (Window & { Asc?: { editor?: SaveEngine }; editor?: SaveEngine }) | null;
+        const engine = win?.Asc?.editor ?? win?.editor;
+        if (typeof engine?.asc_Save !== "function") {
+          report("error", "O editor ainda não está pronto para salvar a cópia.");
+          return;
+        }
+        copyOnNextSave = true;
+        try {
+          engine.asc_Save();
+        } catch {
+          copyOnNextSave = false;
+          report("error", "Não foi possível gerar a cópia do documento.");
+        }
+      }, { signal: controller.signal });
+    }
+    // Download this editor's files`],
   ['      server.saveHandler = null;', '      server.saveHandler = null;\n      if (managed) server.onManagedSaved = null;'],
 ]);

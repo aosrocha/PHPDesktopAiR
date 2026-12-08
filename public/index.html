@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gerenciador de Arquivos</title>
 <link rel="stylesheet" href="css/style.css?v=monaco">
-<link rel="stylesheet" href="css/code-editor.css?v=janelas">
+<link rel="stylesheet" href="css/code-editor.css?v=menu-janelas">
 </head>
 <body>
 
@@ -114,6 +114,22 @@
 
   <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
   <div id="fileWindowLayer"></div>
+  <div id="fileTaskMenu" class="item-context-menu" role="menu" aria-label="Ações da janela" hidden>
+    <button type="button" class="btn" role="menuitem">Restaurar</button>
+    <button type="button" class="btn" role="menuitem">Tela cheia</button>
+    <button type="button" class="btn" role="menuitem">Fechar</button>
+  </div>
+  <dialog id="closeFileDialog" aria-labelledby="closeFileTitle">
+    <h3 id="closeFileTitle">Salvar alterações?</h3>
+    <p>O arquivo <strong></strong> tem alterações pendentes.</p>
+    <p role="status"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn primary" data-close-save="original">Salvar</button>
+      <button type="button" class="btn" data-close-save="copy">Salvar cópia</button>
+      <button type="button" class="btn" data-close-discard>Não salvar</button>
+      <button type="button" class="btn" data-close-cancel>Cancelar</button>
+    </div>
+  </dialog>
 
   <div id="itemContextMenu" class="item-context-menu" role="menu" hidden></div>
 
@@ -134,8 +150,8 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=janelas"></script>
-<script src="js/file-windows.js"></script>
-<script src="js/office-editor.js?v=janelas"></script>
+<script src="js/file-windows.js?v=menu-janelas"></script>
+<script src="js/office-editor.js?v=menu-janelas"></script>
 <script src="js/csv-preview.js?v=janelas"></script>
 <script src="js/app.js?v=janelas"></script>
 </body>

@@ -80,6 +80,8 @@ async function openOfficeDocument(item, separator) {
   const status = panel.querySelector('.office-note');
   const saveButton = panel.querySelector('[data-office-save]');
   let ready = false;
+  let supportsCopy = false;
+  let pending = null;
   const windowState = registerFileWindow(key, item, panel);
   const { task } = windowState;
   const message = text => {
@@ -94,34 +96,81 @@ async function openOfficeDocument(item, separator) {
         event.data?.app !== 'phpfileman-office') return;
     clearTimeout(windowState.timer);
     const action = event.data.status;
-    if (action === 'ready') ready = true;
+    if (action === 'ready') {
+      ready = true;
+      supportsCopy = event.data.message === 'save-copy';
+    }
     if (action === 'saving') windowState.saving = true;
     if (['saved', 'error', 'saved-dirty'].includes(action)) windowState.saving = false;
     if (['dirty', 'saved-dirty'].includes(action)) windowState.dirty = true;
     if (action === 'saved') windowState.dirty = false;
-    saveButton.disabled = !writable || !ready || windowState.saving;
+    if (pending && ['saved', 'saved-dirty', 'error'].includes(action)) {
+      const request = pending;
+      pending = null;
+      clearTimeout(request.timeout);
+      windowState.pendingSave = false;
+      if (action === 'error' || (request.copy && !event.data.message)) {
+        request.reject(new Error(event.data.message || 'O editor não confirmou a gravação da cópia.'));
+      } else request.resolve();
+    }
+    saveButton.disabled = !writable || !ready || windowState.saving || windowState.pendingSave;
     task.classList.toggle('office-task-dirty', windowState.dirty);
     task.title = `Restaurar ${item.name}${windowState.dirty ? ' · Alterações pendentes' : ''}`;
     if (action === 'error') message(String(event.data.message || 'Falha no editor.'));
     else if (action === 'saving') message('Salvando…');
     else {
       message('');
-      if (action === 'saved') toast('Documento salvo.');
-      if (action === 'saved-dirty') toast('Documento salvo. Há novas alterações.');
+      if (action === 'saved' || action === 'saved-dirty') {
+        const saved = event.data.message ? `Cópia salva: ${event.data.message}` : 'Documento salvo.';
+        toast(action === 'saved-dirty' ? saved + ' Há novas alterações.' : saved);
+        if (event.data.message && typeof refreshAll === 'function') refreshAll();
+      }
     }
   };
   window.addEventListener('message', windowState.onMessage);
+  function saveOriginal() {
+    const engine = frame.contentDocument?.querySelector('iframe[name="frameEditor"]')?.contentWindow;
+    const documentEditor = engine?.Asc?.editor ?? engine?.editor;
+    if (typeof documentEditor?.asc_Save !== 'function') {
+      throw new Error('O comando de gravação ainda está indisponível.');
+    }
+    documentEditor.asc_Save();
+  }
   saveButton.onclick = () => {
-    if (!writable || !ready || windowState.saving) return;
+    if (!writable || !ready || windowState.saving || windowState.pendingSave) return;
+    try { saveOriginal(); }
+    catch (error) { message(error.message); }
+  };
+  windowState.save = async copy => {
+    if (!writable || !ready || windowState.saving || pending) {
+      throw new Error('O editor ainda não está disponível para salvar.');
+    }
+    if (copy && !supportsCopy) {
+      throw new Error('Atualize o pacote Office para usar Salvar cópia.');
+    }
+    windowState.pendingSave = true;
+    saveButton.disabled = true;
     try {
-      const engine = frame.contentDocument.querySelector('iframe[name="frameEditor"]')?.contentWindow;
-      const documentEditor = engine?.Asc?.editor ?? engine?.editor;
-      if (typeof documentEditor?.asc_Save !== 'function') {
-        throw new Error('O comando de gravação ainda está indisponível.');
-      }
-      documentEditor.asc_Save();
-    } catch {
-      message('Não foi possível acionar Salvar. Tente Ctrl+S dentro do documento.');
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          pending = null;
+          if (copy) frame.contentWindow.postMessage({ app: 'phpfileman-office', command: 'cancel-copy' }, location.origin);
+          reject(new Error('O editor não confirmou o salvamento. O documento permanece aberto.'));
+        }, 45000);
+        pending = { resolve, reject, timeout, copy };
+        try {
+          if (copy) {
+            frame.contentWindow.postMessage({ app: 'phpfileman-office', command: 'save-copy' }, location.origin);
+          } else saveOriginal();
+        } catch (error) {
+          clearTimeout(timeout);
+          pending = null;
+          reject(error);
+        }
+      });
+    } finally {
+      windowState.pendingSave = false;
+      saveButton.disabled = windowState.saving;
     }
   };
   windowState.onClose = () => {

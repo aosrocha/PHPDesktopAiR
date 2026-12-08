@@ -611,7 +611,9 @@ A integração anterior cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrit
 
 Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPFileMan detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
 
-Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. A barra inferior também restaura prévias de imagem, PDF, áudio e vídeo. O limite de oito janelas é compartilhado. Minimizar preserva as alterações em edição e pausa áudio e vídeo.
+Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. O botão direito em uma tarefa abre **Restaurar**, **Tela cheia** e **Fechar**. Ao fechar com alterações pendentes, é possível salvar o original, salvar uma cópia na pasta atual, descartar as alterações ou cancelar. A janela só fecha após o servidor confirmar a gravação. **Salvar cópia** requer a versão atual do pacote portátil.
+
+A barra inferior também restaura prévias de imagem, PDF, áudio e vídeo. O limite de oito janelas é compartilhado. Minimizar preserva as alterações em edição e pausa áudio e vídeo.
 
 Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX, ODS, PPTX e ODP locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
 

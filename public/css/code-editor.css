@@ -176,3 +176,18 @@
 }
 .media-window-content audio { width: min(90%, 35rem); }
 .media-window-content iframe { display: block; }
+
+#closeFileDialog {
+  width: min(31rem, calc(100vw - 2rem));
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  padding: 1rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 38px #0004;
+}
+#closeFileDialog::backdrop { background: #0006; }
+#closeFileDialog h3 { margin: 0 0 .55rem; }
+#closeFileDialog p { overflow-wrap: anywhere; }
+#closeFileDialog [role="status"]:empty { display: none; }
+#closeFileDialog .modal-foot { display: flex; flex-wrap: wrap; }
