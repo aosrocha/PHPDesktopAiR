@@ -1194,7 +1194,7 @@ try {
             $local = !OneDrive::contains($path) && !GoogleDrive::contains($path)
                 && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
             $format = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            $canEditFormat = !$portable || in_array($format, ['docx', 'odt'], true);
+            $canEditFormat = !$portable || in_array($format, ['docx', 'odt', 'xlsx', 'ods'], true);
             $version = $editorPath !== '' && $local && $canEditFormat
                 ? $fm->officeVersion($path, $userId)
                 : ['hash' => null];

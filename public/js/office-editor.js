@@ -126,6 +126,10 @@ async function openOfficeDocument(item) {
       <span class="office-access" role="img" aria-label="${mode}" title="${mode}">
         ${uiIcon(hash ? '112-lapis.png' : 'ui-seguranca.png')}
       </span>
+      <button class="btn office-window-button office-save" type="button" data-office-save disabled
+        title="${hash ? 'Salvar (Ctrl+S)' : 'Salvar indisponível em modo somente leitura'}" aria-label="Salvar documento">
+        <span aria-hidden="true"></span>
+      </button>
       <button class="btn office-window-button" type="button" data-office-minimize title="Minimizar" aria-label="Minimizar">−</button>
       <button class="btn office-window-button office-expand" type="button" data-office-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
       <button class="btn office-window-button office-close" type="button" data-office-close title="Fechar documento" aria-label="Fechar documento">×</button>
@@ -142,6 +146,8 @@ async function openOfficeDocument(item) {
   task.innerHTML = `${fileIcon(item.name)}<span>${esc(item.name)}</span>`;
   const frame = panel.querySelector('iframe');
   const status = panel.querySelector('.office-note');
+  const saveButton = panel.querySelector('[data-office-save]');
+  let ready = false;
   const windowState = { path: item.vpath, panel, task, dirty: false, saving: false };
   const message = text => {
     status.textContent = text;
@@ -155,10 +161,12 @@ async function openOfficeDocument(item) {
         event.data?.app !== 'phpfileman-office') return;
     clearTimeout(windowState.timer);
     const action = event.data.status;
+    if (action === 'ready') ready = true;
     if (action === 'saving') windowState.saving = true;
     if (['saved', 'error', 'saved-dirty'].includes(action)) windowState.saving = false;
     if (['dirty', 'saved-dirty'].includes(action)) windowState.dirty = true;
     if (action === 'saved') windowState.dirty = false;
+    saveButton.disabled = !hash || !ready || windowState.saving;
     task.classList.toggle('office-task-dirty', windowState.dirty);
     task.title = `Restaurar ${item.name}${windowState.dirty ? ' · Alterações pendentes' : ''}`;
     if (action === 'error') message(String(event.data.message || 'Falha no editor.'));
@@ -170,6 +178,19 @@ async function openOfficeDocument(item) {
     }
   };
   window.addEventListener('message', windowState.onMessage);
+  saveButton.onclick = () => {
+    if (!hash || !ready || windowState.saving) return;
+    try {
+      const engine = frame.contentDocument.querySelector('iframe[name="frameEditor"]')?.contentWindow;
+      const documentEditor = engine?.Asc?.editor ?? engine?.editor;
+      if (typeof documentEditor?.asc_Save !== 'function') {
+        throw new Error('O comando de gravação ainda está indisponível.');
+      }
+      documentEditor.asc_Save();
+    } catch {
+      message('Não foi possível acionar Salvar. Tente Ctrl+S dentro do documento.');
+    }
+  };
   panel.querySelector('[data-office-minimize]').onclick = () => {
     hideOfficeWindow(windowState);
     task.focus();

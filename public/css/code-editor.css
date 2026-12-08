@@ -106,6 +106,21 @@
 .office-access { display: inline-flex; align-items: center; margin: 0 .15rem; }
 .office-window-button.btn { display: grid; place-items: center; min-width: 27px; min-height: 27px; padding: 0; font-size: 1.15rem; line-height: 1; }
 .office-window-button.office-close:hover { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+.office-save span {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px 4px 2px 2px;
+}
+.office-save span::before, .office-save span::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+}
+.office-save span::before { top: 0; height: 3px; border-bottom: 1px solid currentColor; }
+.office-save span::after { bottom: 0; height: 4px; border: 1px solid currentColor; border-bottom: 0; }
 .office-expand span { width: 11px; height: 11px; border: 1.5px solid currentColor; }
 .office-expand[aria-pressed="true"] span { box-shadow: 2px -2px 0 -1px var(--panel), 3px -3px 0 -1px currentColor; }
 .office-note {

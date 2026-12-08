@@ -607,9 +607,9 @@ A integração anterior cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrit
 
 Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPFileMan detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
 
-Na barra do documento, use os controles para minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. Até oito documentos podem ficar abertos, e minimizar preserva as alterações em edição.
+Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. Até oito documentos podem ficar abertos, e minimizar preserva as alterações em edição.
 
-Nesta etapa, o pacote portátil habilita edição direta para DOCX e ODT locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
+Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX e ODS locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
 
 Para compilar o pacote, use uma cópia limpa da revisão do ZIZIYI indicada em `scripts/instalar-ziziyi.cmd`. Aplique `node scripts/ziziyi-integracao.mjs <pasta-ziziyi>` e depois `node scripts/empacotar-office.mjs <pasta-ziziyi>`. Na pasta do ZIZIYI, execute `pnpm install --frozen-lockfile` e `pnpm exec vite build --config vite.phpfileman.config.ts`. O resultado fica em `dist/phpfileman-office`.
 
