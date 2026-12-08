@@ -67,28 +67,48 @@ async function openCodeEditor(item) {
   let editor;
   let baseline;
   let comparison;
+  const previousFocus = document.activeElement;
   const opened = openModal(item.name, `
-    <section class="code-editor">
-      <div class="code-tools" role="group" aria-label="Ferramentas do editor">
-        <span>${label} · UTF-8 · ${writable ? 'Edição' : 'Somente leitura'}</span>
-        <button type="button" class="btn" data-code-action="actions.find">Buscar</button>
-        <button type="button" class="btn" data-code-action="editor.action.gotoLine">Ir para linha</button>
-        ${writable ? `<button type="button" class="btn" data-code-action="editor.action.indentLines">Indentar</button>
-        <button type="button" class="btn" data-code-action="editor.action.outdentLines">Recuar</button>
-        <button type="button" class="btn" id="codeReview" aria-pressed="false">Revisar alterações</button>` : ''}
-        ${language === 'json' ? '<button type="button" class="btn" id="codeValidate">Validar JSON</button>' : ''}
-      </div>
+    <section class="code-editor" role="dialog" aria-modal="true" aria-labelledby="codeFilename">
+      <header class="code-tools">
+        <button type="button" class="btn code-back" id="codeBack" title="Voltar aos arquivos" aria-label="Voltar aos arquivos">
+          ${uiIcon('ui-voltar.png')}
+        </button>
+        <h2 class="code-filename" id="codeFilename" title="${esc(item.name)}">${fileIcon(item.name)}<span>${esc(item.name)}</span></h2>
+        <div class="code-actions" role="group" aria-label="Ferramentas do editor">
+          <button type="button" class="btn code-search" title="Buscar (Ctrl+F)" aria-label="Buscar no código" data-code-action="actions.find">
+            ${uiIcon('120-procurar.png')}
+          </button>
+          ${writable ? `<button type="button" class="btn" id="codeReview" aria-pressed="false" title="Revisar alterações">
+            ${uiIcon('ui-copiar.png')}<span>Comparar</span>
+          </button>` : ''}
+          <details class="toolbar-menu code-menu">
+            <summary class="btn">${uiIcon('112-lapis.png')}<span>Ações</span></summary>
+            <div class="toolbar-menu-items">
+              <button type="button" class="btn" data-code-action="editor.action.gotoLine">${uiIcon('ui-mover-para.png')} Ir para linha</button>
+              ${writable ? `<button type="button" class="btn" data-code-action="editor.action.indentLines">${uiIcon('ui-mover-para.png')} Indentar</button>
+              <button type="button" class="btn" data-code-action="editor.action.outdentLines">${uiIcon('ui-voltar.png')} Recuar</button>` : ''}
+              ${language === 'json' ? `<button type="button" class="btn" id="codeValidate">${uiIcon('ui-propriedades.png')} Validar JSON</button>` : ''}
+            </div>
+          </details>
+          ${writable ? `<button type="button" class="btn primary" id="codeSave" title="Salvar (Ctrl+S)">
+            ${uiIcon('129-arquivo.png')}<span>Salvar</span>
+          </button>` : ''}
+        </div>
+      </header>
       <div class="code-workspace">
         <div class="code-monaco"></div>
         <div class="code-monaco code-comparison" hidden></div>
       </div>
-      <p role="status" class="code-status">${format.mixed ? 'O arquivo usa finais de linha misturados.' : writable ? 'Ctrl+S ou ⌘S para salvar.' : ''}</p>
+      <footer class="code-info">
+        <p role="status" class="code-status">${format.mixed ? 'O arquivo usa finais de linha misturados.' : writable ? 'Ctrl+S ou ⌘S para salvar.' : ''}</p>
+        <span class="code-mode">${label} · UTF-8 · ${writable ? 'Edição' : 'Somente leitura'}</span>
+      </footer>
     </section>`, async () => {
       if (!writable) return false;
       const edited = value();
       if (edited === original) return true;
-      const save = $('#modalOk');
-      save.disabled = true;
+      save.disabled = saveButton.disabled = true;
       try {
         const content = format.bom + edited.replace(/\n/g, format.ending);
         const result = await api('writeCode', { method: 'POST', data: { path: item.vpath, content, hash } });
@@ -98,7 +118,7 @@ async function openCodeEditor(item) {
         status.textContent = value() === original ? 'Arquivo salvo.' : 'Arquivo salvo. Há novas alterações.';
         return true;
       } finally {
-        save.disabled = false;
+        save.disabled = saveButton.disabled = false;
       }
     }, writable ? 'Salvar' : 'Fechar');
   if (!opened) return;
@@ -108,6 +128,9 @@ async function openCodeEditor(item) {
   const compareHost = panel.querySelector('.code-comparison');
   const status = panel.querySelector('.code-status');
   const save = $('#modalOk');
+  const saveButton = $('#codeSave');
+  const menu = panel.querySelector('.code-menu');
+  const summary = menu.querySelector('summary');
   const value = () => model.getValue(monaco.editor.EndOfLinePreference.LF);
   const options = {
     theme: 'vs-dark', automaticLayout: true, minimap: { enabled: false },
@@ -133,16 +156,38 @@ async function openCodeEditor(item) {
   model.onDidChangeContent(() => {
     status.textContent = value() === original ? '' : 'Alterações pendentes.';
   });
+  const modal = $('#modal');
+  const background = [...modal.parentElement.children].filter(element =>
+    element !== modal && element.id !== 'toast' && !element.inert);
+  for (const element of background) element.inert = true;
+  $('#codeBack').onclick = closeModal;
   if (writable) {
+    saveButton.onclick = () => save.click();
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.click());
   }
   for (const button of panel.querySelectorAll('[data-code-action]')) {
     button.onclick = () => {
+      menu.open = false;
       editor.focus();
       editor.getAction(button.dataset.codeAction)?.run();
     };
   }
+  panel.addEventListener('pointerdown', event => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    }
+  });
   $('#codeValidate')?.addEventListener('click', () => {
+    menu.open = false;
+    editor.focus();
     try {
       JSON.parse(value());
       status.textContent = 'JSON válido.';
@@ -156,7 +201,10 @@ async function openCodeEditor(item) {
     compareHost.hidden = !show;
     host.hidden = show;
     review.setAttribute('aria-pressed', String(show));
-    review.textContent = show ? 'Voltar ao editor' : 'Revisar alterações';
+    review.querySelector('span').textContent = show ? 'Editar' : 'Comparar';
+    review.title = show ? 'Voltar ao editor' : 'Revisar alterações';
+    menu.open = false;
+    menu.hidden = show;
     for (const button of panel.querySelectorAll('[data-code-action]')) button.disabled = show;
     if (show) {
       if (!comparison) {
@@ -181,6 +229,10 @@ async function openCodeEditor(item) {
       if (save.disabled) return false;
       if (value() !== original && !confirm('Descartar as alterações no código?')) return false;
       dispose();
+      for (const element of background) element.inert = false;
+      queueMicrotask(() => {
+        if (modal.classList.contains('hidden')) previousFocus?.focus({ preventScroll: true });
+      });
       return true;
     }
   };
