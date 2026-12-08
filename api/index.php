@@ -1193,9 +1193,7 @@ try {
             $path = (string)($_GET['path'] ?? '');
             $local = !OneDrive::contains($path) && !GoogleDrive::contains($path)
                 && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
-            $format = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            $canEditFormat = !$portable || in_array($format, ['docx', 'odt', 'xlsx', 'ods'], true);
-            $version = $editorPath !== '' && $local && $canEditFormat
+            $version = $editorPath !== '' && $local
                 ? $fm->officeVersion($path, $userId)
                 : ['hash' => null];
             echo json_encode(['ok' => true, 'editorPath' => $editorPath] + $version);
@@ -1219,10 +1217,11 @@ try {
 
         case 'readCode': {
             needLogin();
+            $legacyCsv = ($_GET['legacyCsv'] ?? '') === '1';
             $path = (string)($_GET['path'] ?? '');
             if (!GoogleDrive::contains($path) && !OneDrive::contains($path)
                 && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path)) {
-                echo json_encode(['ok' => true] + $fm->readCode($path, $userId));
+                echo json_encode(['ok' => true] + $fm->readCode($path, $userId, $legacyCsv));
                 break;
             }
             $drive = GoogleDrive::contains($path) ? GoogleDrive::open($userId, Database::connect($DB)) : null;
@@ -1239,7 +1238,7 @@ try {
                 rewind($output);
                 $content = stream_get_contents($output, $limit + 1);
                 if ($content === false) throw new FileManagerException('Não foi possível ler o arquivo remoto.', 500);
-                echo json_encode(['ok' => true] + FileManager::codeContent($content, false));
+                echo json_encode(['ok' => true] + FileManager::codeContent($content, false, $legacyCsv));
             } finally {
                 fclose($output);
             }

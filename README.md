@@ -597,6 +597,10 @@ Clique no arquivo de código ou selecione **Abrir código** no menu de contexto.
 
 Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
 
+### Arquivos CSV e outros textos
+
+Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.
+
 ### Editor integrado de documentos
 
 Depois de ativar a integração, clique em um documento para abrir o ZIZIYI em tela cheia no PHPFileMan. **Salvar** no editor ou **Ctrl+S** grava no arquivo local original com a permissão do usuário. A gravação preserva o formato e é recusada se o arquivo já tiver mudado no servidor.
@@ -609,7 +613,7 @@ Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfi
 
 Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. Até oito documentos podem ficar abertos, e minimizar preserva as alterações em edição.
 
-Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX e ODS locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
+Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX, ODS, PPTX e ODP locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
 
 Para compilar o pacote, use uma cópia limpa da revisão do ZIZIYI indicada em `scripts/instalar-ziziyi.cmd`. Aplique `node scripts/ziziyi-integracao.mjs <pasta-ziziyi>` e depois `node scripts/empacotar-office.mjs <pasta-ziziyi>`. Na pasta do ZIZIYI, execute `pnpm install --frozen-lockfile` e `pnpm exec vite build --config vite.phpfileman.config.ts`. O resultado fica em `dist/phpfileman-office`.
 

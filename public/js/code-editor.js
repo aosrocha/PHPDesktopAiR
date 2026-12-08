@@ -6,7 +6,15 @@ const codeLanguages = {
   jsx: ['javascript', 'JSX'], ts: ['typescript', 'TypeScript'], tsx: ['typescript', 'TSX'],
   json: ['json', 'JSON'], sql: ['sql', 'SQL'], yml: ['yaml', 'YAML'], yaml: ['yaml', 'YAML'],
   sh: ['shell', 'Shell'], bash: ['shell', 'Shell'], py: ['python', 'Python'],
-  md: ['markdown', 'Markdown'], ini: ['ini', 'INI']
+  md: ['markdown', 'Markdown'], ini: ['ini', 'INI'],
+  txt: ['plaintext', 'Texto'], text: ['plaintext', 'Texto'], log: ['plaintext', 'Log'],
+  csv: ['plaintext', 'CSV'], tsv: ['plaintext', 'TSV'], conf: ['ini', 'Configuração'],
+  cfg: ['ini', 'Configuração'], toml: ['ini', 'TOML'], env: ['ini', 'Variáveis'],
+  bat: ['bat', 'Batch'], cmd: ['bat', 'Batch'], ps1: ['powershell', 'PowerShell'],
+  srt: ['plaintext', 'Legenda'], vtt: ['plaintext', 'Legenda'], rtf: ['plaintext', 'RTF'],
+  jsonc: ['json', 'JSONC'], markdown: ['markdown', 'Markdown'], rst: ['restructuredtext', 'reStructuredText'],
+  c: ['cpp', 'C'], h: ['cpp', 'C'], cpp: ['cpp', 'C++'], cs: ['csharp', 'C#'], java: ['java', 'Java'],
+  rb: ['ruby', 'Ruby'], go: ['go', 'Go'], rs: ['rust', 'Rust'], lua: ['lua', 'Lua']
 };
 const monacoPath = new URL('../vendor/monaco-0.55.1/vs/', document.currentScript.src);
 let monacoPromise;
@@ -40,9 +48,13 @@ function loadMonaco() {
   return monacoPromise;
 }
 
-function codeLanguage(name) {
+function codeLanguage(name, mime = '') {
   const extension = /\.([^.]+)$/.exec(name)?.[1].toLowerCase();
-  return Object.hasOwn(codeLanguages, extension) ? codeLanguages[extension] : null;
+  if (Object.hasOwn(codeLanguages, extension)) return codeLanguages[extension];
+  if (/^Dockerfile(?:\.|$)/i.test(name)) return ['dockerfile', 'Dockerfile'];
+  if (/^(?:Makefile|README|LICENSE|COPYING|CHANGELOG|AUTHORS|NOTICE|\.gitignore|\.gitattributes|\.editorconfig|\.htaccess|\.env(?:\..+)?)$/i.test(name) ||
+      (typeof mime === 'string' && mime.startsWith('text/'))) return ['plaintext', 'Texto'];
+  return null;
 }
 
 function codeTextFormat(content) {
@@ -52,13 +64,52 @@ function codeTextFormat(content) {
   return { bom, ending: endings[0] || '\n', mixed: endings.length > 1, text: source.replace(/\r\n?/g, '\n') };
 }
 
+function openPlainTextEditor(item, file) {
+  const format = codeTextFormat(file.content);
+  const writable = file.writable && !format.mixed;
+  let original = format.text;
+  let hash = file.hash;
+  let input;
+  const opened = openModal(item.name, `
+    <textarea id="plainTextEditor" aria-label="Texto do arquivo" spellcheck="false" ${writable ? '' : 'readonly'}></textarea>
+  `, async () => {
+    if (!writable) return false;
+    const edited = input.value;
+    if (edited === original) return true;
+    const save = $('#modalOk');
+    save.disabled = true;
+    try {
+      const content = format.bom + edited.replace(/\n/g, format.ending);
+      const result = await api('writeCode', { method: 'POST', data: { path: item.vpath, content, hash } });
+      original = edited;
+      hash = result.hash;
+      toast('Arquivo salvo.');
+      return true;
+    } finally {
+      save.disabled = false;
+    }
+  }, writable ? 'Salvar' : 'Fechar');
+  if (!opened) return;
+  input = $('#plainTextEditor');
+  input.value = original;
+  activeFileEditor = {
+    close: () => !$('#modalOk').disabled &&
+      (input.value === original || confirm('Descartar as alterações no texto?'))
+  };
+}
+
 async function openCodeEditor(item) {
   const request = ++codeOpenRequest;
-  const [language, label] = codeLanguage(item.name);
+  const [language, label] = codeLanguage(item.name, item.mime || item.mimeType);
   const [monaco, file] = await Promise.all([
-    loadMonaco(), fetchJson(`?action=readCode&path=${encodeURIComponent(item.vpath)}`)
+    language === 'plaintext' ? loadMonaco().catch(() => null) : loadMonaco(),
+    fetchJson(`?action=readCode${csvFile(item) ? '&legacyCsv=1' : ''}&path=${encodeURIComponent(item.vpath)}`)
   ]);
   if (request !== codeOpenRequest) return;
+  if (!monaco) {
+    openPlainTextEditor(item, file);
+    return;
+  }
   const format = codeTextFormat(file.content);
   const writable = file.writable && !format.mixed;
   let original = format.text;
@@ -102,7 +153,7 @@ async function openCodeEditor(item) {
       </div>
       <footer class="code-info">
         <p role="status" class="code-status">${format.mixed ? 'O arquivo usa finais de linha misturados.' : writable ? 'Ctrl+S ou ⌘S para salvar.' : ''}</p>
-        <span class="code-mode">${label} · UTF-8 · ${writable ? 'Edição' : 'Somente leitura'}</span>
+        <span class="code-mode">${label} · ${esc(file.encoding || 'UTF-8')} · ${writable ? 'Edição' : 'Somente leitura'}</span>
       </footer>
     </section>`, async () => {
       if (!writable) return false;

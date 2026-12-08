@@ -144,3 +144,17 @@
   .office-author-name { display: none; }
   .office-brand .ui-icon { display: none; }
 }
+
+.modal-box:has(.csv-preview) { width: min(77rem, 94vw); }
+.csv-preview { display: grid; gap: .5rem; }
+.csv-controls { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap; }
+.csv-controls label { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.csv-controls select { width: auto; }
+.csv-grid { max-height: 57vh; overflow: auto; border: 1px solid var(--border); border-radius: .4rem; }
+.csv-grid table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+.csv-grid th, .csv-grid td { padding: .3rem .5rem; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); text-align: left; }
+.csv-grid thead th { position: sticky; top: 0; background: var(--panel); }
+.csv-grid td { max-width: 32rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.modal-box:has(#plainTextEditor) { width: min(76rem, 94vw); }
+#plainTextEditor { height: 55vh; resize: vertical; }

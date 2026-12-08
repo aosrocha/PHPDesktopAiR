@@ -399,9 +399,10 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
-    if (canOpenCode(it)) actions.push(['view', 'Abrir código', '112-lapis.png']);
+    if (csvFile(it)) actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
     else if (officeFileType(it)) actions.push(['view', 'Abrir documento', '112-lapis.png']);
-    else if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
+    else if (!canOpenCode(it) && (!it.remote || canRemotePreview(it))) actions.push(['view', 'Visualizar', '120-procurar.png']);
+    if (canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
   if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar', 'ui-recortar.png'], ['moveTo', 'Mover para…', 'ui-mover-para.png']);
@@ -1070,7 +1071,8 @@ async function itemOp(op, it) {
       case 'share': await openFolderShare(it); break;
       case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
-      case 'view': viewFile(it); break;
+      case 'view': await viewFile(it); break;
+      case 'viewText': await openCodeEditor(it); break;
       case 'editImage': await editImage(it); break;
       case 'rename': {
         const newName = prompt('Novo nome:', it.name);
@@ -1370,10 +1372,14 @@ async function previewMedia(item) {
 }
 
 function canOpenCode(item) {
-  return !item.isDir && (!item.remote || item.canDownload !== false) && Boolean(codeLanguage(item.name));
+  return !item.isDir && item.canDownload !== false && Boolean(codeLanguage(item.name, item.mime || item.mimeType));
 }
 
 async function viewFile(it) {
+  if (csvFile(it)) {
+    try { await openCsvTable(it); } catch (error) { toast(error.message, true); }
+    return;
+  }
   if (officeFileType(it)) {
     try { await openOfficeDocument(it); } catch (error) { toast(error.message, true); }
     return;

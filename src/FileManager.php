@@ -1317,10 +1317,26 @@ class FileManager
 
     public const CODE_LIMIT = 2 * 1024 * 1024;
 
-    public static function codeContent(string $content, bool $writable): array
+    public static function codeContent(string $content, bool $writable, bool $legacyCsv = false): array
     {
         if (strlen($content) > self::CODE_LIMIT) {
             throw new FileManagerException('O editor aceita arquivos de até 2 MiB.', 413);
+        }
+        if ($legacyCsv && function_exists('iconv')) {
+            $encoding = match (true) {
+                str_starts_with($content, "\xFF\xFE") => 'UTF-16LE',
+                str_starts_with($content, "\xFE\xFF") => 'UTF-16BE',
+                preg_match('//u', $content) !== 1 &&
+                    preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $content) === 0 => 'Windows-1252',
+                default => null,
+            };
+            if ($encoding !== null) {
+                $bytes = $encoding === 'Windows-1252' ? $content : substr($content, 2);
+                $converted = @iconv($encoding, 'UTF-8', $bytes);
+                if ($converted !== false) {
+                    return self::codeContent($converted, false) + ['encoding' => $encoding];
+                }
+            }
         }
         if (str_contains($content, "\0") || preg_match('//u', $content) !== 1) {
             throw new FileManagerException('O editor aceita somente arquivos de texto UTF-8.', 415);
@@ -1328,14 +1344,14 @@ class FileManager
         return ['content' => $content, 'hash' => hash('sha256', $content), 'writable' => $writable];
     }
 
-    public function readCode(string $path, int $userId): array
+    public function readCode(string $path, int $userId, bool $legacyCsv = false): array
     {
         $real = $this->transferPath($path, $userId);
         if (!is_file($real)) throw new FileManagerException('Arquivo não encontrado.', 404);
         $content = @file_get_contents($real, false, null, 0, self::CODE_LIMIT + 1);
         if ($content === false) throw new FileManagerException('Não foi possível ler o arquivo.', 403);
         [$location] = $this->resolveVirtualPath($path, $userId);
-        return self::codeContent($content, !$location->isReadOnly() && is_writable($real) && is_writable(dirname($real)));
+        return self::codeContent($content, !$location->isReadOnly() && is_writable($real) && is_writable(dirname($real)), $legacyCsv);
     }
 
     public function writeCode(string $path, string $content, string $expectedHash, int $userId): array
