@@ -187,7 +187,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'writeCode', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'writeCode', 'writeOffice', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -1188,7 +1188,26 @@ try {
                 str_contains($editorPath, '//')) {
                 throw new FileManagerException('Caminho do editor inválido em config/office.local.json.', 500);
             }
-            echo json_encode(['ok' => true, 'editorPath' => $editorPath]);
+            $path = (string)($_GET['path'] ?? '');
+            $local = !OneDrive::contains($path) && !GoogleDrive::contains($path)
+                && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
+            $version = $editorPath !== '' && $local ? $fm->officeVersion($path, $userId) : ['hash' => null];
+            echo json_encode(['ok' => true, 'editorPath' => $editorPath] + $version);
+            break;
+        }
+
+        case 'writeOffice': {
+            needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'office-save') {
+                throw new FileManagerException('Use o editor integrado para salvar documentos.', 403);
+            }
+            $path = $_POST['path'] ?? null;
+            $hash = $_POST['hash'] ?? null;
+            if (!is_string($path) || !is_string($hash) || preg_match('/^[a-f0-9]{64}$/D', $hash) !== 1) {
+                throw new FileManagerException('Envio inválido. Confira o limite de upload do PHP.', 400);
+            }
+            echo json_encode(['ok' => true] + $fm->writeOffice($path, $_FILES['document'] ?? [], $hash, $userId));
             break;
         }
 

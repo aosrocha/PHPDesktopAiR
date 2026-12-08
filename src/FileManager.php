@@ -1351,6 +1351,81 @@ class FileManager
         $growth = strlen($content) - strlen($current['content']);
         if ($growth > 0) $this->assertQuota($location, $growth);
 
+        $this->replaceEditedFile($real, $content);
+        return ['hash' => $result['hash']];
+    }
+
+    private const OFFICE_LIMIT = 24 * 1024 * 1024;
+    private const OFFICE_EXTENSIONS = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'];
+
+    public function officeVersion(string $path, int $userId): array
+    {
+        $real = $this->transferPath($path, $userId);
+        if (!is_file($real) || !is_readable($real)) {
+            throw new FileManagerException('Documento indisponível.', 404);
+        }
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $size = @filesize($real);
+        if (!in_array($ext, self::OFFICE_EXTENSIONS, true) || !class_exists(ZipArchive::class) ||
+            $size === false || $size > self::OFFICE_LIMIT || $location->isReadOnly() ||
+            !is_writable($real) || !is_writable(dirname($real))) {
+            return ['hash' => null];
+        }
+        $hash = @hash_file('sha256', $real);
+        if ($hash === false) throw new FileManagerException('Não foi possível ler a versão do documento.', 500);
+        return ['hash' => $hash];
+    }
+
+    public function writeOffice(string $path, array $file, string $expectedHash, int $userId): array
+    {
+        $real = $this->transferPath($path, $userId, true);
+        $current = $this->officeVersion($path, $userId)['hash'];
+        if ($current === null) throw new FileManagerException('Documento somente leitura.', 403);
+        if (!hash_equals($current, $expectedHash)) {
+            throw new FileManagerException('O documento mudou desde que foi aberto. Exporte uma cópia das alterações e reabra o original.', 409);
+        }
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
+            throw new FileManagerException('Não foi possível receber o documento. Confira o limite de upload do PHP.', 400);
+        }
+        $upload = $file['tmp_name'];
+        $size = @filesize($upload);
+        if ($size === false || $size > self::OFFICE_LIMIT) {
+            throw new FileManagerException('O limite para salvar documentos é 24 MiB.', 413);
+        }
+        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $signature = match ($ext) {
+            'docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml', 'pptx' => 'ppt/presentation.xml',
+            default => 'mimetype',
+        };
+        $zip = new ZipArchive();
+        if ($zip->open($upload, ZipArchive::RDONLY) !== true) {
+            throw new FileManagerException('O editor não retornou um documento válido.', 415);
+        }
+        try {
+            $odfType = ['odt' => 'text', 'ods' => 'spreadsheet', 'odp' => 'presentation'][$ext] ?? null;
+            if ($zip->locateName($signature) === false ||
+                ($odfType !== null && $zip->getFromName('mimetype', 100) !== 'application/vnd.oasis.opendocument.' . $odfType) ||
+                ($odfType === null && $zip->locateName('[Content_Types].xml') === false)) {
+                throw new FileManagerException('O formato devolvido pelo editor difere do original.', 415);
+            }
+        } finally {
+            $zip->close();
+        }
+
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $growth = $size - (filesize($real) ?: 0);
+        if ($growth > 0) $this->assertQuota($location, $growth);
+        $content = @file_get_contents($upload, false, null, 0, self::OFFICE_LIMIT + 1);
+        if ($content === false || strlen($content) !== $size) {
+            throw new FileManagerException('Não foi possível ler o documento recebido.', 500);
+        }
+        $this->replaceEditedFile($real, $content);
+        return ['hash' => hash('sha256', $content)];
+    }
+
+    private function replaceEditedFile(string $real, string $content): void
+    {
         $directory = dirname($real);
         $temporary = @tempnam($directory, '.phpfileman-');
         if ($temporary === false) throw new FileManagerException('Não foi possível preparar a gravação.', 500);
@@ -1371,7 +1446,6 @@ class FileManager
         } finally {
             if (is_file($temporary)) @unlink($temporary);
         }
-        return ['hash' => $result['hash']];
     }
 
     /** Conteúdo de arquivo pequeno (para pré-visualização/edição de texto) */

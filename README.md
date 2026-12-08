@@ -597,10 +597,16 @@ Clique no arquivo de código ou selecione **Abrir código** no menu de contexto.
 
 Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
 
-### Documentos no ZIZIYI Office
+### Editor integrado de documentos
 
-Abra `.doc`, `.docx`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.odt`, `.ods` e `.odp` pelo nome ou pelo menu **Abrir no ZIZIYI Office**. A interface abre em tela cheia. Por padrão, baixe o original e selecione essa cópia no editor hospedado. O PHPFileMan não repassa a URL nem o conteúdo do arquivo. **Abrir em nova aba** também está disponível.
+Depois de ativar a integração, clique em um documento para abrir o ZIZIYI em tela cheia no PHPFileMan. **Salvar** no editor ou **Ctrl+S** grava no arquivo local original com a permissão do usuário. A gravação preserva o formato e é recusada se o arquivo já tiver mudado no servidor.
 
-Para abertura direta, publique uma instância confiável do [ZIZIYI Office](https://github.com/baotlake/office-website) na mesma origem do PHPFileMan (mesmo protocolo, host e porta). Siga a instalação do repositório do ZIZIYI e preserve as rotas e os cabeçalhos dos assets e do WebAssembly. Copie `config/office.example.json` para `config/office.local.json` e informe a rota da página do editor em `editor_path`. O navegador abre o documento pelo download autenticado do PHPFileMan, com as permissões atuais. Na integração direta, os arquivos remotos e os locais sem escrita abrem em leitura.
+A edição direta cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrita habilitada. Os formatos antigos DOC, XLS e PPT, os arquivos remotos e os documentos sem permissão de escrita abrem em leitura. A gravação aceita até 24 MiB e exige a extensão ZIP do PHP. Configure `upload_max_filesize` e `post_max_size` para comportar esse tamanho (por exemplo, 25M e 26M).
 
-O ZIZIYI salva ou exporta uma cópia no navegador. Para guardar a versão editada no gerenciador, use **Enviar arquivos** na pasta de destino.
+#### Instalação no LampRabit
+
+1. Com Git e Node.js 22.12+ instalados, execute `scripts/instalar-ziziyi.cmd`. O instalador baixa uma revisão fixa do [ZIZIYI Office](https://github.com/baotlake/office-website), aplica `scripts/ziziyi-integracao.mjs` e compila a interface em `public/vendor/ziziyi/`. A compilação usa as dependências da revisão fixada. O editor pode carregar recursos de edição e fontes dos endereços definidos pelo ZIZIYI.
+2. No VirtualHost que serve a pasta `public` do PHPFileMan, habilite os módulos indicados e acrescente as regras de `config/ziziyi-apache.conf.example`. Reinicie o Apache. As regras servem a página `/editor` na mesma origem e aplicam os cabeçalhos dos componentes WebAssembly.
+3. Copie `config/office.example.json` para `config/office.local.json`, mantendo `"editor_path": "/editor"`, e atualize o PHPFileMan.
+
+O código do ZIZIYI é publicado sob AGPL-3.0. A personalização da integração e a revisão utilizada estão nos scripts de instalação deste repositório.

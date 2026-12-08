@@ -167,7 +167,7 @@ function clearRemotePreview() {
 }
 
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
-  if (!releaseCodeEditor()) return false;
+  if (!releaseFileEditor()) return false;
   clearRemotePreview();
   $('#modalTitle').textContent = title;
   $('#modalBody').querySelector('audio, video')?.pause();
@@ -195,13 +195,13 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   if (first) first.focus();
   return true;
 }
-function releaseCodeEditor() {
-  if (activeCodeEditor && !activeCodeEditor.close()) return false;
-  activeCodeEditor = null;
+function releaseFileEditor() {
+  if (activeFileEditor && !activeFileEditor.close()) return false;
+  activeFileEditor = null;
   return true;
 }
 function closeModal() {
-  if (!releaseCodeEditor()) return;
+  if (!releaseFileEditor()) return;
   clearRemotePreview();
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modal').classList.add('hidden');
@@ -400,7 +400,7 @@ function contextActions(it, atRoot) {
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (canOpenCode(it)) actions.push(['view', 'Abrir código', '112-lapis.png']);
-    else if (officeFileType(it)) actions.push(['view', 'Abrir no ZIZIYI Office', '112-lapis.png']);
+    else if (officeFileType(it)) actions.push(['view', 'Abrir documento', '112-lapis.png']);
     else if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);

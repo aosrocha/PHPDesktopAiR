@@ -11,7 +11,7 @@ const codeLanguages = {
 const monacoPath = new URL('../vendor/monaco-0.55.1/vs/', document.currentScript.src);
 let monacoPromise;
 let codeOpenRequest = 0;
-let activeCodeEditor = null;
+let activeFileEditor = null;
 
 function loadMonaco() {
   if (!monacoPromise) {
@@ -224,7 +224,7 @@ async function openCodeEditor(item) {
       editor.focus();
     }
   };
-  activeCodeEditor = {
+  activeFileEditor = {
     close() {
       if (save.disabled) return false;
       if (value() !== original && !confirm('Descartar as alterações no código?')) return false;
