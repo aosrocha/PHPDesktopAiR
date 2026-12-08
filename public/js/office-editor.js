@@ -11,9 +11,9 @@ async function openOfficeDocument(item) {
   const request = ++officeOpenRequest;
   const { editorPath, hash } = await fetchJson(`?action=officeSettings&path=${encodeURIComponent(item.vpath)}`);
   if (request !== officeOpenRequest) return;
-  if (!editorPath) throw new Error('Ative o ZIZIYI integrado no servidor para abrir documentos.');
+  if (!editorPath) throw new Error('Instale o pacote do editor em public/vendor/office para abrir documentos.');
 
-  const editor = new URL(editorPath, location.origin);
+  const editor = new URL(editorPath, document.baseURI);
   if (editor.origin !== location.origin) throw new Error('O ZIZIYI deve estar na mesma origem do PHPFileMan.');
 
   const download = new URL(API, document.baseURI);
@@ -53,7 +53,7 @@ async function openOfficeDocument(item) {
   let dirty = false;
   let saving = false;
   const timer = setTimeout(() => {
-    status.textContent = 'O editor ainda não respondeu. Confira a instalação do ZIZIYI e os arquivos do editor no Apache.';
+    status.textContent = 'O editor ainda não respondeu. Confira o pacote instalado e as requisições do editor no navegador.';
   }, 25000);
   const onMessage = event => {
     if (event.origin !== location.origin || event.source !== frame.contentWindow ||

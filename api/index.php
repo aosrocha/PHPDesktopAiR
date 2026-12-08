@@ -1188,10 +1188,16 @@ try {
                 str_contains($editorPath, '//')) {
                 throw new FileManagerException('Caminho do editor inválido em config/office.local.json.', 500);
             }
+            $portable = is_file(dirname(__DIR__) . '/public/vendor/office/phpfileman-office.html');
+            if ($portable) $editorPath = 'vendor/office/phpfileman-office.html';
             $path = (string)($_GET['path'] ?? '');
             $local = !OneDrive::contains($path) && !GoogleDrive::contains($path)
                 && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
-            $version = $editorPath !== '' && $local ? $fm->officeVersion($path, $userId) : ['hash' => null];
+            $format = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $canEditFormat = !$portable || in_array($format, ['docx', 'odt'], true);
+            $version = $editorPath !== '' && $local && $canEditFormat
+                ? $fm->officeVersion($path, $userId)
+                : ['hash' => null];
             echo json_encode(['ok' => true, 'editorPath' => $editorPath] + $version);
             break;
         }

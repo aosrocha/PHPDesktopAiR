@@ -601,9 +601,17 @@ Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em
 
 Depois de ativar a integração, clique em um documento para abrir o ZIZIYI em tela cheia no PHPFileMan. **Salvar** no editor ou **Ctrl+S** grava no arquivo local original com a permissão do usuário. A gravação preserva o formato e é recusada se o arquivo já tiver mudado no servidor.
 
-A edição direta cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrita habilitada. Os formatos antigos DOC, XLS e PPT, os arquivos remotos e os documentos sem permissão de escrita abrem em leitura. A gravação aceita até 24 MiB e exige a extensão ZIP do PHP. Configure `upload_max_filesize` e `post_max_size` para comportar esse tamanho (por exemplo, 25M e 26M).
+A integração anterior cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrita habilitada. Os formatos antigos DOC, XLS e PPT, os arquivos remotos e os documentos sem permissão de escrita abrem em leitura. A gravação aceita até 24 MiB e exige a extensão ZIP do PHP. Configure `upload_max_filesize` e `post_max_size` para comportar esse tamanho (por exemplo, 25M e 26M).
 
-#### Instalação no LampRabit
+#### Pacote portátil
+
+Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPFileMan detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
+
+Nesta etapa, o pacote portátil habilita edição direta para DOCX e ODT locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
+
+Para compilar o pacote, use uma cópia limpa da revisão do ZIZIYI indicada em `scripts/instalar-ziziyi.cmd`. Aplique `node scripts/ziziyi-integracao.mjs <pasta-ziziyi>` e depois `node scripts/empacotar-office.mjs <pasta-ziziyi>`. Na pasta do ZIZIYI, execute `pnpm install --frozen-lockfile` e `pnpm exec vite build --config vite.phpfileman.config.ts`. O resultado fica em `dist/phpfileman-office`.
+
+#### Instalação anterior com rotas do Apache
 
 1. Com Git e Node.js 22.12+ instalados, execute `scripts/instalar-ziziyi.cmd`. O instalador baixa uma revisão fixa do [ZIZIYI Office](https://github.com/baotlake/office-website), aplica `scripts/ziziyi-integracao.mjs` e compila a interface em `public/vendor/ziziyi/`. A compilação usa as dependências da revisão fixada. O editor pode carregar recursos de edição e fontes dos endereços definidos pelo ZIZIYI.
 2. No VirtualHost que serve a pasta `public` do PHPFileMan, habilite os módulos indicados e acrescente as regras de `config/ziziyi-apache.conf.example`. Reinicie o Apache. As regras servem a página `/editor` na mesma origem e aplicam os cabeçalhos dos componentes WebAssembly.
