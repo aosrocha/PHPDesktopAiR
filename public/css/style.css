@@ -89,9 +89,9 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
 .modal-box label { display: block; margin: .5rem 0 .2rem; font-size: .8rem; color: var(--muted); }
 .modal-box input[type=text], .modal-box input[type=number], .modal-box input[type=password],
 .modal-box input[type=email], .modal-box input[type=tel],
-.modal-box select, .modal-box textarea { width: 100%; padding: .45rem .6rem;
+.modal-box select, .modal-box textarea:not(:where(.code-monaco *)) { width: 100%; padding: .45rem .6rem;
   border: 1px solid var(--border); border-radius: 6px; font: inherit; }
-.modal-box textarea { min-height: 160px; font-family: ui-monospace, Consolas, monospace; }
+.modal-box textarea:not(:where(.code-monaco *)) { min-height: 160px; font-family: ui-monospace, Consolas, monospace; }
 .modal-foot { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 
 .loc-row { display: flex; align-items: center; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid var(--border); font-size: .85rem; }

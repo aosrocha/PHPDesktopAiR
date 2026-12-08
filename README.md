@@ -589,8 +589,10 @@ nativos compatíveis também podem abrir como prévia em PDF. A opção
 
 ### Editor de código
 
-Clique no nome de um arquivo de código ou selecione **Abrir código** no menu de contexto. O editor oferece realce por extensão, números de linha, busca literal (Ctrl+F ou ⌘F) e validação de JSON. Para arquivos locais graváveis, use **Salvar**, Ctrl+S ou ⌘S. Se o arquivo mudou desde a abertura, o servidor pede que você reabra a versão atual antes de salvar.
+O PHPFileMan usa o Monaco Editor 0.55.1. No Windows, dê dois cliques em `scripts/instalar-monaco.cmd` na pasta do PHPFileMan. O instalador baixa a versão indicada, confere o SHA-256 e instala os arquivos em `public/vendor/monaco-0.55.1/`. Após a instalação, o navegador carrega o editor e seus workers do próprio PHPFileMan.
 
-Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O realce está disponível para arquivos com até 180.000 caracteres. Acima desse limite, o editor continua disponível em texto simples. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
+Para instalar manualmente, baixe o [pacote oficial Monaco 0.55.1](https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.55.1.tgz), extraia `package/min/vs/` para `public/vendor/monaco-0.55.1/vs/` e copie também `LICENSE` e `ThirdPartyNotices.txt`. O SHA-256 esperado está no instalador.
 
-Use **Ir para linha** para navegar pelo número da linha. Em arquivos editáveis, **Indentar** e **Recuar** ajustam as linhas selecionadas em até quatro espaços por vez. **Revisar alterações** mostra lado a lado o trecho salvo e o editado.
+Clique no arquivo de código ou selecione **Abrir código** no menu de contexto. O Monaco oferece realce por extensão, números de linha, recolhimento de blocos, busca (Ctrl+F ou ⌘F), navegação por linha e validação de JSON. Em arquivos locais graváveis, use **Revisar alterações** para abrir a comparação e **Salvar**, Ctrl+S ou ⌘S para gravar. Se o arquivo mudou desde a abertura, reabra a versão atual antes de salvar.
+
+Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
