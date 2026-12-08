@@ -7,8 +7,8 @@ function officeFileType(item) {
 
 const officeWindows = new Map();
 const officeWindowLimit = 8;
-const officeTasks = $('#officeTasks');
-const officeLayer = $('#officeWindowLayer');
+const officeTasks = document.getElementById('officeTasks');
+const officeLayer = document.getElementById('officeWindowLayer');
 let activeOfficeWindow = null;
 let officeOpenRequest = 0;
 let officeBackground = [];
