@@ -30,7 +30,8 @@ function showFileWindow(windowState) {
     element !== fileWindowLayer && element !== closeFileDialog && element.id !== 'officeDestinationDialog' && element.id !== 'toast' && !element.inert);
   for (const element of fileWindowBackground) element.inert = true;
   windowState.panel.hidden = false;
-  windowState.panel.querySelector('[data-window-minimize]').focus();
+  if (windowState.onShow) windowState.onShow();
+  else windowState.panel.querySelector('[data-window-minimize]').focus();
   return true;
 }
 
@@ -166,7 +167,7 @@ function confirmFileWindowLogout() {
     return false;
   }
   return ![...fileWindows.values()].some(entry => entry.dirty) ||
-    confirm('Sair e descartar as alterações nos documentos Office abertos?');
+    confirm('Sair e descartar as alterações nos arquivos abertos?');
 }
 
 function syncFileFullscreen() {

@@ -597,6 +597,8 @@ Clique no arquivo de código ou selecione **Abrir código** no menu de contexto.
 
 Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
 
+O editor de código e texto também participa da barra de tarefas e do limite compartilhado de oito janelas. Minimizar mantém o conteúdo, o cursor e a posição de rolagem. Ao fechar com alterações, **Salvar cópia** cria um arquivo ao lado do original com o sufixo `- cópia`, inclusive se a gravação do original foi recusada por conflito de versão.
+
 ### Arquivos CSV e outros textos
 
 Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. **Abrir no PHPFileMan Office** mostra os dados na interface de planilha em leitura. O CSV/TSV original continua disponível para edição no modo texto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.

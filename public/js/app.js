@@ -164,7 +164,6 @@ function clearRemotePreview() {
 }
 
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
-  if (!releaseFileEditor()) return false;
   clearRemotePreview();
   $('#modalTitle').textContent = title;
   $('#modalBody').querySelector('audio, video')?.pause();
@@ -192,13 +191,7 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   if (first) first.focus();
   return true;
 }
-function releaseFileEditor() {
-  if (activeFileEditor && !activeFileEditor.close()) return false;
-  activeFileEditor = null;
-  return true;
-}
 function closeModal() {
-  if (!releaseFileEditor()) return;
   clearRemotePreview();
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modal').classList.add('hidden');

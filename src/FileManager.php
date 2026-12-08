@@ -1354,21 +1354,60 @@ class FileManager
         return self::codeContent($content, !$location->isReadOnly() && is_writable($real) && is_writable(dirname($real)), $legacyCsv);
     }
 
-    public function writeCode(string $path, string $content, string $expectedHash, int $userId): array
+    public function writeCode(string $path, string $content, string $expectedHash, int $userId, bool $copy = false): array
     {
         $real = $this->transferPath($path, $userId, true);
         $current = $this->readCode($path, $userId);
-        if (!hash_equals($current['hash'], $expectedHash)) {
+        if (!$copy && !hash_equals($current['hash'], $expectedHash)) {
             throw new FileManagerException('O arquivo mudou desde que foi aberto. Copie suas alterações e reabra o arquivo.', 409);
         }
         if (!$current['writable']) throw new FileManagerException('Arquivo somente leitura.', 403);
         $result = self::codeContent($content, true);
         [$location] = $this->resolveVirtualPath($path, $userId);
+        if ($copy) {
+            $this->assertQuota($location, strlen($content));
+            return ['copyName' => $this->writeCodeCopy($real, $content)];
+        }
         $growth = strlen($content) - strlen($current['content']);
         if ($growth > 0) $this->assertQuota($location, $growth);
 
         $this->replaceEditedFile($real, $content);
         return ['hash' => $result['hash']];
+    }
+
+    private function writeCodeCopy(string $original, string $content): string
+    {
+        $directory = dirname($original);
+        $filename = basename($original);
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+        // Dotfiles such as .env keep their leading dot and full base name.
+        $hasExtension = $extension !== '' && strlen($filename) > strlen($extension) + 1;
+        $base = $hasExtension ? substr($filename, 0, -strlen($extension) - 1) : $filename;
+        $suffix = $hasExtension ? '.' . $extension : '';
+        $mode = PHP_OS_FAMILY === 'Windows' ? null : fileperms($original);
+        if ($mode === false) throw new FileManagerException('Não foi possível ler as permissões do arquivo.', 500);
+
+        for ($index = 0; $index < 1000; $index++) {
+            $name = $base . ' - cópia' . ($index ? "($index)" : '') . $suffix;
+            $this->assertValidName($name);
+            $target = $directory . '/' . $name;
+            $stream = @fopen($target, 'xb');
+            if ($stream === false) {
+                if (!file_exists($target) && !is_link($target)) {
+                    throw new FileManagerException('Não foi possível criar a cópia na pasta original.', 500);
+                }
+                continue;
+            }
+            $permissions = $mode === null || @chmod($target, $mode & 0777);
+            $written = $permissions ? @fwrite($stream, $content) : false;
+            $closed = fclose($stream);
+            if ($written !== strlen($content) || !$closed) {
+                @unlink($target);
+                throw new FileManagerException('Não foi possível gravar a cópia por completo.', 500);
+            }
+            return $name;
+        }
+        throw new FileManagerException('Não foi possível escolher um nome livre para a cópia.', 409);
     }
 
     private const OFFICE_LIMIT = 24 * 1024 * 1024;

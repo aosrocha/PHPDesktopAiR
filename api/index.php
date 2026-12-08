@@ -187,7 +187,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'writeCode', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -1297,6 +1297,7 @@ try {
             break;
         }
 
+        case 'writeCodeCopy':
         case 'writeCode': {
             needLogin();
             $input = jsonPost();
@@ -1304,7 +1305,7 @@ try {
                 || !is_string($input['hash'] ?? null) || preg_match('/^[a-f0-9]{64}$/D', $input['hash']) !== 1) {
                 throw new FileManagerException('Dados de edição inválidos.', 400);
             }
-            echo json_encode(['ok' => true] + $fm->writeCode($input['path'], $input['content'], $input['hash'], $userId));
+            echo json_encode(['ok' => true] + $fm->writeCode($input['path'], $input['content'], $input['hash'], $userId, $action === 'writeCodeCopy'));
             break;
         }
 

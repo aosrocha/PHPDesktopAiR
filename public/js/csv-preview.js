@@ -146,6 +146,9 @@ async function openCsvTable(item) {
     closeModal();
     openOfficeDocument(item, current).catch(error => toast(error.message, true));
   };
-  $('#csvText').onclick = () => itemOp('viewText', item);
+  $('#csvText').onclick = () => {
+    closeModal();
+    itemOp('viewText', item);
+  };
   separator.onchange();
 }
