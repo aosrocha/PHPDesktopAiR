@@ -596,3 +596,11 @@ Para instalar manualmente, baixe o [pacote oficial Monaco 0.55.1](https://regist
 Clique no arquivo de código ou selecione **Abrir código** no menu de contexto. O Monaco oferece realce por extensão, números de linha, recolhimento de blocos, busca (Ctrl+F ou ⌘F), navegação por linha e validação de JSON. Em arquivos locais graváveis, use **Revisar alterações** para abrir a comparação e **Salvar**, Ctrl+S ou ⌘S para gravar. Se o arquivo mudou desde a abertura, reabra a versão atual antes de salvar.
 
 Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em leitura. O editor aceita texto UTF-8 de até 2 MiB. O salvamento preserva BOM e finais de linha uniformes. Arquivos com finais de linha misturados abrem em leitura.
+
+### Documentos no ZIZIYI Office
+
+Abra `.doc`, `.docx`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.odt`, `.ods` e `.odp` pelo nome ou pelo menu **Abrir no ZIZIYI Office**. A interface abre em tela cheia. Por padrão, baixe o original e selecione essa cópia no editor hospedado. O PHPFileMan não repassa a URL nem o conteúdo do arquivo. **Abrir em nova aba** também está disponível.
+
+Para abertura direta, publique uma instância confiável do [ZIZIYI Office](https://github.com/baotlake/office-website) na mesma origem do PHPFileMan (mesmo protocolo, host e porta). Siga a instalação do repositório do ZIZIYI e preserve as rotas e os cabeçalhos dos assets e do WebAssembly. Copie `config/office.example.json` para `config/office.local.json` e informe a rota da página do editor em `editor_path`. O navegador abre o documento pelo download autenticado do PHPFileMan, com as permissões atuais. Na integração direta, os arquivos remotos e os locais sem escrita abrem em leitura.
+
+O ZIZIYI salva ou exporta uma cópia no navegador. Para guardar a versão editada no gerenciador, use **Enviar arquivos** na pasta de destino.

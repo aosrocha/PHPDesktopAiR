@@ -16,3 +16,4 @@
 /config/ftp.key
 /config/ftp-ca.pem
 /public/vendor/monaco-0.55.1/
+/config/office.local.json

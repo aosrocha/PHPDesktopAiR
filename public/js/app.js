@@ -400,6 +400,7 @@ function contextActions(it, atRoot) {
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     if (canOpenCode(it)) actions.push(['view', 'Abrir código', '112-lapis.png']);
+    else if (officeFileType(it)) actions.push(['view', 'Abrir no ZIZIYI Office', '112-lapis.png']);
     else if (!it.remote || canRemotePreview(it)) actions.push(['view', 'Visualizar', '120-procurar.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
@@ -944,7 +945,7 @@ function renderListing(items) {
         toast('Este item não está disponível para download no PHPFileMan.', true);
         return;
       }
-      itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) && !canOpenCode(it) ? 'download' : 'view', it);
+      itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) && !canOpenCode(it) && !officeFileType(it) ? 'download' : 'view', it);
     };
     tr.addEventListener('contextmenu', event => {
       event.preventDefault();
@@ -1373,6 +1374,10 @@ function canOpenCode(item) {
 }
 
 async function viewFile(it) {
+  if (officeFileType(it)) {
+    try { await openOfficeDocument(it); } catch (error) { toast(error.message, true); }
+    return;
+  }
   if (canOpenCode(it)) {
     try { await openCodeEditor(it); } catch (error) { toast(error.message, true); }
     return;

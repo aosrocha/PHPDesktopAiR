@@ -1178,6 +1178,20 @@ try {
             break;
         }
 
+        case 'officeSettings': {
+            needLogin();
+            $file = dirname(__DIR__) . '/config/office.local.json';
+            $settings = is_file($file) ? json_decode((string)file_get_contents($file), true) : [];
+            $editorPath = $settings['editor_path'] ?? '';
+            if (!is_string($editorPath) || ($editorPath !== '' &&
+                preg_match('~^/[A-Za-z0-9_/-]+$~D', $editorPath) !== 1) ||
+                str_contains($editorPath, '//')) {
+                throw new FileManagerException('Caminho do editor inválido em config/office.local.json.', 500);
+            }
+            echo json_encode(['ok' => true, 'editorPath' => $editorPath]);
+            break;
+        }
+
         case 'readCode': {
             needLogin();
             $path = (string)($_GET['path'] ?? '');
