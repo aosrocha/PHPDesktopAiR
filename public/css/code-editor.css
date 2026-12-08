@@ -52,3 +52,19 @@
 .code-highlight .hljs-tag, .code-highlight .hljs-name, .code-highlight .hljs-title { color: #92c5ff; }
 .code-highlight .hljs-variable, .code-highlight .hljs-attr, .code-highlight .hljs-attribute { color: #8edeef; }
 .code-highlight .hljs-built_in, .code-highlight .hljs-type { color: #ffc2a5; }
+
+.code-tools #codeLine { width: 5rem; }
+.code-surface { grid-template-rows: minmax(0, 1fr); }
+.code-editor .code-lines span,
+.code-editor .code-highlight code { display: block; font: inherit; }
+.code-editor .code-lines,
+.code-editor .code-highlight,
+.code-editor .code-source textarea { padding-bottom: calc(10px + 1lh); }
+.code-review { margin-top: .75rem; }
+.code-review-summary { margin: 0 0 .4rem; }
+.code-review-columns:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.code-review-columns h4 { margin: 0 0 .3rem; }
+.code-review-columns pre { margin: 0; padding: .65rem; overflow: auto; max-height: 13rem; border: 1px solid var(--border); border-radius: .4rem; }
+@media (max-width: 580px) {
+  .code-review-columns:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+}
