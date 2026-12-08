@@ -27,7 +27,7 @@ final class CloudConnection
     public function status(array $config): ?array
     {
         try {
-            $auth = $this->active($config);
+            $auth = $this->active($config) ?? $this->recoverCalendar($config);
         } catch (CloudConnectionUnavailable) {
             return null;
         }
@@ -36,8 +36,11 @@ final class CloudConnection
 
     public function save(array $auth): void
     {
+        if (!$this->accepts($auth['access'] ?? null)) {
+            throw new FileManagerException('A permissão recebida não corresponde à conexão solicitada.', 403);
+        }
         if (!is_string($auth['refresh'] ?? null) || $auth['refresh'] === '') {
-            throw new FileManagerException('O provedor não liberou a renovação automática. Autorize novamente a pasta de arquivos.', 403);
+            throw new FileManagerException('O provedor não liberou a renovação automática. Autorize novamente a conexão.', 403);
         }
         $lock = $this->lock();
         try {
@@ -62,7 +65,7 @@ final class CloudConnection
 
     public function access(array $config): ?array
     {
-        $auth = $this->active($config);
+        $auth = $this->active($config) ?? $this->recoverCalendar($config);
         if ($auth === null || $auth['expires'] > time()) return $auth;
 
         $lock = $this->lock();
@@ -89,17 +92,49 @@ final class CloudConnection
         }
     }
 
-    private function active(array $config): ?array
+    private function active(array $config, bool $misplacedCalendar = false): ?array
     {
         $st = $this->db->prepare('SELECT credentials FROM cloud_connections WHERE user_id = ? AND provider = ?');
         $st->execute([$this->owner, $this->slot()]);
         $stored = $st->fetchColumn();
         if ($stored === false) return null;
         $auth = $this->decode($stored);
-        if ($auth['owner'] !== $this->owner || $auth['client'] !== $config['client_id']
+        if (!($misplacedCalendar ? ($auth['access'] ?? null) === 'CAL' : $this->accepts($auth['access'] ?? null))
+            || $auth['owner'] !== $this->owner || $auth['client'] !== $config['client_id']
             || ($this->provider === 'microsoft' && $auth['authority'] !== $config['authority'])
             || !$this->linked($auth['subject'])) return null;
         return $auth;
+    }
+
+    private function accepts(mixed $access): bool
+    {
+        return $this->calendar ? $access === 'CAL' : in_array($access, ['RO', 'RW'], true);
+    }
+
+    private function recoverCalendar(array $config): ?array
+    {
+        if (!$this->calendar) return null;
+        $drive = new self($this->db, $this->owner, $this->provider);
+        if ($drive->active($config, true) === null) return null;
+
+        // Older callbacks saved calendar credentials in the file storage slot.
+        $calendarLock = $this->lock();
+        try {
+            if (($auth = $this->active($config)) !== null) return $auth;
+            $driveLock = $drive->lock();
+            try {
+                $auth = $drive->active($config, true);
+                if ($auth !== null) {
+                    $this->write($auth);
+                    $drive->delete();
+                }
+                return $auth;
+            } finally {
+                fclose($driveLock);
+            }
+        } finally {
+            fclose($calendarLock);
+        }
     }
 
     private function linked(string $subject): bool

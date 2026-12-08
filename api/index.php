@@ -302,8 +302,8 @@ try {
                         || !$google->matches($userId, $profile['sub'])) {
                         throw new FileManagerException('Autorize o Drive usando a conta Google já vinculada.', 403);
                     }
-                    (new CloudConnection(Database::connect($DB), $userId, 'google'))->save($profile['drive']);
-                    unset($_SESSION['googleDrive']);
+                    (new CloudConnection(Database::connect($DB), $userId, 'google', $calendarFlow))->save($profile['drive']);
+                    if (!$calendarFlow) unset($_SESSION['googleDrive']);
                     $_SESSION['googleNotice'] = ['text' => $calendarFlow ? 'Google Agenda conectado.' : 'Google Drive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     if ($auth->validateSession() !== $userId) {
@@ -429,8 +429,8 @@ try {
                     if ($userId === null || $microsoft->linked($userId) !== $subject) {
                         throw new FileManagerException('Autorize o OneDrive com a conta Microsoft já vinculada.', 403);
                     }
-                    (new CloudConnection(Database::connect($DB), $userId, 'microsoft'))->save($identity['drive']);
-                    unset($_SESSION['oneDrive']);
+                    (new CloudConnection(Database::connect($DB), $userId, 'microsoft', $calendarFlow))->save($identity['drive']);
+                    if (!$calendarFlow) unset($_SESSION['oneDrive']);
                     $_SESSION['microsoftNotice'] = ['text' => $calendarFlow ? 'Calendário do Outlook conectado.' : 'OneDrive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     try {
