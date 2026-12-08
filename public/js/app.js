@@ -2325,7 +2325,7 @@ async function bootApp() {
       await bootApp();
       if (location.hash === "#calendar" && !$('#appView').classList.contains('hidden')) {
         history.replaceState(null, "", location.pathname + location.search);
-        openCalendar();
+        CalendarApp.open();
       }
       if (notice) toast(notice.text, notice.error);
     } else {
