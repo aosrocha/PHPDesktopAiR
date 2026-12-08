@@ -12,7 +12,7 @@ const officeTemplates = {
 };
 let officeDraft = 0;
 
-function chooseOfficeDestination(filename, format) {
+function chooseFileDestination(filename, format) {
   const dialog = $('#officeDestinationDialog');
   if (dialog.open) return Promise.resolve(null);
   const form = dialog.querySelector('form');
@@ -220,7 +220,7 @@ async function openOfficeDocument(item, separator, creation) {
       if (creation && !supportsSaveAs) message('Atualize o pacote Office para criar arquivos.');
     }
     if (action === 'choose-destination') {
-      chooseOfficeDestination(windowState.name, format).then(target => {
+      chooseFileDestination(windowState.name, format).then(target => {
         frame.contentWindow.postMessage({ app: 'phpfileman-office', command: 'destination', target }, location.origin);
       });
       return;
@@ -324,7 +324,7 @@ async function openOfficeDocument(item, separator, creation) {
   }
   async function saveAs() {
     if (!supportsSaveAs) throw new Error('Atualize o pacote Office para usar Salvar como.');
-    const target = await chooseOfficeDestination(windowState.name, format);
+    const target = await chooseFileDestination(windowState.name, format);
     if (!target) return false;
     await requestSave(false, target);
     return true;

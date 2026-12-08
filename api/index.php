@@ -187,7 +187,7 @@ try {
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
         && in_array($action, [
-        'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -1200,11 +1200,41 @@ try {
             break;
         }
 
-        case 'writeOfficeAs': {
+        case 'imageSettings': {
+            needLogin();
+            $path = (string)($_GET['path'] ?? '');
+            $local = $path !== '' && !OneDrive::contains($path) && !GoogleDrive::contains($path)
+                && !RemoteDav::isRemotePath($path) && !RemoteFtp::contains($path);
+            $editorPath = is_file(dirname(__DIR__) . '/public/vendor/minipaint/index.html')
+                ? 'vendor/minipaint/index.html' : '';
+            $hash = $editorPath && $local ? $fm->imageVersion($path, $userId) : null;
+            echo json_encode(['ok' => true, 'editorPath' => $editorPath, 'hash' => $hash]);
+            break;
+        }
+
+        case 'writeImageCopy':
+        case 'writeImage': {
             needLogin();
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
-                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'office-save') {
-                throw new FileManagerException('Use o editor integrado para salvar documentos.', 403);
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'image-save') {
+                throw new FileManagerException('Use o editor integrado para salvar imagens.', 403);
+            }
+            $path = $_POST['path'] ?? null;
+            $hash = $_POST['hash'] ?? null;
+            if (!is_string($path) || !is_string($hash) || preg_match('/^[a-f0-9]{64}$/D', $hash) !== 1) {
+                throw new FileManagerException('Envio inválido. Confira o limite de upload do PHP.', 400);
+            }
+            echo json_encode(['ok' => true] + $fm->writeImage($path, $_FILES['document'] ?? [], $hash, $userId, $action === 'writeImageCopy'));
+            break;
+        }
+
+        case 'writeImageAs':
+        case 'writeOfficeAs': {
+            needLogin();
+            $image = $action === 'writeImageAs';
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== ($image ? 'image-save' : 'office-save')) {
+                throw new FileManagerException('Use o editor integrado para salvar o arquivo.', 403);
             }
             $dir = $_POST['directory'] ?? null;
             $name = $_POST['name'] ?? null;
@@ -1213,16 +1243,17 @@ try {
                 !str_starts_with($dir, '/') || $name === '' || str_contains($name, '/') ||
                 str_contains($name, chr(92)) || preg_match('/[\x00-\x1F]/', $name) ||
                 strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== $format) {
-                throw new FileManagerException('Informe uma pasta e um nome com a extensão original do documento.', 400);
+                throw new FileManagerException('Informe uma pasta e um nome compatível com o formato do arquivo.', 400);
             }
             $file = $_FILES['document'] ?? [];
-            $fm->validateOfficeUpload($file, $format);
+            if ($image) $fm->validateImageUpload($file, $format);
+            else $fm->validateOfficeUpload($file, $format);
             $file['name'] = $name;
             $hash = hash_file('sha256', $file['tmp_name']);
             if ($hash === false) throw new FileManagerException('Não foi possível identificar a versão do arquivo.', 500);
 
             if (RemoteFtp::contains($dir)) {
-                throw new FileManagerException('Este local não recebe arquivos pelo editor Office.', 403);
+                throw new FileManagerException('Este local não recebe arquivos pelo editor.', 403);
             }
             $remote = OneDrive::contains($dir) || GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir);
             if ($remote) {

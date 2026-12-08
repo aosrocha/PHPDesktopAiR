@@ -1410,7 +1410,7 @@ class FileManager
         throw new FileManagerException('Não foi possível escolher um nome livre para a cópia.', 409);
     }
 
-    private const OFFICE_LIMIT = 24 * 1024 * 1024;
+    private const EDITOR_UPLOAD_LIMIT = 24 * 1024 * 1024;
     private const OFFICE_EXTENSIONS = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'];
 
     public function officeVersion(string $path, int $userId): array
@@ -1423,7 +1423,7 @@ class FileManager
         $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
         $size = @filesize($real);
         if (!in_array($ext, self::OFFICE_EXTENSIONS, true) || !class_exists(ZipArchive::class) ||
-            $size === false || $size > self::OFFICE_LIMIT || $location->isReadOnly() ||
+            $size === false || $size > self::EDITOR_UPLOAD_LIMIT || $location->isReadOnly() ||
             !is_writable($real) || !is_writable(dirname($real))) {
             return ['hash' => null];
         }
@@ -1455,7 +1455,7 @@ class FileManager
         [$location] = $this->resolveVirtualPath($path, $userId);
         $growth = $size - (filesize($real) ?: 0);
         if ($growth > 0) $this->assertQuota($location, $growth);
-        $content = @file_get_contents($upload, false, null, 0, self::OFFICE_LIMIT + 1);
+        $content = @file_get_contents($upload, false, null, 0, self::EDITOR_UPLOAD_LIMIT + 1);
         if ($content === false || strlen($content) !== $size) {
             throw new FileManagerException('Não foi possível ler o documento recebido.', 500);
         }
@@ -1473,7 +1473,7 @@ class FileManager
         }
         $upload = $file['tmp_name'];
         $size = @filesize($upload);
-        if ($size === false || $size > self::OFFICE_LIMIT) {
+        if ($size === false || $size > self::EDITOR_UPLOAD_LIMIT) {
             throw new FileManagerException('O limite para salvar documentos é 24 MiB.', 413);
         }
         $signature = match ($ext) {
@@ -1496,6 +1496,79 @@ class FileManager
         }
 
         return $size;
+    }
+
+    private const IMAGE_TYPES = [
+        'png' => IMAGETYPE_PNG, 'jpg' => IMAGETYPE_JPEG,
+        'jpeg' => IMAGETYPE_JPEG, 'webp' => IMAGETYPE_WEBP,
+    ];
+
+    public function imageVersion(string $path, int $userId): ?string
+    {
+        $real = $this->transferPath($path, $userId);
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $format = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $size = is_file($real) ? @filesize($real) : false;
+        if (!isset(self::IMAGE_TYPES[$format]) || $size === false || $size > self::EDITOR_UPLOAD_LIMIT ||
+            $location->isReadOnly() || !is_readable($real) || !is_writable($real) || !is_writable(dirname($real))) {
+            return null;
+        }
+        $this->validateImageFile($real, $format);
+        $hash = @hash_file('sha256', $real);
+        return $hash === false ? null : $hash;
+    }
+
+    private function validateImageFile(string $path, string $format): void
+    {
+        $image = @getimagesize($path);
+        if (!$image || !isset(self::IMAGE_TYPES[$format]) || $image[2] !== self::IMAGE_TYPES[$format]) {
+            throw new FileManagerException('A imagem não corresponde ao formato do arquivo.', 415);
+        }
+        [$width, $height] = $image;
+        if ($width < 1 || $height < 1 || $width > 8192 || $height > 8192 || $width * $height > 32000000) {
+            throw new FileManagerException('A imagem excede 8192 px por lado ou 32 milhões de pixels.', 413);
+        }
+    }
+
+    public function validateImageUpload(array $file, string $format): int
+    {
+        $path = $file['tmp_name'] ?? null;
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($path) || !is_uploaded_file($path)) {
+            throw new FileManagerException('Não foi possível receber a imagem. Confira o limite de upload do PHP.', 400);
+        }
+        $size = @filesize($path);
+        if ($size === false || $size > self::EDITOR_UPLOAD_LIMIT) {
+            throw new FileManagerException('O limite para salvar uma imagem é 24 MiB.', 413);
+        }
+        $this->validateImageFile($path, $format);
+        return $size;
+    }
+
+    public function writeImage(string $path, array $file, string $expectedHash, int $userId, bool $copy): array
+    {
+        $real = $this->transferPath($path, $userId, true);
+        $current = $this->imageVersion($path, $userId);
+        if ($current === null) throw new FileManagerException('Imagem somente leitura.', 403);
+        if (!$copy && !hash_equals($current, $expectedHash)) {
+            throw new FileManagerException('A imagem mudou desde a abertura. Use Salvar como ou Salvar cópia para preservar o original.', 409);
+        }
+        $format = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $size = $this->validateImageUpload($file, $format);
+        if ($copy) {
+            $directory = str_replace(chr(92), '/', dirname($path));
+            $file['name'] = pathinfo($real, PATHINFO_FILENAME) . ' - cópia.' . $format;
+            $saved = $this->upload($directory, $file, $userId);
+            return ['copyName' => $saved['name']];
+        }
+        [$location] = $this->resolveVirtualPath($path, $userId);
+        $growth = $size - (filesize($real) ?: 0);
+        if ($growth > 0) $this->assertQuota($location, $growth);
+        $contents = @file_get_contents($file['tmp_name'], false, null, 0, self::EDITOR_UPLOAD_LIMIT + 1);
+        if ($contents === false || strlen($contents) !== $size) {
+            throw new FileManagerException('Não foi possível ler a imagem recebida.', 500);
+        }
+        $this->replaceEditedFile($real, $contents);
+        return ['hash' => hash('sha256', $contents)];
     }
 
     private function replaceEditedFile(string $real, string $content): void

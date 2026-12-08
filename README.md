@@ -599,6 +599,12 @@ Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em
 
 O editor de código e texto também participa da barra de tarefas e do limite compartilhado de oito janelas. Minimizar mantém o conteúdo, o cursor e a posição de rolagem. Ao fechar com alterações, **Salvar cópia** cria um arquivo ao lado do original com o sufixo `- cópia`, inclusive se a gravação do original foi recusada por conflito de versão.
 
+### Editor de imagens miniPaint
+
+Extraia o pacote local até obter `public/vendor/minipaint/index.html`. O pacote contém o miniPaint v4.15.0 e seus recursos estáticos. Para compilá-lo a partir da distribuição do projeto original, execute `node scripts/empacotar-minipaint.mjs <pasta-do-minipaint> public/vendor/minipaint`.
+
+Use **Editar imagem** em um PNG, JPEG ou WebP, ou **Aplicativos → Nova imagem (miniPaint)**. O editor participa da barra de tarefas e permite minimizar, restaurar e fechar com a confirmação de alterações pendentes. **Salvar** ou Ctrl+S grava no original local gravável após conferir sua versão. **Salvar como…** cria um arquivo em uma pasta gravável da árvore. É possível editar uma imagem disponível apenas para leitura e gravar o resultado em outro destino. A gravação no PHPFileMan reúne as camadas em uma imagem raster e mantém o formato de origem (PNG para imagens novas). O miniPaint também oferece exportação nativa de projetos com camadas.
+
 ### Arquivos CSV e outros textos
 
 Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. **Abrir no PHPFileMan Office** mostra os dados na interface de planilha em leitura. O CSV/TSV original continua disponível para edição no modo texto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.

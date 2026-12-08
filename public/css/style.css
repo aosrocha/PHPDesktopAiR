@@ -277,11 +277,6 @@ table.listing { width: 100%; border-collapse: collapse; background: var(--panel)
 .transfer-tree details { margin: .25rem 0 .25rem .6rem; }
 .transfer-tree summary { cursor: pointer; padding: .2rem .15rem; overflow-wrap: anywhere; }
 .transfer-tree .btn { margin-left: .65rem; }
-.modal-box:has(.image-editor) { width: min(48rem, 94vw); }
-.image-editor-preview { display: grid; place-items: center; min-height: 6rem; background: var(--bg); border-radius: 8px; }
-.image-editor-preview canvas { display: block; max-width: 100%; max-height: 42vh; width: auto; height: auto; }
-.image-editor-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
-.image-editor-controls input[type=number] { max-width: 7rem; }
 
 .item-context-menu { max-width: min(24rem, calc(100vw - 16px)); }
 .item-context-menu [role="menuitem"] > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
