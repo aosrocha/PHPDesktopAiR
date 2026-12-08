@@ -599,11 +599,11 @@ Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em
 
 O editor de código e texto também participa da barra de tarefas e do limite compartilhado de oito janelas. Minimizar mantém o conteúdo, o cursor e a posição de rolagem. Ao fechar com alterações, **Salvar cópia** cria um arquivo ao lado do original com o sufixo `- cópia`, inclusive se a gravação do original foi recusada por conflito de versão.
 
-### Editor de imagens miniPaint
+### PHPFileMan Paint
 
-Extraia o pacote local até obter `public/vendor/minipaint/index.html`. O pacote contém o miniPaint v4.15.0 e seus recursos estáticos. Para compilá-lo a partir da distribuição do projeto original, execute `node scripts/empacotar-minipaint.mjs <pasta-do-minipaint> public/vendor/minipaint`.
+Extraia o pacote local até obter `public/vendor/minipaint/index.html`. O pacote contém o miniPaint v4.15.0 e seus recursos estáticos. A interface inicia com o dicionário português do miniPaint. Para compilá-lo a partir da distribuição do projeto original, execute `node scripts/empacotar-minipaint.mjs <pasta-do-minipaint> public/vendor/minipaint`.
 
-Use **Editar imagem** em um PNG, JPEG ou WebP, ou **Aplicativos → Nova imagem (miniPaint)**. O editor participa da barra de tarefas e permite minimizar, restaurar e fechar com a confirmação de alterações pendentes. **Salvar** ou Ctrl+S grava no original local gravável após conferir sua versão. **Salvar como…** cria um arquivo em uma pasta gravável da árvore. É possível editar uma imagem disponível apenas para leitura e gravar o resultado em outro destino. A gravação no PHPFileMan reúne as camadas em uma imagem raster e mantém o formato de origem (PNG para imagens novas). O miniPaint também oferece exportação nativa de projetos com camadas.
+Use **Editar imagem** em um PNG, JPEG ou WebP, ou **Aplicativos → Nova imagem (PHPFileMan Paint)**. O editor participa da barra de tarefas e permite minimizar, restaurar e fechar com a confirmação de alterações pendentes. **Salvar** ou Ctrl+S grava no original local gravável após conferir sua versão. **Salvar como…** cria um arquivo em uma pasta gravável da árvore. É possível editar uma imagem disponível apenas para leitura e gravar o resultado em outro destino. A gravação no PHPFileMan reúne as camadas em uma imagem raster e mantém o formato de origem (PNG para imagens novas). O miniPaint também oferece exportação nativa de projetos com camadas.
 
 ### Arquivos CSV e outros textos
 

@@ -8,9 +8,33 @@ if (!source || !destination) {
 
 const target = resolve(destination);
 mkdirSync(resolve(target, 'dist'), { recursive: true });
-for (const entry of ['index.html', 'MIT-LICENSE.txt', 'images', 'dist/bundle.js.LICENSE.txt']) {
+for (const entry of ['MIT-LICENSE.txt', 'images', 'dist/bundle.js.LICENSE.txt']) {
   cpSync(resolve(source, entry), resolve(target, entry), { recursive: true });
 }
+const originalHtml = readFileSync(resolve(source, 'index.html'), 'utf8');
+const html = originalHtml
+  .replace('lang="en-US"', 'lang="pt-BR"')
+  .replace(/<title>[^<]*<\/title>/, '<title>PHPFileMan Paint</title>')
+  .replace('<a class="logo" href="#">miniPaint</a>', '<span class="logo">PHPFileMan Paint</span>')
+  .replace('aria-label="Main Menu"', 'aria-label="Menu principal"')
+  .replace('<span class="sr_only">Undo</span>', '<span class="sr_only">Desfazer</span>')
+  .replace('</head>', `  <style>
+    .submenu .logo { width: auto; padding-left: 5px; white-space: nowrap; }
+    .submenu .logo::after { content: none; }
+  </style>
+</head>`)
+  .replace('<script src="dist/bundle.js"></script>', `<script>
+    const paintUrl = new URL(location.href);
+    if (!paintUrl.searchParams.has('lang')) {
+      paintUrl.searchParams.set('lang', 'pt');
+      history.replaceState(history.state, '', paintUrl);
+    }
+  </script>
+  <script src="dist/bundle.js"></script>`);
+if (!html.includes('<span class="logo">PHPFileMan Paint</span>')) {
+  throw new Error('O cabeçalho do miniPaint não corresponde à versão esperada.');
+}
+writeFileSync(resolve(target, 'index.html'), html);
 const bundle = readFileSync(resolve(source, 'dist/bundle.js'), 'utf8');
 writeFileSync(resolve(target, 'dist/bundle.js'), bundle.replace(/^\/\/# sourceMappingURL=.*$/m, ''));
 writeFileSync(resolve(target, 'CODIGO-FONTE.txt'),
