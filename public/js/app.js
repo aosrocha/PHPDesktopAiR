@@ -157,13 +157,10 @@ function joinV(base, name) {
 
 // ---------- modal ----------
 let remotePreviewRequest = null;
-let activePreviewUrl = null;
 
 function clearRemotePreview() {
   remotePreviewRequest?.abort();
   remotePreviewRequest = null;
-  if (activePreviewUrl) URL.revokeObjectURL(activePreviewUrl);
-  activePreviewUrl = null;
 }
 
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
@@ -399,7 +396,10 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
-    if (csvFile(it)) actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
+    if (csvFile(it)) {
+      actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
+      actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
+    }
     else if (officeFileType(it)) actions.push(['view', 'Abrir documento', '112-lapis.png']);
     else if (!canOpenCode(it) && (!it.remote || canRemotePreview(it))) actions.push(['view', 'Visualizar', '120-procurar.png']);
     if (canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
@@ -1073,6 +1073,7 @@ async function itemOp(op, it) {
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
       case 'view': await viewFile(it); break;
       case 'viewText': await openCodeEditor(it); break;
+      case 'viewOffice': await openOfficeDocument(it); break;
       case 'editImage': await editImage(it); break;
       case 'rename': {
         const newName = prompt('Novo nome:', it.name);
@@ -1306,6 +1307,12 @@ function canRemotePreview(item) {
 }
 
 async function previewMedia(item) {
+  const key = 'preview:' + item.vpath;
+  const existing = fileWindows.get(key);
+  if (existing) {
+    showFileWindow(existing);
+    return true;
+  }
   const path = encodeURIComponent(item.vpath);
   const url = `${API}?action=preview&path=${path}`;
   let previewUrl = url;
@@ -1354,20 +1361,51 @@ async function previewMedia(item) {
   }
 
   const download = esc(`${API}?action=download&path=${path}`);
-  openModal(item.name, `
-    <div class="media-preview">
+  const panel = document.createElement('section');
+  panel.hidden = true;
+  panel.className = 'office-document media-window';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', item.name);
+  panel.innerHTML = `
+    <header class="office-titlebar">
+      <span class="office-brand">${fileIcon(item.name)}</span>
+      <strong class="office-filename" title="${esc(item.name)}">${esc(item.name)}</strong>
+      <a class="btn office-window-button" href="${download}" title="Baixar" aria-label="Baixar arquivo">${uiIcon('119-baixar.png')}</a>
+      ${mime.startsWith('image/') && canEditImage(item) ?
+        `<button type="button" class="btn office-window-button" data-media-edit title="Editar imagem" aria-label="Editar imagem">${uiIcon('112-lapis.png')}</button>` : ''}
+      <button class="btn office-window-button" type="button" data-window-minimize title="Minimizar" aria-label="Minimizar">−</button>
+      <button class="btn office-window-button office-expand" type="button" data-window-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
+      <button class="btn office-window-button office-close" type="button" data-window-close title="Fechar prévia" aria-label="Fechar prévia">×</button>
+    </header>
+    <div class="media-window-content">
       ${player}
-      <p id="mediaError" class="hidden">O navegador não conseguiu abrir este arquivo.</p>
-      <a class="btn link" href="${download}">Baixar arquivo</a>
-      ${mime.startsWith('image/') && canEditImage(item) ? '<button type="button" class="btn" id="startImageEditor">Editar imagem</button>' : ''}
-    </div>`, () => false, 'Fechar');
-  if (blob) activePreviewUrl = previewUrl;
-  const editButton = $('#startImageEditor');
-  if (editButton) editButton.onclick = () => itemOp('editImage', item);
-  const media = $('#modalBody').querySelector('img, audio, video');
-  if (media) {
-    media.onerror = () => $('#mediaError')?.classList.remove('hidden');
+      <p class="office-note" role="status" hidden>O navegador não conseguiu abrir este arquivo.</p>
+    </div>`;
+  let windowState;
+  try {
+    const current = fileWindows.get(key);
+    if (current) {
+      if (blob) URL.revokeObjectURL(previewUrl);
+      showFileWindow(current);
+      return true;
+    }
+    windowState = registerFileWindow(key, item, panel);
+  } catch (error) {
+    if (blob) URL.revokeObjectURL(previewUrl);
+    throw error;
   }
+  const playback = panel.querySelector('audio, video');
+  windowState.onHide = () => playback?.pause();
+  windowState.onClose = () => {
+    if (blob) URL.revokeObjectURL(previewUrl);
+  };
+  panel.querySelector('[data-media-edit]')?.addEventListener('click', () => {
+    hideFileWindow(windowState);
+    itemOp('editImage', item);
+  });
+  const media = panel.querySelector('img, audio, video');
+  if (media) media.onerror = () => { panel.querySelector('.office-note').hidden = false; };
   return true;
 }
 
@@ -2352,7 +2390,7 @@ $('#btnSecurity').onclick = async () => {
   }
 };
 
-$('#btnLogout').onclick = async () => { if (!confirmOfficeLogout()) return; try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
+$('#btnLogout').onclick = async () => { if (!confirmFileWindowLogout()) return; try { await api('logout', { method: 'POST' }); } catch {} location.reload(); };
 function newFolderAt(path) {
   if (path === '/') { toast('Escolha um local primeiro.', true); return; }
   const remote = state.locations.some(loc => loc.type !== 'local' && path.split('/')[1] === loc.id);

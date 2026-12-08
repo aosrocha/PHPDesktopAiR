@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gerenciador de Arquivos</title>
 <link rel="stylesheet" href="css/style.css?v=monaco">
-<link rel="stylesheet" href="css/code-editor.css?v=csv">
+<link rel="stylesheet" href="css/code-editor.css?v=janelas">
 </head>
 <body>
 
@@ -112,8 +112,8 @@
     </section>
   </main>
 
-  <nav id="officeTasks" class="office-taskbar" aria-label="Documentos Office abertos" hidden></nav>
-  <div id="officeWindowLayer"></div>
+  <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+  <div id="fileWindowLayer"></div>
 
   <div id="itemContextMenu" class="item-context-menu" role="menu" hidden></div>
 
@@ -133,9 +133,10 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/code-editor.js?v=csv"></script>
-<script src="js/office-editor.js?v=office-gravar"></script>
-<script src="js/csv-preview.js?v=csv"></script>
-<script src="js/app.js?v=csv"></script>
+<script src="js/code-editor.js?v=janelas"></script>
+<script src="js/file-windows.js"></script>
+<script src="js/office-editor.js?v=janelas"></script>
+<script src="js/csv-preview.js?v=janelas"></script>
+<script src="js/app.js?v=janelas"></script>
 </body>
 </html>

@@ -62,6 +62,16 @@ function detectCsvSeparator(content, preferred) {
   return separator;
 }
 
+async function officeCsvBlob(item, separator) {
+  const { content } = await fetchJson(`?action=readCode&legacyCsv=1&path=${encodeURIComponent(item.vpath)}`);
+  const source = content.replace(/^\uFEFF/, '');
+  const preferred = /\.tsv$/i.test(item.name) ? '\t' : ',';
+  const rows = parseCsv(source, separator ?? detectCsvSeparator(source, preferred));
+  const csv = rows.map(row => row.map(cell => /[",\r\n]/.test(cell) ?
+    '"' + cell.replaceAll('"', '""') + '"' : cell).join(',')).join('\r\n');
+  return new Blob([csv], { type: 'text/csv;charset=utf-8' });
+}
+
 async function openCsvTable(item) {
   const { content } = await fetchJson(`?action=readCode&legacyCsv=1&path=${encodeURIComponent(item.vpath)}`);
   const source = content.replace(/^\uFEFF/, '');
@@ -72,6 +82,7 @@ async function openCsvTable(item) {
       <div class="csv-controls">
         <label>Separador <select id="csvSeparator">${csvSeparators.map(([value, label], i) =>
           `<option value="${i}">${label}</option>`).join('')}</select></label>
+        <button type="button" class="btn" id="csvOffice">${uiIcon('ui-propriedades.png')} Abrir no PHPFileMan Office</button>
         <button type="button" class="btn" id="csvText">${uiIcon('112-lapis.png')} Abrir como texto</button>
       </div>
       <div class="csv-grid" tabindex="0" aria-label="Tabela de dados"><table></table></div>
@@ -130,6 +141,11 @@ async function openCsvTable(item) {
   };
   previous.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
+  $('#csvOffice').onclick = () => {
+    const current = csvSeparators[Number(separator.value)][0];
+    closeModal();
+    openOfficeDocument(item, current).catch(error => toast(error.message, true));
+  };
   $('#csvText').onclick = () => itemOp('viewText', item);
   separator.onchange();
 }

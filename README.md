@@ -599,7 +599,7 @@ Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em
 
 ### Arquivos CSV e outros textos
 
-Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.
+Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. **Abrir no PHPFileMan Office** mostra os dados na interface de planilha em leitura. O CSV/TSV original continua disponível para edição no modo texto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.
 
 ### Editor integrado de documentos
 
@@ -611,7 +611,7 @@ A integração anterior cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrit
 
 Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPFileMan detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
 
-Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. Até oito documentos podem ficar abertos, e minimizar preserva as alterações em edição.
+Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. A barra inferior também restaura prévias de imagem, PDF, áudio e vídeo. O limite de oito janelas é compartilhado. Minimizar preserva as alterações em edição e pausa áudio e vídeo.
 
 Nesta etapa, o pacote portátil habilita edição direta para DOCX, ODT, XLSX, ODS, PPTX e ODP locais. A configuração do editor anterior serve como opção quando o pacote portátil não está instalado.
 
