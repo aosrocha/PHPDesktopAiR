@@ -5,11 +5,13 @@ let paintDraft = 0;
 let paintOpenRequest = 0;
 
 function canEditImage(item) {
+  if (!appAvailable('paint') || !appAvailable('media')) return false;
   return !item.isDir && item.readable !== false && item.canDownload !== false &&
     paintMimeTypes.has(fileExtension(item.name));
 }
 
 async function editImage(item) {
+  if (!appAvailable('paint') || (item && !appAvailable('media'))) return;
   const key = 'paint:' + (item?.vpath || `draft-${++paintDraft}`);
   const existing = fileWindows.get(key);
   if (existing) {

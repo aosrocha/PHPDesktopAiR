@@ -73,6 +73,7 @@ async function officeCsvBlob(item, separator) {
 }
 
 async function openCsvTable(item) {
+  if (!appAvailable('code')) return;
   const { content } = await fetchJson(`?action=readCode&legacyCsv=1&path=${encodeURIComponent(item.vpath)}`);
   const source = content.replace(/^\uFEFF/, '');
   const preferred = /\.tsv$/i.test(item.name) ? '\t' : ',';
@@ -141,6 +142,7 @@ async function openCsvTable(item) {
   };
   previous.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
+  $('#csvOffice').hidden = !appAvailable('office');
   $('#csvOffice').onclick = () => {
     const current = csvSeparators[Number(separator.value)][0];
     closeModal();

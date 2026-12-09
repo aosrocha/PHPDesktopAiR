@@ -389,13 +389,18 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
-    if (csvFile(it)) {
-      actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
-      actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
+    const app = associatedApp(it);
+    if (!app || appAvailable(app)) {
+      if (csvFile(it)) {
+        actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
+        if (appAvailable('office')) actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
+      } else if (officeFileType(it)) {
+        actions.push(['view', 'Abrir documento', '112-lapis.png']);
+      } else if (appAvailable('media') && !canOpenCode(it) && (!it.remote || canRemotePreview(it))) {
+        actions.push(['view', 'Visualizar', '120-procurar.png']);
+      }
+      if (appAvailable('code') && canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
     }
-    else if (officeFileType(it)) actions.push(['view', 'Abrir documento', '112-lapis.png']);
-    else if (!canOpenCode(it) && (!it.remote || canRemotePreview(it))) actions.push(['view', 'Visualizar', '120-procurar.png']);
-    if (canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
   if (!atRoot && itemCanTransfer(it, 'move')) actions.push(['cut', 'Recortar', 'ui-recortar.png'], ['moveTo', 'Mover para…', 'ui-mover-para.png']);
@@ -992,7 +997,7 @@ async function navigate(vpath) {
     $('#btnNewFolder').disabled = !canWriteFolder;
     $('#btnUpload').disabled = !canWriteFolder;
     const playlist = data.remote ? [] : folderPlaylist(data.items);
-    if (playlist.length > 0) {
+    if (appAvailable('media') && playlist.length > 0) {
       playlistButton.classList.remove('hidden');
       playlistButton.onclick = () => openPlaylist(playlist);
     }
@@ -1100,6 +1105,7 @@ function playbackElement(kind, url) {
 }
 
 function openPlaylist(tracks) {
+  if (!appAvailable('media')) return;
   openModal('Playlist da pasta', `
     <div class="media-preview folder-playlist">
       <div id="playlistPlayer" class="playlist-player"></div>
@@ -1265,6 +1271,8 @@ function canOpenCode(item) {
 }
 
 async function viewFile(it) {
+  const app = associatedApp(it);
+  if (app && !appAvailable(app)) return itemOp('download', it);
   if (csvFile(it)) {
     try { await openCsvTable(it); } catch (error) { toast(error.message, true); }
     return;
@@ -1278,11 +1286,12 @@ async function viewFile(it) {
     return;
   }
   try {
-    if (await previewMedia(it)) return;
+    if (appAvailable('media') && await previewMedia(it)) return;
   } catch (e) {
     toast(e.message, true);
     return;
   }
+  if (!appAvailable('code')) return itemOp('download', it);
   try {
     const f = await fetchJson(`?action=read&path=${encodeURIComponent(it.vpath)}`);
     if (f.isText) {
@@ -1425,6 +1434,7 @@ async function openUsersManager() {
           <button class="btn link danger" data-purge-user="${user.id}">Apagar pasta pessoal</button>
         ` : `
           <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
+          <button class="btn link" data-user-apps="${user.id}">Aplicativos</button>
           <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
           ${user.username === $('#whoami').textContent ? '' :
             `<button class="btn link danger" data-user-state="${user.id}">Marcar como excluído</button>`}
@@ -1472,6 +1482,10 @@ async function openUsersManager() {
     for (const button of $('#modalBody').querySelectorAll('[data-purge-user]')) {
       const user = users.find(item => item.id === Number(button.dataset.purgeUser));
       button.onclick = () => openPurgeDialog(user);
+    }
+    for (const button of $('#modalBody').querySelectorAll('[data-user-apps]')) {
+      const user = users.find(item => item.id === Number(button.dataset.userApps));
+      button.onclick = () => openDesktopPermissions(user);
     }
     for (const button of $('#modalBody').querySelectorAll('[data-profile-user]')) {
       const user = users.find(item => item.id === Number(button.dataset.profileUser));
@@ -2282,6 +2296,7 @@ const desktopLaunchFiles = $('[data-open-files]');
 const fileManagerKey = 'app:files';
 
 desktopLaunchFiles.onclick = () => {
+  if (!appAvailable('files')) return;
   try {
     const existing = fileWindows.get(fileManagerKey);
     if (existing) {
@@ -2301,8 +2316,10 @@ desktopLaunchFiles.onclick = () => {
 $('#desktopHomeButton').onclick = () => {
   if (!$('#modal').classList.contains('hidden')) return;
   if (activeFileWindow) hideFileWindow(activeFileWindow);
-  desktopLaunchFiles.focus();
+  (desktopLaunchFiles.hidden ? $('#btnDesktopAppearance') : desktopLaunchFiles).focus();
 };
+
+$('#btnDesktopAppearance').onclick = openDesktopAppearance;
 
 $('[data-open-settings]').onclick = () => {
   const key = 'app:settings';
@@ -2322,6 +2339,7 @@ $('[data-open-settings]').onclick = () => {
       '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>'+
       '<main class="desktop-control"></main>';
     const groups = [
+      ['Aparência', ['btnDesktopAppearance']],
       ['Conta e segurança', ['btnProfile','btnAvatar','btnSecurity','btnGoogleAccount','btnMicrosoftAccount']],
       ['Armazenamento e conexões', ['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']]
     ];
@@ -2363,14 +2381,14 @@ document.addEventListener('drop', e => {
 });
 
 async function bootApp() {
-  showApp();
   $('#whoami').textContent = '';
   try {
     const me = await api('me');
     state.isAdmin = me.isAdmin;
     account.username = me.user || '';
-    CalendarApp.startReminders();
-    MailAppUI.start();
+    setDesktopPermissions(me.blockedApps);
+    showApp();
+    api('desktopAppearance').then(({settings}) => applyDesktopAppearance(settings)).catch(() => {});
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
@@ -2388,7 +2406,7 @@ async function bootApp() {
       toast(error.message, true);
     }
   } catch (e) { showLogin(); return; }
-  await refreshAll();
+  if (appAvailable('files')) await refreshAll();
 }
 
 // boot: se já logado entra direto, senão mostra login
@@ -2401,11 +2419,11 @@ async function bootApp() {
     if (me.user) {
       state.isAdmin = me.isAdmin;
       await bootApp();
-      if (location.hash === "#calendar" && !$('#appView').classList.contains('hidden')) {
+      if (appAvailable("calendar") && location.hash === "#calendar" && !$('#appView').classList.contains('hidden')) {
         history.replaceState(null, "", location.pathname + location.search);
         CalendarApp.open();
       }
-      if (location.hash === "#mail" && !$('#appView').classList.contains('hidden')) {
+      if (appAvailable("mail") && location.hash === "#mail" && !$('#appView').classList.contains('hidden')) {
         history.replaceState(null, "", location.pathname + location.search);
         MailAppUI.open();
       }

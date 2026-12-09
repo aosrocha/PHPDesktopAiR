@@ -246,6 +246,7 @@ const MailAppUI = (() => {
   }
 
   function open(options) {
+    if (!appAvailable('mail')) return;
     const key='app:mail';
     if(fileWindows.has(key)){
       const windowState=fileWindows.get(key);
@@ -993,6 +994,7 @@ const MailAppUI = (() => {
     };
     const picker=get('[data-attach-picker]');
     const pickerToggle=get('[data-attach-pfm]');
+    pickerToggle.hidden=!appAvailable('files');
     const pickerStatus=get('[data-attach-status]');
     let pickerRequest=0;
     function showPicker(open){

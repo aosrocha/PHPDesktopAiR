@@ -697,9 +697,11 @@ Depois do login, a área de trabalho abre com atalhos para Gerenciador de Arquiv
 
 No E-mail, **Buscar mensagens** pesquisa por remetente, assunto, corpo e período na pasta atual ou nas caixas de entrada de todas as contas. A seleção em lote permite aplicar ações às mensagens da página. Use uma conta individual para mover mensagens para uma pasta. Arquivo e Lixeira dependem dos recursos e pastas anunciados pelo servidor IMAP.
 
-### Fase futura
+### Personalização e acesso a aplicativos
 
-Adicionar preferências da área de trabalho, como organização dos atalhos por usuário.
+Em **Personalizar**, cada usuário pode escolher um fundo pronto ou enviar uma imagem PNG, JPEG ou WebP de até 1 MiB, ajustar o tamanho dos atalhos e ocultar a seção de criação. As preferências ficam no banco da instalação.
+
+Em **Painel de Controle → Usuários → Aplicativos**, o administrador pode liberar ou bloquear aplicativos por usuário. Usuários existentes recebem acesso inicialmente. A API aplica os bloqueios a cada solicitação e a área de trabalho atualiza os atalhos ao recarregar. Quem tem acesso ao Gerenciador de Arquivos continua podendo baixar os arquivos dos aplicativos bloqueados, conforme as permissões do local. O Visualizador controla a abertura de imagens, PDF, áudio e vídeo, e o Paint controla a edição de imagens. Para usar arquivos da raiz virtual em outros aplicativos, mantenha o Gerenciador de Arquivos liberado.
 
 ### Recursos adicionados ao E-mail e Contatos
 

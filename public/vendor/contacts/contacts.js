@@ -43,6 +43,7 @@ const ContactsUI = (() => {
   }
 
   function open(){
+    if (!appAvailable('contacts')) return;
     const key='app:contacts';
     if(fileWindows.has(key)){showFileWindow(fileWindows.get(key));return;}
     const panel=document.createElement('section');
@@ -275,7 +276,7 @@ const ContactsUI = (() => {
       edit.insertAdjacentHTML('afterbegin',uiIcon('ui-alterar-icone.png'));
       const addressesToSend=contact.emails || (contact.email?[{value:contact.email}]:[]);
       actions.append(edit);
-      if(addressesToSend.length){
+      if(appAvailable('mail') && addressesToSend.length){
         const send=button('Enviar e-mail',async()=>{
           try{await MailAppUI.open({to:addressesToSend[0].value});}
           catch(error){status.textContent=error.message;}

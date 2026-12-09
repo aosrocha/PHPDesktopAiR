@@ -64,6 +64,7 @@ function codeTextFormat(content) {
 }
 
 async function openCodeEditor(item) {
+  if (!appAvailable('code')) return;
   const key = 'code:' + item.vpath;
   const existing = fileWindows.get(key);
   if (existing) {

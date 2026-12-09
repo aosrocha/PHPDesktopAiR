@@ -4,11 +4,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/TwoFactor.php';
 require_once __DIR__ . '/Contacts.php';
+require_once __DIR__ . '/DesktopSettings.php';
 
 final class SqliteImport
 {
     private const TABLES = [
         'users' => 'id,username,password,is_admin,created_at',
+        'desktop_settings' => 'user_id,setting,payload',
         'remote_dav_mounts' => 'id,owner_id,name,server_id,endpoint,credentials',
         'remote_ftp_mounts' => 'id,owner_id,name,server_id,endpoint_hash,credentials',
         'dav_tokens' => 'id,user_id,label,token_hash,session_version,created_at',
@@ -74,6 +76,7 @@ final class SqliteImport
 
             $mysql = Database::mysql();
             Contacts::initialize($mysql);
+            new DesktopSettings($mysql);
             $mysql->beginTransaction();
             foreach (array_keys(self::TABLES) as $table) {
                 if ((int)$mysql->query("SELECT COUNT(*) FROM $table")->fetchColumn() !== 0) {

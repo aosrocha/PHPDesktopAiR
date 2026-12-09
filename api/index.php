@@ -33,6 +33,7 @@ require_once dirname(__DIR__) . '/src/MailDiscovery.php';
 require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
+require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -210,7 +211,38 @@ try {
         $userId = $auth->validateSession();
         if ($userId !== null) $fm->ensureUserHome($userId);
     }
+    $application = DesktopSettings::applicationFor(is_string($action) ? $action : '');
+    if ($application !== null) {
+        needLogin();
+        $desktopAccess = new DesktopSettings(Database::connect($DB));
+        $desktopAccess->requireAccess($userId, $application);
+        if ($action === 'createMediaShare') $desktopAccess->requireAccess($userId, 'media');
+    }
     switch ($action) {
+        case 'desktopAppearance': {
+            needLogin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $settings = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+                ? $desktop->appearance($userId)
+                : $desktop->saveAppearance($userId, jsonPost());
+            echo json_encode(['ok'=>true,'settings'=>$settings]);
+            break;
+        }
+
+        case 'desktopPermissions': {
+            needAdmin();
+            $read = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
+            $data = $read ? $_GET : jsonPost();
+            $target = filter_var($data['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if (!$target || $auth->activeIdentity($target) === null) {
+                throw new FileManagerException('Usuário ativo não encontrado.',404);
+            }
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $blocked = $read ? $desktop->blocked($target) : $desktop->saveBlocked($target,$data['blocked'] ?? null);
+            echo json_encode(['ok'=>true,'apps'=>DesktopSettings::APPS,'blocked'=>$blocked,'own'=>$target===$userId]);
+            break;
+        }
+
 
         // ---------------- sessão ----------------
         case 'login': {
@@ -338,6 +370,7 @@ try {
             if (MailOAuth::matches('google', $_GET)) {
                 try {
                     needLogin();
+                    (new DesktopSettings(Database::connect($DB)))->requireAccess($userId, 'mail');
                     [$profile, $email, $credentials] = MailOAuth::complete($userId, $_GET);
                     (new MailApp(Database::connect($DB), $userId))->saveAccount($profile, $email, $credentials);
                     $_SESSION['mailNotice'] = ['text'=>'Conta de e-mail conectada.', 'error'=>false];
@@ -358,6 +391,7 @@ try {
                     if ($userId === null || $auth->validateSession() !== $userId) {
                         throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
                     }
+                    (new DesktopSettings(Database::connect($DB)))->requireAccess($userId, 'calendar');
                     (new CalendarAccounts(Database::connect($DB), $userId))->save('google', $profile['drive']);
                     $_SESSION['googleNotice'] = ['text' => 'Conta de calendário conectada.', 'error' => false];
                 } elseif (isset($profile['drive'])) {
@@ -481,6 +515,7 @@ try {
             if (MailOAuth::matches('microsoft', $_GET)) {
                 try {
                     needLogin();
+                    (new DesktopSettings(Database::connect($DB)))->requireAccess($userId, 'mail');
                     [$profile, $email, $credentials] = MailOAuth::complete($userId, $_GET);
                     (new MailApp(Database::connect($DB), $userId))->saveAccount($profile, $email, $credentials);
                     $_SESSION['mailNotice'] = ['text'=>'Conta de e-mail conectada.', 'error'=>false];
@@ -505,6 +540,7 @@ try {
                     if ($userId === null || $auth->validateSession() !== $userId) {
                         throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
                     }
+                    (new DesktopSettings(Database::connect($DB)))->requireAccess($userId, 'calendar');
                     (new CalendarAccounts(Database::connect($DB), $userId))->save('microsoft', $identity['drive']);
                     $_SESSION['microsoftNotice'] = ['text' => 'Conta de calendário conectada.', 'error' => false];
                 } elseif (isset($identity['drive'])) {
@@ -684,6 +720,7 @@ try {
                 'ok'    => true,
                 'user'  => Auth::username(),
                 'isAdmin' => Auth::isAdmin(),
+                'blockedApps' => $userId === null ? [] : (new DesktopSettings(Database::connect($DB)))->blocked($userId),
                 'googleEnabled' => $googleStatus === 'ready',
                 'googleStatus' => $googleStatus,
                 'googleNotice' => $notice,

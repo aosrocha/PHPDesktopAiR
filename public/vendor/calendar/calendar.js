@@ -78,6 +78,7 @@ const CalendarApp = (() => {
   }
 
   function openCalendar() {
+    if (!appAvailable('calendar')) return;
     const key = 'app:calendar';
     if (fileWindows.has(key)) {
       showFileWindow(fileWindows.get(key));

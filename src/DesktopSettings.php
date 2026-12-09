@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+
+final class DesktopSettings
+{
+    public const APPS = [
+        'files' => 'Gerenciador de Arquivos',
+        'mail' => 'E-mail',
+        'calendar' => 'Calendário',
+        'contacts' => 'Contatos',
+        'office' => 'Office',
+        'code' => 'Editor de texto e tabelas CSV',
+        'paint' => 'Paint',
+        'media' => 'Visualizador de imagens, PDF e mídia',
+    ];
+
+    private const ACTIONS = [
+        'files' => ['locations','list','download','zip','upload','copy','move','delete','rename','mkdir','setFolderIcon',
+            'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
+        'mail' => ['mail'],
+        'calendar' => ['calendar'],
+        'contacts' => ['contacts'],
+        'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
+        'code' => ['read','write','readCode','writeCode','writeCodeCopy'],
+        'paint' => ['imageSettings','writeImage','writeImageCopy','writeImageAs'],
+        'media' => ['preview'],
+    ];
+
+    public function __construct(private PDO $db)
+    {
+        $db->exec('CREATE TABLE IF NOT EXISTS desktop_settings (
+            user_id BIGINT NOT NULL, setting VARCHAR(32) NOT NULL, payload MEDIUMTEXT NOT NULL,
+            PRIMARY KEY (user_id,setting)
+        )');
+    }
+
+    public static function applicationFor(string $action): ?string
+    {
+        foreach (self::ACTIONS as $app => $actions) {
+            if (in_array($action, $actions, true)) return $app;
+        }
+        return null;
+    }
+
+    private function load(int $user, string $key): array
+    {
+        $query = $this->db->prepare('SELECT payload FROM desktop_settings WHERE user_id=? AND setting=?');
+        $query->execute([$user,$key]);
+        $value = $query->fetchColumn();
+        return $value === false ? [] : json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private function save(int $user, string $key, array $data): void
+    {
+        $query = $this->db->prepare('REPLACE INTO desktop_settings (user_id,setting,payload) VALUES (?,?,?)');
+        $query->execute([$user,$key,json_encode($data,JSON_THROW_ON_ERROR)]);
+    }
+
+    public function blocked(int $user): array
+    {
+        return array_values(array_intersect($this->load($user,'blocked'),array_keys(self::APPS)));
+    }
+
+    public function requireAccess(int $user, string $app): void
+    {
+        if (in_array($app,$this->blocked($user),true)) {
+            throw new FileManagerException('O administrador bloqueou seu acesso ao aplicativo '.self::APPS[$app].'.',403);
+        }
+    }
+
+    public function saveBlocked(int $user, mixed $blocked): array
+    {
+        if (!is_array($blocked) || !array_is_list($blocked) || count($blocked)>count(self::APPS)) {
+            throw new FileManagerException('Selecione os aplicativos que deseja bloquear.',400);
+        }
+        foreach ($blocked as $app) {
+            if (!is_string($app) || !isset(self::APPS[$app])) {
+                throw new FileManagerException('Aplicativo desconhecido.',400);
+            }
+        }
+        $blocked = array_values(array_unique($blocked));
+        $this->save($user,'blocked',$blocked);
+        return $blocked;
+    }
+
+    public function appearance(int $user): array
+    {
+        return $this->load($user,'appearance') + ['background'=>'sky','density'=>'comfortable','showCreate'=>true,'wallpaper'=>null];
+    }
+
+    public function saveAppearance(int $user, array $data): array
+    {
+        $background = $data['background'] ?? null;
+        $density = $data['density'] ?? null;
+        $showCreate = $data['showCreate'] ?? null;
+        $wallpaper = $data['wallpaper'] ?? null;
+        if (!in_array($background,['sky','forest','sand','night','custom'],true) ||
+            !in_array($density,['comfortable','compact'],true) || !is_bool($showCreate)) {
+            throw new FileManagerException('Escolha opções válidas para a área de trabalho.',400);
+        }
+        if ($background === 'custom') {
+            if (!is_string($wallpaper) || strlen($wallpaper)>1400000 ||
+                !preg_match('~^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$~D',$wallpaper,$matches)) {
+                throw new FileManagerException('Escolha uma imagem PNG, JPEG ou WebP de até 1 MiB.',400);
+            }
+            $bytes = base64_decode($matches[2],true);
+            $info = $bytes === false ? false : @getimagesizefromstring($bytes);
+            if (!$info || strlen($bytes)>1048576 || $info['mime']!==$matches[1] || max($info[0],$info[1])>4096) {
+                throw new FileManagerException('A imagem deve ter até 1 MiB e 4096 pixels por lado.',400);
+            }
+            $wallpaper = 'data:'.$info['mime'].';base64,'.base64_encode($bytes);
+        } else {
+            $wallpaper = null;
+        }
+        $settings = compact('background','density','showCreate','wallpaper');
+        $this->save($user,'appearance',$settings);
+        return $settings;
+    }
+}

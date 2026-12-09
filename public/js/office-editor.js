@@ -113,6 +113,7 @@ for (const button of document.querySelectorAll('[data-new-office]')) {
 }
 
 async function openOfficeDocument(item, separator, creation) {
+  if (!appAvailable('office')) return;
   const key = 'office:' + item.vpath;
   const existing = fileWindows.get(key);
   if (existing) {

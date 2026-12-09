@@ -1,8 +1,6 @@
 #appView { --desktop-dock-height: 3rem; height: 100dvh; }
 .desktop-home {
   flex: 1; min-height: 0; overflow: auto;
-  background: radial-gradient(ellipse at 16% 8%, #e1edfc, transparent 55%),
-    linear-gradient(142deg, #f6faff, #eef5f6 65%, #e8eefb);
 }
 .desktop-top {
   position: sticky; top: 0; z-index: 4; min-height: 3.4rem; display: flex; align-items: center;
@@ -50,3 +48,31 @@
   .desktop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .desktop-dock > button { font-size: .75rem; padding-inline: .45rem; }
 }
+
+.desktop-home,.desktop-swatch {
+  --desktop-sky: radial-gradient(ellipse at 16% 8%, #dcecff, transparent 55%), linear-gradient(142deg,#f6faff,#e8eefb);
+  --desktop-background: var(--desktop-sky);
+  background: var(--desktop-background);
+}
+[data-background="forest"] { --desktop-background: linear-gradient(145deg,#deefe0,#b7d4c5 52%,#8eb3a7); }
+[data-background="sand"] { --desktop-background: linear-gradient(145deg,#fff3d8,#e8ceb6 58%,#dbb19a); }
+[data-background="night"] { --desktop-background: linear-gradient(140deg,#253852,#142238 52%,#2b3852); }
+.desktop-home[data-background="custom"] {
+  --desktop-background: linear-gradient(120deg,#101c3280,#101c3230), var(--desktop-wallpaper, none) center / cover no-repeat;
+}
+.desktop-swatch[data-background="custom"] { --desktop-background: linear-gradient(145deg,#e6eaff,#afcce3); }
+.desktop-home:is([data-background="night"],[data-background="custom"]) .desktop-main :is(h1,h2) { color:#fff; }
+.desktop-home[data-background="custom"] .desktop-main :is(h1,h2) { text-shadow:0 2px 8px #091426; }
+.desktop-home[data-density="compact"] .desktop-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,7rem),1fr)); }
+.desktop-home[data-density="compact"] .desktop-tile { min-height:4.75rem;padding:.6rem;gap:.4rem; }
+.desktop-home[data-density="compact"] .desktop-icon { width:2rem;height:2rem;font-size:1.1rem; }
+[data-desktop-app][hidden],#desktopCreateGroup[hidden],#desktopCreateGroup:not(:has(.desktop-tile:not([hidden]))) { display:none; }
+.desktop-theme-list {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(5.75rem,1fr));gap:.45rem;
+  border:1px solid var(--border);border-radius:.6rem;padding:.55rem;
+}
+.desktop-theme-list .desktop-theme-option {
+  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.3rem;margin:0;
+}
+.desktop-theme-option input { grid-column:1;grid-row:2;margin:0; }
+.desktop-theme-option .desktop-swatch { grid-column:1/-1;height:2rem;border-radius:.35rem;border:1px solid var(--border); }
