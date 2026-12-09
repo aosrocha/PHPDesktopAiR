@@ -49,6 +49,8 @@ const ContactsUI = (() => {
           <details><summary>Importar contatos</summary>
             <label>Arquivo CSV<input type="file" data-csv accept=".csv,text/csv"></label>
             <button class="btn" type="button" data-import-csv>Importar CSV</button>
+            <label>Arquivo vCard<input type="file" data-vcf accept=".vcf,text/vcard,text/x-vcard"></label>
+            <button class="btn" type="button" data-import-vcf>Importar VCF</button>
             <label data-ldap-fields hidden>Diretório LDAP<select data-ldap></select></label>
             <button class="btn" type="button" data-import-ldap hidden>Importar do LDAP</button>
           </details>
@@ -107,6 +109,25 @@ const ContactsUI = (() => {
       if(!file || file.size>500000){status.textContent='Selecione um CSV de até 500 KB.';return;}
       await run(async()=>post('importCsv',{csv:await file.text()}),imported);
       input.value='';
+    };
+    get('[data-import-vcf]').onclick=async()=>{
+      const input=get('[data-vcf]'), trigger=get('[data-import-vcf]');
+      const file=input.files[0];
+      if(!file || file.size>500000){status.textContent='Selecione um VCF de até 500 KB.';return;}
+      trigger.disabled=true;
+      try{
+        await run(async()=>{
+          const encoded=await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result.split(',')[1]);
+            reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo VCF.'));
+            reader.readAsDataURL(file);
+          });
+          const result=await post('importVcf',{vcf:encoded});
+          input.value='';
+          return result;
+        },imported);
+      }finally{trigger.disabled=false;}
     };
     get('[data-import-ldap]').onclick=()=>run(()=>post('importLdap',{profile:get('[data-ldap]').value}),imported);
     refresh().catch(error=>{status.textContent=error.message;});

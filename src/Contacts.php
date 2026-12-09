@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/ContactVCard.php';
+
 final class Contacts
 {
     public function __construct(private PDO $db, private int $owner)
@@ -188,6 +190,7 @@ final class Contacts
                 $this->db->prepare('DELETE FROM contacts WHERE owner_id=? AND id=?')->execute([$this->owner,$id]);
                 break;
             case 'importCsv': return $this->import(self::csv((string)($data['csv'] ?? '')));
+            case 'importVcf': return $this->import(ContactVCard::parse((string)($data['vcf'] ?? '')));
             case 'importLdap': return $this->import(self::ldap((string)($data['profile'] ?? '')));
             case 'share':
                 $recipient=$this->recipient($id);
