@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/Deployment.php';
+
 final class GoogleIdentity
 {
     public static function config(): ?array
@@ -15,6 +17,8 @@ final class GoogleIdentity
         if (!function_exists('curl_init')) return ['status' => 'missing_curl'];
         try {
             $config = require $file;
+            $callback = Deployment::callback('google');
+            if (is_array($config) && $callback !== null) $config['redirect_uri'] = $callback;
         } catch (Throwable) {
             return ['status' => 'invalid_config'];
         }

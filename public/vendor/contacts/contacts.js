@@ -47,7 +47,7 @@ const ContactsUI = (() => {
     const key='app:contacts';
     if(fileWindows.has(key)){showFileWindow(fileWindows.get(key));return;}
     const panel=document.createElement('section');
-    panel.className='office-document pf-contacts';
+    panel.className='office-document pf-contacts native-app';
     panel.hidden=true;
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-label','Contatos');

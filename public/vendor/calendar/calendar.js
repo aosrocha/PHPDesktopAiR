@@ -98,7 +98,7 @@ const CalendarApp = (() => {
       sky: 'Azul', mint: 'Verde', sand: 'Amarelo', rose: 'Rosa', lavender: 'Lilás', gray: 'Cinza',
     };
     const panel = document.createElement('section');
-    panel.className = 'office-document pf-calendar';
+    panel.className = 'office-document pf-calendar native-app';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Calendário');

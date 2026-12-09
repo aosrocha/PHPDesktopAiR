@@ -254,7 +254,7 @@ const MailAppUI = (() => {
       return options ? windowState.compose(options) : undefined;
     }
     const panel=document.createElement('section');
-    panel.className='office-document pf-mail';
+    panel.className='office-document pf-mail native-app';
     panel.hidden=true;
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-label','E-mail');

@@ -26,3 +26,5 @@
 /config/mail-*.lock
 
 /config/contacts.local.php
+
+/config/installation.local.php

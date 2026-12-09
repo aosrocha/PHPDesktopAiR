@@ -16,7 +16,7 @@ class Auth
     private const RESET_PASSWORD = '123456!';
     private PDO $db;
 
-    public function __construct(string $dbFile)
+    public function __construct(string $dbFile, bool $bootstrap = true)
     {
         if (!is_dir(dirname($dbFile))) @mkdir(dirname($dbFile), 0775, true);
         $this->db = Database::connect($dbFile);
@@ -35,7 +35,7 @@ class Auth
         self::initializePasswordState($this->db);
         // usuário inicial
         $n = (int)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn();
-        if ($n === 0) {
+        if ($bootstrap && $n === 0) {
             $this->createUser('admin', 'admin123', true);
         }
     }

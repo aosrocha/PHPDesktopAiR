@@ -1,5 +1,46 @@
 # PHPFileMan
 
+## Instalação ou mudança de servidor
+
+Aponte a raiz pública do site para a pasta **public/** do PHPFileMan e configure HTTPS no Apache, Nginx ou painel da hospedagem. O instalador roda via PHP CLI, prepara os arquivos locais e mostra as URLs de retorno. DNS, certificado TLS e configuração do virtual host ficam no servidor ou no painel de hospedagem.
+
+### Instalação nova
+
+Para SQLite, execute na raiz do projeto:
+
+```sh
+php scripts/install.php --url=https://www.meusarquivos.tk --driver=sqlite --admin=gestor --apache
+```
+
+Para MySQL, crie primeiro um banco e um usuário com acesso a ele. Informe os dados do banco e o instalador aplicará o esquema existente:
+
+```sh
+php scripts/install.php --url=https://www.meusarquivos.tk --driver=mysql --mysql-host=127.0.0.1 --mysql-db=phpfileman --mysql-user=phpfileman --admin=gestor --apache
+```
+
+No Windows, os parâmetros equivalentes do PowerShell solicitam as senhas de modo protegido. Se o PHP do LampRabit estiver fora do PATH, indique seu executável com a opção -Php.
+
+```powershell
+.\scripts\instalar.ps1 -Url https://www.meusarquivos.tk -Driver sqlite -Admin gestor -Apache
+```
+
+Em execução automatizada, defina PHPFILEMAN_SETUP_ADMIN_PASSWORD e, para MySQL, PHPFILEMAN_SETUP_MYSQL_PASSWORD no ambiente do processo. A conta inicial troca sua senha no primeiro login. Deixe a instalação indisponível ao público enquanto configura uma base vazia.
+
+A opção --apache cria arquivos .htaccess ausentes. No Apache 2.4, o diretório public/ precisa permitir AllowOverride AuthConfig para aplicar CGIPassAuth. Se a hospedagem não permite overrides, coloque a diretiva no bloco Directory do virtual host e omita --apache. Em Linux, confirme que o usuário do PHP web consegue ler os arquivos de configuração e gravar nas pastas config/ e data/ conforme os recursos utilizados.
+
+### Mudar domínio ou hospedagem
+
+1. Faça a cópia com o sistema de origem parado para evitar gravações durante o backup. Preserve data/, as configurações locais, as chaves em config/ e os módulos instalados em public/vendor/. Com SQLite, leve o banco configurado. Com MySQL, exporte e importe o banco completo, inclusive as tabelas dos aplicativos.
+2. Aponte o novo site para public/, ajuste permissões do PHP e revise caminhos absolutos, como locais montados, pastas compartilhadas, certificados CA e arquivos SQLite externos.
+3. Para trocar apenas o endereço, execute o comando abaixo. Para mudar também a conexão ao banco, execute uma instalação normal sobre o banco já migrado. A opção --replace-database autoriza substituir a configuração, e as contas do banco de destino são preservadas.
+
+```sh
+php scripts/install.php --url=https://www.meusarquivos.tk --address-only --apache
+```
+
+4. Cadastre exatamente as URLs de retorno mostradas pelo instalador nos painéis do Google e do Microsoft Entra. O arquivo config/installation.local.php fornece o novo endereço aos módulos OAuth, preservando os demais dados de cada integração. Para testar o retorno da Microsoft em HTTP local, use localhost.
+5. Atualize os clientes WebDAV, links públicos já distribuídos e o agendamento de e-mail no destino. Sessões do navegador exigem novo login no domínio novo.
+
 ## Teste local no Windows
 
 Use PHP 8.0 ou mais recente. No PowerShell, execute `php --ini` para localizar
