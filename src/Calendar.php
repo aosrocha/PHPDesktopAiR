@@ -4,12 +4,14 @@ declare(strict_types=1);
 final class Calendar
 {
     private CalendarAccounts $accounts;
+    private CalendarSeries $series;
     private const COLORS = ['sky', 'mint', 'sand', 'rose', 'lavender', 'gray'];
     private const UTC = 'UTC';
 
     public function __construct(private PDO $db, private int $owner)
     {
         $this->accounts = new CalendarAccounts($db, $owner);
+        $this->series = new CalendarSeries($db, $owner);
         $db->exec('CREATE TABLE IF NOT EXISTS calendar_events (
             user_id BIGINT NOT NULL, id CHAR(32) NOT NULL, title VARCHAR(240) NOT NULL,
             description TEXT NOT NULL, location VARCHAR(240) NOT NULL, start_at VARCHAR(25) NOT NULL,
@@ -61,7 +63,7 @@ final class Calendar
                     'provider' => 'local', 'editable' => true,
                 ];
             }, $query->fetchAll(PDO::FETCH_ASSOC));
-            return $this->withColors($provider, $events);
+            return [...$this->withColors($provider, $events), ...$this->series->listing($from, $to, $first, $last)];
         }
 
         $target = $provider;
@@ -179,6 +181,22 @@ final class Calendar
                 || strlen($location) > 240 || $end <= $start) {
                 throw new FileManagerException('Confira o título, os limites dos campos e o período do evento.', 400);
             }
+        }
+        $rule = $data['recurrence'] ?? null;
+        $occurrence = $data['occurrence'] ?? null;
+        if ($provider !== 'local' && ($rule !== null || $occurrence !== null)) {
+            throw new FileManagerException('A criação e a edição de séries estão disponíveis na Minha agenda.', 400);
+        }
+        if ($provider === 'local' && ($rule !== null || $occurrence !== null)) {
+            $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color');
+            if ($rule !== null && $occurrence === null && $id === '' && is_array($rule) && !$delete) {
+                $this->series->create($event, $rule);
+            } elseif ($rule === null && $id !== '' && is_int($occurrence) && is_string($data['scope'] ?? null)) {
+                $this->series->change($id, $occurrence, $data['scope'], $event);
+            } else {
+                throw new FileManagerException('Operação de repetição inválida.', 400);
+            }
+            return;
         }
         if ($provider === 'local') {
             if ($delete) {

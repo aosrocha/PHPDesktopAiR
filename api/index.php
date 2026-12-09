@@ -24,6 +24,7 @@ require_once dirname(__DIR__) . '/src/OneDrive.php';
 require_once dirname(__DIR__) . '/src/CloudConnection.php';
 require_once dirname(__DIR__) . '/src/CrossLocationTransfer.php';
 require_once dirname(__DIR__) . '/src/CalendarAccounts.php';
+require_once dirname(__DIR__) . '/src/CalendarSeries.php';
 require_once dirname(__DIR__) . '/src/Calendar.php';
 
 header('Content-Type: application/json; charset=utf-8');

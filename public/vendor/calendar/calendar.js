@@ -98,6 +98,35 @@ const CalendarApp = (() => {
           </div>
           <label>Local <input name="location" maxlength="240"></label>
           <label>Descrição <textarea name="description" rows="3" maxlength="12000"></textarea></label>
+          <fieldset class="calendar-recurrence" data-recurrence>
+            <legend>Repetição na Minha agenda</legend>
+            <label>Frequência
+              <select name="recurrenceFrequency" aria-label="Frequência">
+                <option value="">Não repetir</option>
+                <option value="daily">Todos os dias</option>
+                <option value="weekly">Toda semana</option>
+                <option value="monthly">Todo mês</option>
+              </select>
+            </label>
+            <div class="calendar-recurrence-end" data-recurrence-options hidden>
+              <label>Termina
+                <select name="recurrenceEnd" aria-label="Termina">
+                  <option value="never">Sem data final</option>
+                  <option value="until">Em uma data</option>
+                  <option value="count">Após um número de ocorrências</option>
+                </select>
+              </label>
+              <label data-recurrence-until hidden>Último dia <input type="date" name="recurrenceUntil"></label>
+              <label data-recurrence-count hidden>Ocorrências <input type="number" name="recurrenceCount" min="1" max="10000" value="5"></label>
+            </div>
+          </fieldset>
+          <label data-series-scope hidden>Aplicar a
+            <select name="seriesScope" aria-label="Aplicar a">
+              <option value="single">Só este evento</option>
+              <option value="future">Este e os próximos</option>
+              <option value="series">Toda a série</option>
+            </select>
+          </label>
           <fieldset class="calendar-color-picker" data-event-colors>
             <legend>Cor de fundo</legend>
             ${Object.entries(colors).map(([value, label]) => `
@@ -556,7 +585,7 @@ const CalendarApp = (() => {
       const eventStart = event.allDay ? null : new Date(event.start);
       button.textContent = eventStart && dateKey(eventStart) === dateKey(day)
         ? `${time.format(eventStart)}  ${event.title}` : event.title;
-      button.title = `${event.title} · ${agendaName(event)}`;
+      button.title = `${event.title} · ${agendaName(event)}${event.series ? ' · Recorrente' : ''}`;
       button.onclick = () => edit(event, day);
       bindMenu(button, button, () => {
         const actions = [[canEdit(event) ? 'edit' : 'details',
@@ -565,7 +594,15 @@ const CalendarApp = (() => {
           edit(event, day);
           startCopy();
         }]);
-        if (canEdit(event)) actions.push(['delete', 'Excluir evento', () => removeEvent(event)]);
+        if (canEdit(event)) actions.push(['delete', 'Excluir evento', () => {
+          if (event.series) {
+            edit(event, day);
+            get('[data-event-status]').textContent = 'Escolha o alcance e clique em Excluir.';
+            fields.seriesScope.focus();
+          } else {
+            removeEvent(event);
+          }
+        }]);
         return actions;
       });
       return button;
@@ -792,12 +829,33 @@ const CalendarApp = (() => {
       updateAgendaChoices();
     }
 
+    function paintRecurrence() {
+      const active = !get('[data-recurrence]').hidden && !!fields.recurrenceFrequency.value;
+      const end = fields.recurrenceEnd.value;
+      get('[data-recurrence-options]').hidden = !active;
+      get('[data-recurrence-until]').hidden = !active || end !== 'until';
+      get('[data-recurrence-count]').hidden = !active || end !== 'count';
+      fields.recurrenceUntil.disabled = !active || end !== 'until';
+      fields.recurrenceCount.disabled = !active || end !== 'count';
+      fields.recurrenceUntil.required = !fields.recurrenceUntil.disabled;
+      fields.recurrenceCount.required = !fields.recurrenceCount.disabled;
+    }
+
+    fields.recurrenceFrequency.onchange = fields.recurrenceEnd.onchange = paintRecurrence;
+
+    function seriesChange(event) {
+      return event?.series ? { occurrence: event.series.ordinal, scope: fields.seriesScope.value } : {};
+    }
+
     function edit(event, day, allDay = false, timeRange = null) {
       if (windowState.saving) return;
       editing = event;
       copying = false;
       form.reset();
       setAgendaChoices(!event);
+      get('[data-recurrence]').hidden = !!event;
+      get('[data-series-scope]').hidden = !event?.series;
+      paintRecurrence();
       const source = event ? agendaId(event) : 'local';
       const editOptions = event ? [source] : destinations();
       fields.provider.replaceChildren(...editOptions.map(value => new Option(names[value], value)));
@@ -823,7 +881,7 @@ const CalendarApp = (() => {
       } else {
         setDates(localInput(event ? new Date(event.start) : start), localInput(event ? new Date(event.end) : end));
       }
-      get('[data-event-heading]').textContent = event ? 'Evento' : 'Novo evento';
+      get('[data-event-heading]').textContent = event?.series ? 'Evento recorrente' : event ? 'Evento' : 'Novo evento';
       get('[data-event-status]').textContent = locked ? 'Edite este evento na agenda de origem.' : '';
       get('[data-delete]').hidden = !event || locked;
       get('[data-copy]').hidden = !event || !canCopy(event);
@@ -840,6 +898,7 @@ const CalendarApp = (() => {
 
     function startCopy() {
       copying = true;
+      get('[data-series-scope]').hidden = true;
       fields.provider.replaceChildren(...destinations().filter(name => name !== agendaId(editing))
         .map(name => new Option(names[name], name)));
       for (const field of fields) field.disabled = false;
@@ -858,9 +917,10 @@ const CalendarApp = (() => {
       get('[data-cancel]').disabled = true;
       const multiCreate = !multiple.hidden && data.operation === 'save';
       const colorPicker = get('[data-event-colors]');
+      const recurrence = get('[data-recurrence]');
       const eventFields = ['title', 'allDay', 'start', 'end', 'location', 'description'].map(key => fields[key]);
       if (multiCreate) {
-        multiple.inert = colorPicker.inert = true;
+        multiple.inert = colorPicker.inert = recurrence.inert = true;
         for (const field of eventFields) field.inert = true;
       }
       try {
@@ -901,7 +961,7 @@ const CalendarApp = (() => {
       } catch (error) {
         (dialog.open ? get('[data-event-status]') : status).textContent = error.message;
       } finally {
-        multiple.inert = colorPicker.inert = false;
+        multiple.inert = colorPicker.inert = recurrence.inert = false;
         for (const field of eventFields) field.inert = false;
         windowState.saving = save.disabled = remove.disabled = false;
         get('[data-cancel]').disabled = false;
@@ -919,8 +979,20 @@ const CalendarApp = (() => {
         multiple.querySelector('summary').focus();
         return;
       }
+      const frequency = get('[data-recurrence]').hidden ? '' : fields.recurrenceFrequency.value;
+      if (frequency && (providers.length !== 1 || providers[0] !== 'local')) {
+        get('[data-event-status]').textContent = 'Para criar uma série, selecione apenas Minha agenda.';
+        multiple.open = true;
+        return;
+      }
+      const recurrence = frequency ? {
+        frequency, end: fields.recurrenceEnd.value,
+        count: fields.recurrenceCount.valueAsNumber, until: fields.recurrenceUntil.value,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      } : undefined;
       const allDay = fields.allDay.checked;
       submit({ operation: 'save', provider: fields.provider.value,
+        recurrence, ...seriesChange(copying ? null : editing),
         id: copying ? '' : editing?.id || '', title: fields.title.value,
         description: fields.description.value, location: fields.location.value, allDay, color: fields.color.value,
         start: allDay ? fields.start.value : utc(new Date(fields.start.value)),
@@ -929,8 +1001,8 @@ const CalendarApp = (() => {
     };
 
     function removeEvent(event) {
-      if (!windowState.saving && canEdit(event) && confirm('Excluir este evento da agenda?')) {
-        submit({ operation: 'delete', provider: agendaId(event), id: event.id });
+      if (!windowState.saving && canEdit(event) && confirm(event.series ? 'Excluir conforme o alcance selecionado?' : 'Excluir este evento da agenda?')) {
+        submit({ operation: 'delete', provider: agendaId(event), id: event.id, ...seriesChange(event) });
       }
     }
     get('[data-delete]').onclick = () => removeEvent(editing);

@@ -651,3 +651,5 @@ As autorizações do calendário são separadas do login, do Drive e do OneDrive
 - Nas permissões do aplicativo Microsoft Entra, acrescente a permissão **delegada** `Calendars.ReadWrite` do Microsoft Graph. Conceda o acesso conforme a política da sua conta.
 
 Use **Copiar para outra agenda** para criar um evento independente no destino. Alterações futuras na origem e na cópia são independentes. Recorrências, convites e eventos especiais podem ser consultados, e suas alterações são feitas na agenda de origem.
+
+Para repetir um evento na **Minha agenda**, escolha a frequência diária, semanal ou mensal ao criá-lo. A série pode terminar em uma data, após um total de ocorrências ou seguir sem data final. A frequência mensal usa o dia do mês do evento inicial e, quando esse dia não existe, usa o último dia do mês. Eventos com horário seguem o fuso do navegador em que a série foi criada. Ao editar ou excluir uma ocorrência, escolha **Só este evento**, **Este e os próximos** ou **Toda a série**.
