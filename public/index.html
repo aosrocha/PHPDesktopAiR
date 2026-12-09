@@ -6,7 +6,7 @@
 <title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
-<link rel="stylesheet" href="css/desktop.css?v=appearance">
+<link rel="stylesheet" href="css/desktop.css?v=taskbar">
 <link rel="stylesheet" href="css/admin.css?v=native">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
@@ -52,39 +52,6 @@
 <!-- ===== APP ===== -->
 <div id="appView" class="app hidden">
   <div class="desktop-home" id="desktopHome">
-    <header class="desktop-top">
-      <strong>PHPFileMan</strong>
-      <div class="top-actions">
-        <button type="button" class="btn" id="btnDesktopAppearance">Personalizar</button>
-      <details id="adminMenu" class="toolbar-menu hidden">
-        <summary class="btn"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Gerenciamento</summary>
-        <div class="toolbar-menu-items">
-          <button id="btnUsers" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
-          <button id="btnGroups" class="btn"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
-          <button id="btnLocations" class="btn" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
-          <button id="btnAdSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Configurar anúncios</button>
-          <button id="btnDavSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Servidores WebDAV permitidos</button>
-          <button id="btnFtpSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Servidores FTP/SFTP permitidos</button>
-        </div>
-      </details>
-      <details id="accountMenu" class="toolbar-menu">
-        <summary class="btn"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
-        <div class="toolbar-menu-items">
-          <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
-          <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
-          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
-          <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
-          <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
-          <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
-          <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
-          <button id="btnRemoteFtp" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Minhas conexões FTP/SFTP</button>
-          <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
-          <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
-          <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
-        </div>
-      </details>
-      </div>
-    </header>
     <main class="desktop-main">
       <h1>Área de trabalho</h1>
       <section aria-labelledby="desktopApps">
@@ -163,9 +130,44 @@
 
     </section>
   </div>
+  <div hidden>
+    <button type="button" class="btn" id="btnDesktopAppearance">Personalizar</button>
+      <details id="adminMenu" class="toolbar-menu hidden">
+        <summary class="btn"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Gerenciamento</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnUsers" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
+          <button id="btnGroups" class="btn"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
+          <button id="btnLocations" class="btn" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
+          <button id="btnAdSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Configurar anúncios</button>
+          <button id="btnDavSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Servidores WebDAV permitidos</button>
+          <button id="btnFtpSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Servidores FTP/SFTP permitidos</button>
+        </div>
+      </details>
+  </div>
   <div class="desktop-dock" id="desktopDock">
-    <button type="button" class="btn" id="desktopHomeButton">Área de trabalho</button>
+    <button type="button" class="btn" id="desktopHomeButton" aria-label="Área de trabalho" title="Área de trabalho">
+      <span class="desktop-home-icon" aria-hidden="true"></span>
+    </button>
     <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+    <div class="desktop-tray">
+      <details id="accountMenu" class="toolbar-menu">
+        <summary class="btn" aria-label="Minha conta" title="Minha conta"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
+        <div class="toolbar-menu-items">
+          <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+          <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
+          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
+          <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
+          <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
+          <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
+          <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
+          <button id="btnRemoteFtp" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Minhas conexões FTP/SFTP</button>
+          <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
+          <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
+          <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
+        </div>
+      </details>
+      <time id="desktopClock" class="desktop-clock"></time>
+    </div>
   </div>
 
   <div id="fileWindowLayer"></div>
@@ -225,6 +227,6 @@
 <script src="vendor/calendar/calendar.js?v=native-layout"></script>
 <script src="vendor/contacts/contacts.js?v=native-layout"></script>
 <script src="vendor/mail/mail.js?v=native-layout"></script>
-<script src="js/app.js?v=admin-layout"></script>
+<script src="js/app.js?v=taskbar"></script>
 </body>
 </html>

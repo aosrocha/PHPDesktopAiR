@@ -2383,8 +2383,25 @@ desktopLaunchFiles.onclick = () => {
 $('#desktopHomeButton').onclick = () => {
   if (!$('#modal').classList.contains('hidden')) return;
   if (activeFileWindow) hideFileWindow(activeFileWindow);
-  (desktopLaunchFiles.hidden ? $('#btnDesktopAppearance') : desktopLaunchFiles).focus();
+  (desktopLaunchFiles.hidden ? $('[data-open-settings]') : desktopLaunchFiles).focus();
 };
+
+const desktopClock = $('#desktopClock');
+const desktopHour = new Intl.DateTimeFormat('pt-BR', {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const desktopDate = new Intl.DateTimeFormat('pt-BR', {dateStyle:'long'});
+function updateDesktopClock() {
+  const now = new Date();
+  const time = desktopHour.format(now);
+  if (desktopClock.dateTime === time) return;
+  desktopClock.textContent = time;
+  desktopClock.dateTime = time;
+  desktopClock.title = desktopDate.format(now);
+}
+updateDesktopClock();
+setInterval(updateDesktopClock, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateDesktopClock();
+});
 
 $('#btnDesktopAppearance').onclick = openDesktopAppearance;
 

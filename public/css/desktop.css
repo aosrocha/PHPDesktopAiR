@@ -2,11 +2,6 @@
 .desktop-home {
   flex: 1; min-height: 0; overflow: auto;
 }
-.desktop-top {
-  position: sticky; top: 0; z-index: 4; min-height: 3.4rem; display: flex; align-items: center;
-  justify-content: space-between; gap: .65rem; padding: .5rem clamp(.75rem, 3vw, 2rem);
-  background: #fbfdfff2; border-bottom: 1px solid var(--border);
-}
 .desktop-main { width: min(70rem, 100%); margin-inline: auto; padding: clamp(1.15rem, 5vw, 3rem); }
 .desktop-main h1 { margin: 0 0 1.65rem; font-size: clamp(1.6rem, 4vw, 2.45rem); letter-spacing: -.035em; }
 .desktop-main h2,.desktop-control h2 { margin: 0 0 .75rem; font-size: 1rem; }
@@ -34,7 +29,23 @@
   flex: 0 0 var(--desktop-dock-height); z-index: 53; display: flex; align-items: center;
   gap: .35rem; min-width: 0; padding: .25rem .5rem; background: var(--panel); border-top: 1px solid var(--border);
 }
-.desktop-dock > button { flex: 0 0 auto; }
+#desktopHomeButton {
+  display: grid; place-items: center; flex: 0 0 2.25rem; height: 2.1rem; padding: 0;
+  color: #41606f; background: transparent; border-color: transparent;
+}
+#desktopHomeButton:hover { background: var(--hover); border-color: var(--border); }
+.desktop-home-icon {
+  position: relative; width: 1.02rem; height: .72rem; margin-bottom: .2rem;
+  border: 1.5px solid currentColor; border-radius: .13rem;
+}
+.desktop-home-icon::after {
+  content: ""; position: absolute; bottom: -.27rem; left: .21rem; right: .21rem;
+  border-bottom: 1.5px solid currentColor;
+}
+.desktop-tray { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
+.desktop-tray .toolbar-menu .toolbar-menu-items { top: auto; bottom: calc(100% + .35rem); right: 0; left: auto; }
+.desktop-clock { color: var(--text); font-size: .84rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 .desktop-dock .office-taskbar { min-width: 0; border: 0; }
 #fileWindowLayer > .office-document:not(:fullscreen) { bottom: var(--desktop-dock-height); height: auto; }
 .file-manager-window { grid-template-rows: auto auto minmax(0, 1fr); }
@@ -44,9 +55,9 @@
 #appView .item-context-menu { z-index: 56; }
 #appView #modal { z-index: 58; }
 @media (max-width: 520px) {
-  .desktop-top { flex-wrap: wrap; }
   .desktop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .desktop-dock > button { font-size: .75rem; padding-inline: .45rem; }
+  .desktop-tray .account-name { display: none; }
+  .desktop-tray .toolbar-menu summary.btn { padding-inline: .4rem; }
 }
 
 .desktop-home,.desktop-swatch {
