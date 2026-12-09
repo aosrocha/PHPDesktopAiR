@@ -8,7 +8,7 @@ final class LocationTypes
     public const APPS = DesktopSettings::APPS + [
         'music'=>'Música (futuro)', 'videos'=>'Vídeos (futuro)', 'series'=>'Séries (futuro)', 'games'=>'Jogos e emulador (futuro)',
     ];
-    public const ICONS = ['folder','documents','photos','music','videos','projects','work','archive','games'];
+    public const ICONS = ['folder','documents','photos','music','videos','projects','work','archive','movies','series','karaoke','games'];
 
     public function __construct(private PDO $db)
     {

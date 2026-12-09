@@ -128,3 +128,5 @@
   .location-admin-row { grid-template-columns: 1fr; gap: .45rem; }
   .location-admin-actions > button { padding-inline: .55rem; }
 }
+#modalBody #locationTypeExtensions { display: block; min-height: 4.3rem; resize: vertical; font-family: inherit; }
+.folder-icon-symbol { display: grid; place-items: center; font-size: .7rem; line-height: 1; }

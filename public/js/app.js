@@ -61,10 +61,13 @@ const folderIcons = new Map([
   ['projects', ['122-prancheta.png', 'Projetos']],
   ['work', ['097-painel-de-controle.png', 'Trabalho']],
   ['archive', ['012-fecho-eclair.png', 'Arquivo']],
-  ['games', ['ui-propriedades.png', 'Jogos']],
+  ['movies', [null, 'Filmes', '🎬']],
+  ['series', [null, 'Séries', '📺']],
+  ['karaoke', [null, 'Karaokê', '🎤']],
+  ['games', [null, 'Games', '🎮']],
 ]);
 const defaultFolderIcons = new Map([
-  ['Documentos', 'documents'], ['Fotos', 'photos'], ['Músicas', 'music'], ['Vídeos', 'videos'],
+  ['Documentos', 'documents'], ['Fotos', 'photos'], ['Músicas', 'music'], ['Vídeos', 'videos'], ['Filmes', 'movies'], ['Séries', 'series'], ['Karaokê', 'karaoke'], ['Games', 'games'],
 ]);
 
 function uiIcon(filename, className = 'ui-icon') {
@@ -92,8 +95,10 @@ function locationIcon(location) {
 }
 
 function folderIcon(name, selected, received = false) {
-  const [badge] = folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder');
-  return `<span class="folder-icon${received ? ' folder-icon-received' : ''}">${uiIcon('028-pasta.png')}${badge ? uiIcon(badge, 'folder-icon-badge') : ''}</span>`;
+  const [badge, , symbol] = folderIcons.get(selected) ?? folderIcons.get(defaultFolderIcons.get(name)) ?? folderIcons.get('folder');
+  const decoration = symbol ? '<span class="folder-icon-badge folder-icon-symbol" aria-hidden="true">' + symbol + '</span>' :
+    badge ? uiIcon(badge, 'folder-icon-badge') : '';
+  return '<span class="folder-icon' + (received ? ' folder-icon-received' : '') + '">' + uiIcon('028-pasta.png') + decoration + '</span>';
 }
 
 const fileIcons = new Map([
@@ -1405,7 +1410,7 @@ async function renderAdminLocations(host) {
         } else {
           const loc = locations.find(item => item.id === id);
           if (locationAction === 'edit') return openLocationEditor(loc,users);
-          if (locationAction === 'classify') return openLocationClassification(loc,types);
+          if (locationAction === 'classify') return openLocationClassification(loc,types,typeApps);
           if (!confirm('Retirar "' + loc.name + '" da raiz virtual? Os arquivos serão preservados.')) return;
           await api('removeLocation',{method:'POST',data:{id}});
           if (state.path.split('/')[1] === id) state.path = '/';
@@ -1423,11 +1428,13 @@ async function renderAdminLocations(host) {
   }
 }
 
-function openLocationClassification(loc, types) {
+function openLocationClassification(loc, types, typeApps) {
   const options = '<option value="">Geral</option>' + types.map(type =>
     '<option value="' + esc(type.id) + '">' + esc(type.name) + '</option>').join('');
   openModal('Classificar ' + loc.name,
-    '<label for="locationType">Tipo de local</label><select id="locationType">' + options + '</select>',
+    '<label for="locationType">Tipo de local</label><select id="locationType">' + options + '</select>' +
+    '<button type="button" class="btn link" id="editSelectedLocationType">Editar extensões, ícone e aplicativos do tipo</button>' +
+    '<p class="small muted">As regras do tipo valem para todos os locais classificados com ele.</p>',
     async () => {
       const type = $('#locationType').value || null;
       await api('assignLocationType',{method:'POST',data:{id:loc.id,type}});
@@ -1437,7 +1444,16 @@ function openLocationClassification(loc, types) {
       openLocationsManager();
       return true;
     },'Salvar classificação');
-  $('#locationType').value = loc.classification?.id || '';
+  const selector = $('#locationType');
+  selector.value = loc.classification?.id || '';
+  const edit = $('#editSelectedLocationType');
+  const updateEdit = () => { edit.disabled = !selector.value; };
+  selector.onchange = updateEdit;
+  edit.onclick = () => {
+    const selected = types.find(type => type.id === selector.value);
+    if (selected) openLocationTypeEditor(selected,typeApps);
+  };
+  updateEdit();
 }
 
 function openLocationTypeEditor(type, typeApps) {
@@ -1451,9 +1467,10 @@ function openLocationTypeEditor(type, typeApps) {
     '<label for="locationTypeName">Nome</label><input type="text" id="locationTypeName" required maxlength="120" value="' +
     esc(type?.name || '') + '"><label for="locationTypeIcon">Ícone</label><div class="location-type-icon">' +
     '<span data-location-icon-preview></span><select id="locationTypeIcon">' + icons + '</select></div>' +
-    '<label for="locationTypeExtensions">Extensões permitidas</label><input type="text" id="locationTypeExtensions" maxlength="1600" ' +
-    'placeholder="mp3, flac, ogg" value="' + esc(type?.extensions.join(', ') || '') + '">' +
-    '<p class="small muted">Separe por vírgulas. Deixe vazio para aceitar todas.</p>' +
+    '<label for="locationTypeExtensions">Extensões permitidas</label><textarea id="locationTypeExtensions" rows="3" maxlength="1600" ' +
+    'spellcheck="false" aria-describedby="locationTypeExtensionsHelp" placeholder="mp3, flac, ogg">' +
+    esc(type?.extensions.join(', ') || '') + '</textarea>' +
+    '<p class="small muted" id="locationTypeExtensionsHelp">Separe por vírgulas. Deixe vazio para aceitar todas.</p>' +
     '<fieldset class="location-app-options"><legend>Aplicativos com acesso</legend>' + apps + '</fieldset>',
     async () => {
       if (!$('#locationTypeName').reportValidity()) return true;

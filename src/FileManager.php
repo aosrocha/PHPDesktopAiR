@@ -962,7 +962,7 @@ class FileManager
     private function validateIcon(?string $icon): void
     {
         if ($icon !== null && !in_array($icon, [
-            'folder', 'documents', 'photos', 'music', 'videos', 'projects', 'work', 'archive', 'games',
+            ...LocationTypes::ICONS,
         ], true)) {
             throw new FileManagerException('Ícone de pasta inválido.', 400);
         }
