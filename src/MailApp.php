@@ -45,7 +45,7 @@ final class MailApp
 
     private static function html(mixed $value): string
     {
-        if (!is_string($value) || strlen($value)>48000) throw new FileManagerException('O corpo do e-mail ultrapassa 48 KB.', 400);
+        if (!is_string($value) || strlen($value)>3*1024*1024) throw new FileManagerException('O corpo do e-mail ultrapassa 3 MB.', 400);
         return MailFormat::sanitize($value);
     }
 
@@ -238,7 +238,7 @@ final class MailApp
         $account=$this->account((string)($data['account'] ?? ''));
         $subject=self::text($data['subject'] ?? '',240);
         $html=self::html($data['html'] ?? '');
-        if ($subject==='' || MailFormat::text($html)==='') throw new FileManagerException('Preencha o assunto e o corpo da mensagem.',400);
+        if ($subject==='' || (MailFormat::text($html)==='' && !str_contains($html,'<img src="data:image/'))) throw new FileManagerException('Preencha o assunto e o corpo da mensagem.',400);
         $sendAt=empty($data['sendAt']) ? time() : self::time($data['sendAt']);
         $csv=$data['csv'] ?? '';
         $rate=$csv!=='' ? ($data['rate'] ?? null) : 30;
@@ -246,9 +246,12 @@ final class MailApp
         $batch=bin2hex(random_bytes(16));
         $items=[];
         if ($csv!=='') {
+            $volume = 0;
             foreach (self::csv($csv) as $row) {
-                $items[]=[[ $row['email'] ], self::text(self::expand($subject,$row,false),240),
-                    self::html(self::expand($html,$row,true))];
+                $body = self::html(self::expand($html,$row,true));
+                $volume += strlen($body);
+                if ($volume > 24 * 1024 * 1024) throw new FileManagerException('Divida a mala direta em lotes de até 24 MB.',400);
+                $items[] = [[$row['email']], self::text(self::expand($subject,$row,false),240), $body];
             }
         } else {
             $items[]=[self::recipientList($data['to'] ?? ''),$subject,$html];

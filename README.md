@@ -675,3 +675,7 @@ Com a página aberta e autenticada, o PHPFileMan consulta mensagens novas e proc
 Os lembretes de leitura aparecem dentro do PHPFileMan enquanto a página está aberta. Imagens embutidas JPEG, PNG, GIF e WebP aparecem no corpo da mensagem. Imagens externas via HTTPS podem ser carregadas com **Mostrar imagens externas**. Anexos recebidos podem ser baixados. A versão atual recebe anexos e compõe mensagens de texto e HTML.
 
 O perfil **Servidor IMAP genérico** tenta localizar IMAP e SMTP pelo domínio do e-mail. Ele usa os registros SRV e os nomes comuns `imap`, `smtp` e `mail`, verificando a porta e a negociação TLS. Se algum servidor não for encontrado, preencha manualmente o nome DNS, a porta e o modo **SSL/TLS direto** ou **STARTTLS**. O usuário do servidor é opcional quando coincide com o endereço de e-mail. Para servidores privados, um administrador pode cadastrar um perfil em `config/mail.local.php`.
+
+Dê dois cliques em uma mensagem na lista para ampliar a leitura ou use **Ampliar leitura** na própria mensagem. **Restaurar painel** volta à visualização anterior. O leitor preserva tabelas, estilos de texto e regras responsivas simples dos e-mails recebidos.
+
+Use a barra do editor para ajustar fontes, cores e alinhamento, criar listas e inserir tabelas, links e imagens. As mesmas ferramentas estão disponíveis na composição, nos modelos e nas assinaturas. Diagramas e logotipos em JPEG, PNG, GIF ou WebP são enviados embutidos na mensagem, com até 1 MB por imagem e 2 MB no total.

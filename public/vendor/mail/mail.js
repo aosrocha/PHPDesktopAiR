@@ -80,29 +80,167 @@ const MailAppUI = (() => {
   }
 
   function richEditor(editor) {
-    const toolbar=document.createElement('div');
-    toolbar.className='mail-format';
-    toolbar.setAttribute('role','group');
-    toolbar.setAttribute('aria-label','Formatação');
-    for (const [command,symbol,label] of [['bold','N','Negrito'],['italic','I','Itálico'],['underline','S','Sublinhado'],
-      ['insertUnorderedList','•','Lista'],['insertOrderedList','1.','Lista numerada'],['createLink','↗','Inserir link'],
-      ['removeFormat','Tx','Limpar formatação']]) {
-      const control=button(symbol,()=>{
-        editor.focus();
-        if(command==='createLink'){
-          const url=prompt('Endereço do link');
-          if(url && /^(https?:\/\/|mailto:)/i.test(url)) document.execCommand(command,false,url);
-        } else document.execCommand(command);
-      });
-      control.title=label;
-      control.setAttribute('aria-label',label);
-      control.onmousedown=event=>event.preventDefault();
-      toolbar.append(control);
+    const toolbar = document.createElement('div');
+    toolbar.className = 'mail-format';
+    toolbar.setAttribute('role', 'group');
+    toolbar.setAttribute('aria-label', 'Formatação');
+    let position = null;
+
+    function remember() {
+      const selection = document.getSelection();
+      if (selection.rangeCount && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode)) {
+        position = selection.getRangeAt(0).cloneRange();
+      }
     }
+
+    function focusEditor(range = position) {
+      editor.focus();
+      if (range && editor.contains(range.startContainer) && editor.contains(range.endContainer)) {
+        const selection = document.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    }
+
+    function command(name, value) {
+      focusEditor();
+      document.execCommand(name, false, value);
+      remember();
+    }
+
+    function tools() {
+      const group = document.createElement('div');
+      group.className = 'mail-format-group';
+      toolbar.append(group);
+      return group;
+    }
+
+    function control(group, label, symbol, action) {
+      const item = button(symbol, action);
+      item.title = label;
+      item.setAttribute('aria-label', label);
+      item.onmousedown = event => { remember(); event.preventDefault(); };
+      group.append(item);
+      return item;
+    }
+
+    function select(group, label, name, options) {
+      const item = document.createElement('select');
+      item.setAttribute('aria-label', label);
+      item.title = label;
+      item.append(new Option(label, ''), ...options.map(([value, text])=>new Option(text, value)));
+      item.onpointerdown = remember;
+      item.onchange = () => {
+        if (item.value) command(name, item.value);
+        item.value = '';
+      };
+      group.append(item);
+    }
+
+    const type = tools();
+    select(type, 'Estilo', 'formatBlock', [['p','Parágrafo'],['h1','Título'],['h2','Subtítulo'],['blockquote','Citação']]);
+    select(type, 'Fonte', 'fontName', [['Arial','Arial'],['Georgia','Georgia'],['Verdana','Verdana'],['Courier New','Courier New']]);
+    select(type, 'Tamanho', 'fontSize', [['2','Pequeno'],['3','Normal'],['4','Médio'],['5','Grande'],['6','Muito grande']]);
+
+    const formatting = tools();
+    for (const [name, symbol, label] of [['bold','N','Negrito'], ['italic','I','Itálico'], ['underline','S','Sublinhado'],
+      ['strikeThrough','T̶','Tachado'], ['removeFormat','Tx','Limpar formatação']]) {
+      control(formatting,label,symbol,()=>command(name));
+    }
+    for (const [name,label,value] of [['foreColor','Cor do texto','#26334a'],['hiliteColor','Realce','#fff4a8']]) {
+      const color = document.createElement('input');
+      color.type='color';
+      color.value=value;
+      color.title=label;
+      color.setAttribute('aria-label',label);
+      color.onpointerdown=remember;
+      color.onchange=()=>command(name,color.value);
+      formatting.append(color);
+    }
+
+    const layout = tools();
+    const alignment = document.createElement('select');
+    alignment.setAttribute('aria-label','Alinhamento');
+    alignment.title='Alinhamento';
+    alignment.append(new Option('Alinhar',''),new Option('À esquerda','justifyLeft'),
+      new Option('Centralizado','justifyCenter'),new Option('À direita','justifyRight'),new Option('Justificado','justifyFull'));
+    alignment.onpointerdown=remember;
+    alignment.onchange=()=>{if(alignment.value)command(alignment.value);alignment.value='';};
+    layout.append(alignment);
+    control(layout,'Lista com marcadores','• Lista',()=>command('insertUnorderedList'));
+    control(layout,'Lista numerada','1. Lista',()=>command('insertOrderedList'));
+
+    const insert = tools();
+    control(insert,'Inserir link','Link',()=>{
+      const url=prompt('Endereço do link');
+      if (!url || !/^(https?:\/\/|mailto:)/i.test(url)) return;
+      if (position && !position.collapsed) command('createLink',url);
+      else {
+        const link=document.createElement('a');
+        link.href=url;
+        link.textContent=url;
+        command('insertHTML',link.outerHTML);
+      }
+    });
+    control(insert,'Inserir tabela','Tabela',()=>{
+      const dimensions=prompt('Colunas × linhas','3 × 3');
+      if (!dimensions) return;
+      const match=dimensions.match(/^\s*([1-8])\s*[x×]\s*(10|[1-9])\s*$/i);
+      if (!match) { toast('Informe até 8 colunas e 10 linhas, por exemplo 3 × 3.',true); return; }
+      const table=document.createElement('table');
+      table.setAttribute('style','border-collapse:collapse;width:100%');
+      const body=table.createTBody();
+      for (let row=0; row<Number(match[2]); row++) {
+        const line=body.insertRow();
+        for (let col=0; col<Number(match[1]); col++) {
+          const cell=line.insertCell();
+          cell.style.cssText='padding:6px;border:1px solid #aab7cb';
+          cell.append(document.createElement('br'));
+        }
+      }
+      command('insertHTML',table.outerHTML+'<p><br></p>');
+    });
+    control(insert,'Inserir linha horizontal','Linha',()=>command('insertHorizontalRule'));
+    const file = document.createElement('input');
+    file.type='file';
+    file.accept='image/jpeg,image/png,image/gif,image/webp';
+    file.hidden=true;
+    toolbar.append(file);
+    control(insert,'Inserir imagem embutida','Imagem',()=>file.click());
+
+    async function insertImage(imageFile) {
+      if (!imageFile || !/^image\/(jpeg|png|gif|webp)$/.test(imageFile.type) || imageFile.size>1024*1024) {
+        toast('Escolha uma imagem JPEG, PNG, GIF ou WebP de até 1 MB.',true);
+        return;
+      }
+      const range=position?.cloneRange();
+      const data = await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(imageFile);
+      });
+      const img=document.createElement('img');
+      img.src=data;
+      img.alt=imageFile.name || 'Imagem';
+      img.style.maxWidth='100%';
+      focusEditor(range);
+      document.execCommand('insertHTML',false,img.outerHTML);
+      remember();
+    }
+    file.onchange=()=>{
+      const image=file.files?.[0];
+      file.value='';
+      if (image) insertImage(image).catch(()=>toast('Não foi possível inserir a imagem.',true));
+    };
+    for (const event of ['mouseup','keyup','input']) editor.addEventListener(event,remember);
     editor.before(toolbar);
     editor.onpaste=event=>{
       event.preventDefault();
-      document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));
+      remember();
+      const image=[...(event.clipboardData?.files || [])].find(item=>item.type.startsWith('image/'));
+      if (image) insertImage(image).catch(()=>toast('Não foi possível colar a imagem.',true));
+      else command('insertText',event.clipboardData?.getData('text/plain') || '');
     };
     editor.ondrop=event=>event.preventDefault();
   }
@@ -323,6 +461,12 @@ const MailAppUI = (() => {
         say(remind,'');
         remind.showModal();
       }));
+      const expand = button(panel.classList.contains('mail-expanded') ? 'Restaurar painel' : 'Ampliar leitura', () => {
+        const expanded = panel.classList.toggle('mail-expanded');
+        expand.textContent = expanded ? 'Restaurar painel' : 'Ampliar leitura';
+      });
+      expand.dataset.expandReading = '';
+      tools.append(expand);
       header.append(title,byline,tools);
       const content=document.createElement(entry.html ? 'iframe' : 'pre');
       content.className='mail-body';
@@ -334,7 +478,7 @@ const MailAppUI = (() => {
           content.srcdoc=`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
             <meta name="referrer" content="no-referrer">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${imagePolicy}">
-            <style>body{font:15px/1.55 system-ui;padding:12px;color:#27354b;overflow-wrap:anywhere}table,img{max-width:100%}img{height:auto}</style>${entry.html}`;
+            <style>html{max-width:100%}body{font:15px/1.55 Arial,sans-serif;padding:12px;color:#27354b;overflow-wrap:break-word}img{max-width:100%!important;height:auto!important}table{max-width:100%;mso-table-lspace:0;mso-table-rspace:0}pre{white-space:pre-wrap}</style>${entry.html}`;
         };
         preview(false);
         if (entry.externalImages) {
@@ -372,12 +516,17 @@ const MailAppUI = (() => {
         if(row?.classList.contains('mail-unread')) {
           post('seen',{account,folder,uid,seen:true}).then(()=>row.classList.remove('mail-unread')).catch(()=>{});
         }
-      } catch(error){if(request===revision) toast(error.message,true);}
+      } catch(error){
+        if(request===revision) {
+          panel.classList.remove('mail-expanded');
+          toast(error.message,true);
+        }
+      }
     }
 
     async function loadMessages() {
       const request=++revision;
-      panel.classList.remove('mail-reading');
+      panel.classList.remove('mail-reading','mail-expanded');
       reader.replaceChildren();
       message=null;
       list.replaceChildren();
@@ -391,7 +540,17 @@ const MailAppUI = (() => {
         const result=await getMail('messages',{account,folder,page});
         if(request!==revision) return;
         for(const entry of result.messages){
-          const row=button('',()=>openMessage(entry.uid,row),'mail-message');
+          const row=button('',event=>{
+            if(event.detail<=1) {
+              panel.classList.remove('mail-expanded');
+              openMessage(entry.uid,row);
+            }
+          },'mail-message');
+          row.ondblclick=()=>{
+            panel.classList.add('mail-expanded');
+            const expand=get('[data-expand-reading]');
+            if (expand) expand.textContent='Restaurar painel';
+          };
           row.classList.toggle('mail-unread',entry.unread);
           const subject=document.createElement('strong');
           subject.textContent=entry.subject;
@@ -564,7 +723,7 @@ const MailAppUI = (() => {
     get('[data-refresh]').onclick=loadMessages;
     get('[data-prev]').onclick=()=>{if(page>0){page--;loadMessages();}};
     get('[data-next]').onclick=()=>{page++;loadMessages();};
-    get('[data-back]').onclick=()=>panel.classList.remove('mail-reading');
+    get('[data-back]').onclick=()=>panel.classList.remove('mail-reading','mail-expanded');
 
     async function readSnippets(){({snippets}=await getMail('snippets'));}
     function signatures(){

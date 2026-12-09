@@ -109,28 +109,24 @@ final class MailFormat
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $body = $document->getElementsByTagName('body')->item(0);
         if ($body === null) return '';
-        $tags = ['p','div','br','span','strong','b','em','i','u','s','ul','ol','li','blockquote','pre','code','a',
-            'h1','h2','h3','hr','table','tbody','thead','tr','td','th'];
+        $tags = ['p','div','br','span','strong','b','em','i','u','s','small','sub','sup','ul','ol','li',
+            'blockquote','pre','code','a','font','center','h1','h2','h3','h4','h5','h6','hr','table','caption',
+            'colgroup','col','tbody','thead','tfoot','tr','td','th','img'];
         $discard = ['script','style','svg','math','iframe','object','embed','form','template','head','link','meta'];
-        $remainingImageBytes = 8 * 1024 * 1024;
-        $clean = static function (DOMNode $parent) use (&$clean, $tags, $discard, $inlineImages, &$remainingImageBytes): void {
+        $incoming = $inlineImages !== null;
+        $styles = '';
+        if ($incoming) {
+            foreach ($document->getElementsByTagName('style') as $style) {
+                $styles .= self::styleSheet($style->textContent);
+                if (strlen($styles) >= 16000) break;
+            }
+        }
+        $remainingImageBytes = $incoming ? 8 * 1024 * 1024 : 2 * 1024 * 1024;
+        $clean = static function (DOMNode $parent) use (&$clean, $tags, $discard, $inlineImages, $incoming, &$remainingImageBytes): void {
             foreach (iterator_to_array($parent->childNodes) as $node) {
                 if ($node instanceof DOMText) continue;
                 if (!$node instanceof DOMElement || in_array($node->tagName, $discard, true)) {
                     $parent->removeChild($node);
-                    continue;
-                }
-                if ($node->tagName === 'img') {
-                    $src = $inlineImages === null ? null : self::imageSource($node->getAttribute('src'), $inlineImages, $remainingImageBytes);
-                    if ($src === null) {
-                        $parent->removeChild($node);
-                        continue;
-                    }
-                    $alt = $node->getAttribute('alt');
-                    foreach (iterator_to_array($node->attributes) as $attribute) $node->removeAttributeNode($attribute);
-                    $node->setAttribute('src', $src);
-                    $node->setAttribute('alt', $alt);
-                    $node->setAttribute('referrerpolicy', 'no-referrer');
                     continue;
                 }
                 $clean($node);
@@ -139,21 +135,132 @@ final class MailFormat
                     $parent->removeChild($node);
                     continue;
                 }
-                $href = $node->tagName === 'a' ? trim($node->getAttribute('href')) : '';
-                foreach (iterator_to_array($node->attributes) as $attribute) $node->removeAttributeNode($attribute);
-                if (preg_match('~^(https?://|mailto:)~i', $href)) {
-                    $node->setAttribute('href', $href);
-                    if ($inlineImages !== null) {
-                        $node->setAttribute('target', '_blank');
-                        $node->setAttribute('rel', 'noopener noreferrer');
+                $safe = self::visualAttributes($node, $incoming);
+                if ($node->tagName === 'img') {
+                    $source = $node->getAttribute('src');
+                    $src = $incoming ? self::imageSource($source, $inlineImages, $remainingImageBytes)
+                        : self::compositionImage($source, $remainingImageBytes);
+                    if ($src === null) {
+                        $parent->removeChild($node);
+                        continue;
+                    }
+                    $safe = ['src'=>$src, 'alt'=>$node->getAttribute('alt')] + $safe;
+                    if ($incoming) $safe['referrerpolicy'] = 'no-referrer';
+                } elseif ($node->tagName === 'a') {
+                    $href = trim($node->getAttribute('href'));
+                    if (preg_match('~^(https?://|mailto:)~i', $href)) {
+                        $safe['href'] = $href;
+                        if ($incoming) {
+                            $safe['target'] = '_blank';
+                            $safe['rel'] = 'noopener noreferrer';
+                        }
                     }
                 }
+                foreach (iterator_to_array($node->attributes) as $attribute) $node->removeAttributeNode($attribute);
+                foreach ($safe as $name=>$value) $node->setAttribute($name,$value);
             }
         };
         $clean($body);
-        $result = '';
+        $result = $styles === '' ? '' : '<style>' . $styles . '</style>';
+        $attributes = self::visualAttributes($body, $incoming);
+        $wrapper = $attributes && $incoming ? $document->createElement('div') : null;
+        if ($wrapper !== null) {
+            foreach ($attributes as $name=>$value) $wrapper->setAttribute($name,$value);
+            while ($body->firstChild) $wrapper->appendChild($body->firstChild);
+            return $result . $document->saveHTML($wrapper);
+        }
         foreach ($body->childNodes as $node) $result .= $document->saveHTML($node);
         return $result;
+    }
+
+    private static function visualAttributes(DOMElement $node, bool $incoming): array
+    {
+        $safe = [];
+        $style = self::styleDeclarations($node->getAttribute('style'));
+        if ($style !== '') $safe['style'] = $style;
+        $patterns = [
+            'width'=>'/^[0-9]{1,4}%?$/D', 'height'=>'/^[0-9]{1,4}%?$/D',
+            'align'=>'/^(left|center|right|justify)$/iD', 'valign'=>'/^(top|middle|bottom|baseline)$/iD',
+            'cellpadding'=>'/^[0-9]{1,2}$/D', 'cellspacing'=>'/^[0-9]{1,2}$/D', 'border'=>'/^[0-9]{1,2}$/D',
+            'colspan'=>'/^[1-9][0-9]?$/D', 'rowspan'=>'/^[1-9][0-9]?$/D',
+            'bgcolor'=>'/^(?:#[a-f0-9]{3,8}|[a-z]{1,20})$/iD', 'color'=>'/^(?:#[a-f0-9]{3,8}|[a-z]{1,20})$/iD',
+            'size'=>'/^[1-7]$/D', 'face'=>"/^[a-z0-9 ,'-]{1,120}$/iD",
+        ];
+        if ($incoming) {
+            $patterns['class'] = '/^[a-z0-9_ -]{1,200}$/iD';
+            $patterns['id'] = '/^[a-z0-9_-]{1,100}$/iD';
+        }
+        foreach ($patterns as $name=>$pattern) {
+            $value = trim($node->getAttribute($name));
+            if (preg_match($pattern,$value)) $safe[$name] = $value;
+        }
+        return $safe;
+    }
+
+    private static function styleDeclarations(string $style): string
+    {
+        $properties = [
+            'color','background','background-color','display','font-family','font-size','font-weight','font-style','font-variant',
+            'text-align','text-decoration','text-transform','text-indent','letter-spacing','line-height','white-space',
+            'vertical-align','width','max-width','min-width','height','max-height','padding','padding-top','padding-bottom',
+            'padding-left','padding-right','margin','margin-top','margin-bottom','margin-left','margin-right','border',
+            'border-top','border-bottom','border-left','border-right','border-width','border-color','border-style',
+            'border-collapse','border-spacing','border-radius','table-layout','list-style-type','direction','word-break',
+        ];
+        $safe = [];
+        foreach (explode(';', substr($style, 0, 4000)) as $declaration) {
+            [$property,$value] = array_pad(explode(':',$declaration,2),2,'');
+            $property = strtolower(trim($property));
+            $value = trim($value);
+            if (in_array($property,$properties,true)
+                && preg_match("~^[a-z0-9#%.,() '\x22+/_!-]{1,180}$~iD",$value)
+                && !preg_match('/[a-z-]+\(/i', preg_replace('/\b(?:rgba?|hsla?)\(/i', '(', $value) ?? $value)) {
+                $safe[] = $property . ':' . $value;
+            }
+        }
+        return implode(';',$safe);
+    }
+
+    private static function styleSheet(string $css, bool $allowMedia = true): string
+    {
+        $css = preg_replace('~/\*.*?\*/~s', '', substr($css,0,24000)) ?? '';
+        $rules = '';
+        $depth = 0;
+        $start = 0;
+        $body = 0;
+        $selector = '';
+        $nested = false;
+        for ($i=0,$length=strlen($css);$i<$length;$i++) {
+            if ($css[$i] === '{') {
+                if ($depth++ === 0) {
+                    $selector = trim(substr($css,$start,$i-$start));
+                    $body = $i+1;
+                    $nested = false;
+                } else $nested = true;
+            } elseif ($css[$i] === '}' && $depth > 0 && --$depth === 0) {
+                if (!$nested && preg_match('/^[a-z0-9_.*#, >:+~-]{1,180}$/iD',$selector)) {
+                    $clean = self::styleDeclarations(substr($css,$body,$i-$body));
+                    if ($clean !== '') $rules .= $selector . '{' . $clean . '}';
+                } elseif ($nested && $allowMedia && preg_match('/^@media (?:only )?(?:screen and )?\((?:min|max)-width:\s*\d{1,4}px\)$/iD', $selector)) {
+                    $clean = self::styleSheet(substr($css,$body,$i-$body), false);
+                    if ($clean !== '') $rules .= $selector . '{' . $clean . '}';
+                }
+                $start = $i+1;
+            } elseif ($css[$i] === ';' && $depth === 0) $start = $i+1;
+        }
+        return $rules;
+    }
+
+    private static function compositionImage(string $source, int &$budget): ?string
+    {
+        if (!preg_match('~^data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$~D',$source,$match)) return null;
+        $bytes = base64_decode($match[2],true);
+        if ($bytes === false || (@getimagesizefromstring($bytes)['mime'] ?? null) !== $match[1]) return null;
+        if (strlen($bytes) > min($budget, 1024 * 1024)) {
+            throw new FileManagerException('Use imagens de até 1 MB cada e até 2 MB no total.', 400);
+        }
+        $budget -= strlen($bytes);
+        return $source;
     }
 
     private static function imageSource(string $value, array $inlineImages, int &$budget): ?string
@@ -183,12 +290,30 @@ final class MailFormat
         $boundary = 'pfm_' . $id;
         preg_match_all('/.{1,10}/us', $subject, $pieces);
         $encoded = implode("\r\n ", array_map(static fn(string $part): string => '=?UTF-8?B?' . base64_encode($part) . '?=', $pieces[0]));
-        return implode("\r\n", ['Date: ' . gmdate('D, d M Y H:i:s +0000'), 'From: <' . $from . '>',
+        $embedded = [];
+        $html = preg_replace_callback('~(<img src=")data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)"~',
+            static function(array $match) use (&$embedded): string {
+                $cid = substr(hash('sha256',$match[3]),0,32) . '@phpfileman';
+                $embedded[$cid] = [$match[2],$match[3]];
+                return $match[1] . 'cid:' . $cid . '"';
+            },$html) ?? $html;
+        $headers = ['Date: ' . gmdate('D, d M Y H:i:s +0000'), 'From: <' . $from . '>',
             'To: ' . implode(",\r\n ", $to), 'Subject: ' . $encoded, 'Message-ID: <' . $id . '@' . substr(strrchr($from, '@'), 1) . '>',
-            'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="' . $boundary . '"', '',
+            'MIME-Version: 1.0'];
+        $alternative = ['Content-Type: multipart/alternative; boundary="' . $boundary . '"', '',
             '--' . $boundary, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-            rtrim(chunk_split(base64_encode(self::text($html)))), '--' . $boundary,
+            rtrim(chunk_split(base64_encode(self::text($html) ?: ($embedded ? '[Imagem embutida]' : '')))), '--' . $boundary,
             'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-            rtrim(chunk_split(base64_encode($html))), '--' . $boundary . '--', '']);
+            rtrim(chunk_split(base64_encode($html))), '--' . $boundary . '--'];
+        if (!$embedded) return implode("\r\n", [...$headers,...$alternative,'']);
+
+        $related = 'related_' . $id;
+        $lines = [...$headers,'Content-Type: multipart/related; type="multipart/alternative"; boundary="' . $related . '"',
+            '', '--' . $related, ...$alternative];
+        foreach ($embedded as $cid=>[$type,$data]) {
+            array_push($lines,'--' . $related,'Content-Type: ' . $type,'Content-ID: <' . $cid . '>',
+                'Content-Disposition: inline','Content-Transfer-Encoding: base64','',rtrim(chunk_split($data)));
+        }
+        return implode("\r\n", [...$lines,'--' . $related . '--','']);
     }
 }
