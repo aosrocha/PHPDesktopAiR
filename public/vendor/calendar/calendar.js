@@ -102,6 +102,7 @@ const CalendarApp = (() => {
     const dialog = get('dialog');
     const menu = get('.calendar-context');
     let menuAnchor = null;
+    let menuScrollTop = 0;
     const form = dialog.querySelector('form');
     const fields = form.elements;
     const visible = new Set(Object.keys(names));
@@ -112,6 +113,8 @@ const CalendarApp = (() => {
     const longDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' });
     let anchor = new Date();
     let selectedDay = anchor;
+    const halfHour = 30 * 60 * 1000;
+    let slotSelection = null;
     let providers = {};
     let generation = 0;
     let events = [];
@@ -155,6 +158,7 @@ const CalendarApp = (() => {
       closeMenu();
       if (windowState.saving) return;
       menuAnchor = target;
+      menuScrollTop = get('.calendar-scroll').scrollTop;
       target.setAttribute('aria-expanded', 'true');
       menu.replaceChildren(...actions.map(([icon, label, action]) => {
         const button = document.createElement('button');
@@ -213,7 +217,9 @@ const CalendarApp = (() => {
     panel.addEventListener('pointerdown', event => {
       if (!menu.contains(event.target)) closeMenu();
     });
-    get('.calendar-scroll').addEventListener('scroll', () => closeMenu(true), { passive: true });
+    get('.calendar-scroll').addEventListener('scroll', event => {
+      if (event.currentTarget.scrollTop !== menuScrollTop) closeMenu(true);
+    }, { passive: true });
     windowState.onHide = () => closeMenu();
 
     function showView(view, date) {
@@ -233,6 +239,8 @@ const CalendarApp = (() => {
         paintTimeline(first, last);
         return;
       }
+      slotSelection = null;
+      grid.onpointerup = null;
       get('[data-period]').textContent = month ? monthLabel.format(anchor)
         : `${shortDate.format(first)} – ${shortDate.format(step(last, -1))} de ${step(last, -1).getFullYear()}`;
       const weekdays = get('[data-weekdays]');
@@ -289,29 +297,90 @@ const CalendarApp = (() => {
       if (mobile.matches) paintDayAgenda();
     }
 
+    function slotRange() {
+      if (slotSelection === null) return null;
+      const { first, last } = slotSelection;
+      return [Math.min(first, last), Math.max(first, last) + halfHour];
+    }
+
+    function selectSlots(day, first, last = first) {
+      slotSelection = { day: dateKey(day), first, last };
+      highlightSlots();
+    }
+
+    function highlightSlots() {
+      const selection = slotRange();
+      for (const slot of grid.querySelectorAll('[data-slot]')) {
+        const start = Number(slot.dataset.slot);
+        const active = !!selection && start >= selection[0] && start < selection[1];
+        slot.classList.toggle('calendar-slot-selected', active);
+        slot.firstElementChild.setAttribute('aria-pressed', String(active));
+      }
+    }
+
+    function newSlotEvent(day, slot = null) {
+      const selection = slotRange();
+      const range = slot === null || (selection && slot >= selection[0] && slot < selection[1])
+        ? selection : [slot, slot + halfHour];
+      edit(null, day, false, range);
+    }
+
     function paintTimeline(day, next) {
+      if (slotSelection?.day !== dateKey(day)) slotSelection = null;
       get('[data-period]').textContent = longDate.format(day);
       const entries = eventsOn(day);
       const allDay = document.createElement('section');
       allDay.className = 'calendar-all-day';
-      const label = document.createElement('span');
+      const label = document.createElement('button');
+      label.type = 'button';
+      label.className = 'calendar-slot-time';
       label.textContent = 'Dia inteiro';
+      label.onclick = () => edit(null, day, true);
+      bindMenu(allDay, label, () => dayActions(day));
       const allDayEvents = document.createElement('div');
       allDayEvents.append(...entries.filter(event => event.allDay).map(event => eventButton(event, day)));
       allDay.append(label, allDayEvents);
       const timed = entries.filter(event => !event.allDay);
-      const halfHour = 30 * 60 * 1000;
       const slots = [];
+      let dragStart = null;
+      let dragged = false;
+      grid.onpointerup = () => { dragStart = null; };
       for (let start = day.getTime(); start < next.getTime(); start += halfHour) {
         const slot = document.createElement('div');
         slot.className = 'calendar-slot';
+        slot.dataset.slot = start;
         const date = new Date(start);
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'calendar-slot-time';
         button.textContent = time.format(date);
-        button.setAttribute('aria-label', `Novo evento às ${button.textContent}`);
-        button.onclick = () => edit(null, day, false, date);
+        button.setAttribute('aria-label', `Selecionar horário das ${button.textContent}`);
+        bindMenu(slot, button, () => [
+          ['add', 'Novo evento', () => newSlotEvent(day, start)],
+          ['calendar', 'Novo evento de dia inteiro', () => edit(null, day, true)],
+        ]);
+        slot.onpointerdown = event => {
+          dragged = false;
+          dragStart = event.pointerType === 'mouse' && event.button === 0 && !event.shiftKey
+            && !event.target.closest('.calendar-entry') ? start : null;
+        };
+        slot.onpointerenter = event => {
+          if (dragStart === null || event.buttons !== 1 || start === dragStart) return;
+          dragged = true;
+          selectSlots(day, dragStart, start);
+        };
+        slot.onclick = event => {
+          if (dragged || event.detail > 1 || event.target.closest('.calendar-entry')) return;
+          const selection = slotRange();
+          if (event.shiftKey && slotSelection) selectSlots(day, slotSelection.first, start);
+          else if (selection && event.pointerType === 'touch' && selection[1] - selection[0] === halfHour
+            && start !== selection[0]) selectSlots(day, slotSelection.first, start);
+          else if (!selection || start < selection[0] || start >= selection[1]) selectSlots(day, start);
+          if (event.detail === 0 && event.target === button) newSlotEvent(day, start);
+        };
+        slot.ondblclick = event => {
+          if (!event.target.closest('.calendar-entry')) newSlotEvent(day, start);
+        };
         const slotEvents = document.createElement('div');
         for (const event of timed) {
           const eventStart = Math.max(day.getTime(), Date.parse(event.start));
@@ -323,6 +392,7 @@ const CalendarApp = (() => {
         slots.push(slot);
       }
       grid.replaceChildren(allDay, ...slots);
+      highlightSlots();
     }
 
     function eventsOn(day) {
@@ -472,7 +542,7 @@ const CalendarApp = (() => {
       get('[data-end-label]').textContent = allDay ? 'Último dia' : 'Fim';
     }
 
-    function edit(event, day, allDay = false, slotTime = null) {
+    function edit(event, day, allDay = false, timeRange = null) {
       if (windowState.saving) return;
       editing = event;
       copying = false;
@@ -487,8 +557,8 @@ const CalendarApp = (() => {
       fields.description.value = event?.description || '';
       fields.location.value = event?.location || '';
       fields.allDay.checked = event ? event.allDay : allDay;
-      const start = slotTime ?? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
-      const end = new Date(start.getTime() + (slotTime ? 30 : 60) * 60 * 1000);
+      const start = timeRange ? new Date(timeRange[0]) : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
+      const end = new Date(timeRange?.[1] ?? start.getTime() + 2 * halfHour);
       if (event?.allDay) {
         setDates(event.start, dateKey(step(isoDay(event.end), -1)));
       } else if (!event && allDay) {
@@ -563,7 +633,8 @@ const CalendarApp = (() => {
     const dayMenu = get('[data-day-actions]');
     bindMenu(dayMenu, dayMenu, () => dayActions(selectedDay));
     dayMenu.onclick = event => showMenu(event, dayMenu, dayActions(selectedDay));
-    get('[data-new]').onclick = () => edit(null, selectedDay);
+    get('[data-new]').onclick = () => get('[data-view]').value === 'day'
+      ? newSlotEvent(selectedDay) : edit(null, selectedDay);
     get('[data-today]').onclick = () => { selectedDay = anchor = new Date(); load(); };
     get('[data-reload]').onclick = initialize;
     get('[data-view]').onchange = () => {

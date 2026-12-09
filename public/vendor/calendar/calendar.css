@@ -199,3 +199,14 @@
   .calendar-open-week::after { content: ""; position: absolute; inset: 0 -3px 0 0; }
   .calendar-day-view .calendar-slot-time { min-height: 2.6rem; }
 }
+
+.calendar-slot { cursor: pointer; user-select: none; touch-action: manipulation; }
+.calendar-slot:hover { background: var(--hover); }
+.calendar-slot.calendar-slot-selected,
+.calendar-slot-selected .calendar-slot-time {
+  background: color-mix(in srgb, var(--primary) 16%, var(--panel));
+}
+.calendar-slot-selected .calendar-slot-time {
+  box-shadow: inset 3px 0 var(--primary);
+  font-weight: 700;
+}
