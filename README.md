@@ -685,16 +685,21 @@ Use a barra do editor para ajustar fontes, cores e alinhamento, criar listas e i
 ### E-mail e Contatos
 
 1. Validar com contas reais os rascunhos automáticos, o envio com anexos, **Responder a todos** e **Encaminhar**.
-2. Melhorar a organização das mensagens com seleção múltipla, mover para pastas, arquivar, excluir e marcar como lida ou não lida. Exibir a pasta de enviados quando o servidor disponibilizá-la.
-3. Adicionar busca por remetente, assunto, texto e data. Começar pela conta selecionada e depois estender a busca a todas as contas. Com busca e ações em lote disponíveis, adicionar a caixa de entrada unificada.
-4. Criar **Contatos** como aplicativo separado, com cadastro, edição, pesquisa e importação. Importar de CSV, VCF (vCard) e LDAP. Em **Contatos → Importar contatos → Importar VCF**, selecione um arquivo de até 500 KB com até 1.000 cartões. O cadastro guarda apelido, foto por URL ou arquivo (JPEG, PNG, GIF ou WebP de até 500 KB), até três e-mails, até 30 telefones, endereços pessoal e profissional, site, empresa, cargo, aniversário, observações e revisão. E-mails e telefones podem ter rótulos. O VCF preenche esses campos quando estão presentes. O cadastro aceita contatos sem e-mail, mas o envio de mensagens e o compartilhamento da agenda precisam de um endereço. A revisão mostra a data importada do cartão, quando válida, e é atualizada ao salvar uma edição. Os e-mails ficam disponíveis na composição de mensagens e na identificação de usuários para compartilhar a agenda.
+2. Conferir as pastas Enviados, Arquivo e Lixeira e a movimentação de mensagens com contas reais.
+3. **Contatos → Importar contatos** aceita CSV, VCF (vCard) e LDAP. Para VCF, selecione um arquivo de até 500 KB com até 1.000 cartões. O cadastro guarda apelido, foto por URL ou arquivo (JPEG, PNG, GIF ou WebP de até 500 KB), até três e-mails, até 30 telefones, endereços pessoal e profissional, site, empresa, cargo, aniversário, observações e revisão. E-mails e telefones podem ter rótulos. O VCF preenche esses campos quando estão presentes. O cadastro aceita contatos sem e-mail, mas o envio de mensagens e o compartilhamento da agenda precisam de um endereço. A revisão mostra a data importada do cartão, quando válida, e é atualizada ao salvar uma edição. Os e-mails ficam disponíveis na composição de mensagens e na identificação de usuários para compartilhar a agenda.
 
    **Banco de dados de Contatos.** Ative MySQL em `config/database.local.php`. Os registros, as fotos incorporadas e os compartilhamentos são gravados no MySQL. Quem tiver contatos em SQLite pode migrá-los com o importador do projeto para um banco MySQL vazio.
-5. Validar no LampRabit com contas reais do Gmail, Outlook e IMAP genérico, incluindo anexos, envio agendado com o navegador fechado e recuperação após falhas de conexão.
+4. Validar no LampRabit com contas reais do Gmail, Outlook e IMAP genérico, incluindo anexos, envio agendado com o navegador fechado e recuperação após falhas de conexão.
+
+### Área de trabalho
+
+Depois do login, a área de trabalho abre com atalhos para Gerenciador de Arquivos, E-mail, Calendário, Contatos, Painel de Controle e criação de arquivos. O Gerenciador de Arquivos abre a raiz virtual em uma janela e mantém a pasta atual quando você volta à área de trabalho. A barra inferior alterna entre as janelas abertas. O Painel de Controle agrupa perfil, segurança, conexões e, para administradores, as opções de administração.
+
+No E-mail, **Buscar mensagens** pesquisa por remetente, assunto, corpo e período na pasta atual ou nas caixas de entrada de todas as contas. A seleção em lote permite aplicar ações às mensagens da página. Use uma conta individual para mover mensagens para uma pasta. Arquivo e Lixeira dependem dos recursos e pastas anunciados pelo servidor IMAP.
 
 ### Fase futura
 
-Transformar a tela inicial em um desktop com ícones de aplicativos e grupos de ícones. Criar um painel de controle para as preferências do usuário e uma área para configurações restritas ao administrador.
+Adicionar preferências da área de trabalho, como organização dos atalhos por usuário.
 
 ### Recursos adicionados ao E-mail e Contatos
 

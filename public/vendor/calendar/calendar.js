@@ -1281,6 +1281,5 @@ const CalendarApp = (() => {
 })();
 
 document.querySelector('[data-open-calendar]').addEventListener('click', () => {
-  document.querySelector('#appsMenu').open = false;
   try { CalendarApp.open(); } catch (error) { toast(error.message, true); }
 });

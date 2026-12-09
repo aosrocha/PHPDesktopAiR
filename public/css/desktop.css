@@ -1,0 +1,52 @@
+#appView { --desktop-dock-height: 3rem; height: 100dvh; }
+.desktop-home {
+  flex: 1; min-height: 0; overflow: auto;
+  background: radial-gradient(ellipse at 16% 8%, #e1edfc, transparent 55%),
+    linear-gradient(142deg, #f6faff, #eef5f6 65%, #e8eefb);
+}
+.desktop-top {
+  position: sticky; top: 0; z-index: 4; min-height: 3.4rem; display: flex; align-items: center;
+  justify-content: space-between; gap: .65rem; padding: .5rem clamp(.75rem, 3vw, 2rem);
+  background: #fbfdfff2; border-bottom: 1px solid var(--border);
+}
+.desktop-main { width: min(70rem, 100%); margin-inline: auto; padding: clamp(1.15rem, 5vw, 3rem); }
+.desktop-main h1 { margin: 0 0 1.65rem; font-size: clamp(1.6rem, 4vw, 2.45rem); letter-spacing: -.035em; }
+.desktop-main h2,.desktop-control h2 { margin: 0 0 .75rem; font-size: 1rem; }
+.desktop-main section + section,.desktop-control section + section { margin-top: 1.7rem; }
+.desktop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: .65rem; }
+.desktop-tile {
+  display: grid; justify-items: start; align-content: start; gap: .6rem; min-height: 6.4rem;
+  padding: .85rem; border: 1px solid #d7e2ee; border-radius: .85rem; background: #ffffffd9;
+  font: 600 .9rem/1.35 system-ui, sans-serif; color: var(--text); text-align: start; cursor: pointer;
+}
+.desktop-tile:hover { border-color: #90add1; background: #fff; }
+.desktop-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.desktop-icon {
+  display: grid; place-items: center; width: 2.6rem; height: 2.6rem;
+  border-radius: .7rem; font: 700 1.35rem/1 system-ui, sans-serif;
+}
+.desktop-icon img { width: 1.45rem; height: 1.45rem; object-fit: contain; }
+.desktop-icon .calendar-symbol { width: 1.25rem; height: 1.25rem; }
+.desktop-files { background:#fff2d5; color:#8b5310; }
+.desktop-mail { background:#e7f0ff; color:#225193; }
+.desktop-calendar { background:#eee7fc; color:#62429d; }
+.desktop-contacts { background:#ddf5eb; color:#1d6b51; }
+.desktop-settings { background:#edf0f4; color:#455b72; }
+.desktop-dock {
+  flex: 0 0 var(--desktop-dock-height); z-index: 53; display: flex; align-items: center;
+  gap: .35rem; min-width: 0; padding: .25rem .5rem; background: var(--panel); border-top: 1px solid var(--border);
+}
+.desktop-dock > button { flex: 0 0 auto; }
+.desktop-dock .office-taskbar { min-width: 0; border: 0; }
+#fileWindowLayer > .office-document:not(:fullscreen) { bottom: var(--desktop-dock-height); height: auto; }
+.file-manager-window { grid-template-rows: auto auto minmax(0, 1fr); }
+.desktop-control { overflow: auto; width: min(100%, 64rem); margin-inline: auto; padding: clamp(1rem, 4vw, 2rem); }
+.desktop-control-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; }
+.desktop-control-grid .btn { text-align: start; min-height: 2.9rem; }
+#appView .item-context-menu { z-index: 56; }
+#appView #modal { z-index: 58; }
+@media (max-width: 520px) {
+  .desktop-top { flex-wrap: wrap; }
+  .desktop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .desktop-dock > button { font-size: .75rem; padding-inline: .45rem; }
+}

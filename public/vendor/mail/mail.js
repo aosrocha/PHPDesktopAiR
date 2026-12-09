@@ -289,6 +289,10 @@ const MailAppUI = (() => {
           <details class="mail-search">
             <summary>Buscar mensagens</summary>
             <form>
+              <label>Onde buscar <select name="scope">
+                <option value="current">Pasta atual</option>
+                <option value="all">Caixa de entrada de todas as contas</option>
+              </select></label>
               <label>Remetente <input name="from" maxlength="120"></label>
               <label>Assunto <input name="subject" maxlength="120"></label>
               <label>Texto <input name="text" maxlength="120"></label>
@@ -300,6 +304,7 @@ const MailAppUI = (() => {
           </details>
           <div class="mail-batch" data-batch hidden>
             <label><input type="checkbox" data-select-all> Selecionar página</label>
+            <small data-batch-count aria-live="polite"></small>
             <select data-batch-mode aria-label="Ação em lote">
               <option value="seen">Marcar como lida</option><option value="unseen">Marcar como não lida</option>
               <option value="move">Mover para pasta</option><option value="archive">Arquivar</option><option value="trash">Enviar à lixeira</option>
@@ -615,14 +620,16 @@ const MailAppUI = (() => {
       selection=[];
       get('[data-select-all]').checked=false;
       batch.hidden=true;
-      get('[data-folder-title]').textContent=folderLabel;
+      get('[data-folder-title]').textContent=searchFilters
+        ? (searchFilters.scope==='all' || accountSelect.value==='all'?'Busca nas caixas de entrada':'Busca em '+folderLabel)
+        : folderLabel;
       get('[data-prev]').disabled=page===0;
       get('[data-next]').disabled=true;
       const account=accountSelect.value;
       if(!account){listStatus.textContent='Conecte uma conta para ler suas mensagens.';return;}
       listStatus.textContent='Carregando mensagens…';
       try {
-        const unified=account==='all';
+        const unified=account==='all' || searchFilters?.scope==='all';
         const targets=unified?accounts:[{id:account}];
         const mailbox=unified?'INBOX':folder;
         const results=await Promise.allSettled(targets.map(target=>getMail(searchFilters?'search':'messages',
@@ -658,11 +665,13 @@ const MailAppUI = (() => {
           check.type='checkbox';
           check.setAttribute('aria-label','Selecionar '+entry.subject);
           selection.push({check,account:entry.account,folder:entry.folder,uid:entry.uid});
+          check.onchange=updateBatch;
           if(unified)from.textContent+=' · '+(accounts.find(item=>item.id===entry.account)?.address || '');
           line.append(check,row);
           list.append(line);
         }
         batch.hidden=!rows.length;
+        updateBatch();
         get('[data-next]').disabled=!valid.some(result=>result.more);
         listStatus.textContent=failed.length ? failed.map(result=>result.reason.message).join(' · ')
           : rows.length?'':searchFilters?'Nenhuma mensagem encontrada.':'Esta pasta está vazia.';
@@ -680,6 +689,7 @@ const MailAppUI = (() => {
         const {folders:items}=await getMail('folders',{account});
         if(account!==accountSelect.value)return;
         batchDestination.replaceChildren(...Object.entries(items).map(([id,label])=>new Option(label,id)));
+        updateBatch();
         for(const [id,label] of Object.entries(items)){
           const control=button(label,()=>{
             folder=id;folderLabel=label;page=0;
@@ -829,12 +839,44 @@ const MailAppUI = (() => {
     const searchForm=get('.mail-search form');
     searchForm.onsubmit=event=>{
       event.preventDefault();
-      searchFilters=Object.fromEntries(new FormData(searchForm));page=0;loadMessages();
+      const filters=Object.fromEntries(new FormData(searchForm));
+      if(!['from','subject','text','since','until'].some(key=>filters[key].trim())){
+        listStatus.textContent='Preencha pelo menos um filtro de busca.';
+        return;
+      }
+      if(filters.since && filters.until && filters.since>filters.until){
+        listStatus.textContent='A data inicial deve ser anterior ou igual à data final.';
+        return;
+      }
+      searchFilters=filters;page=0;loadMessages();
     };
     get('[data-search-clear]').onclick=()=>{searchForm.reset();searchFilters=null;page=0;loadMessages();};
-    get('[data-select-all]').onchange=event=>{for(const item of selection)item.check.checked=event.target.checked;};
-    batchMode.onchange=()=>{batchDestination.hidden=batchMode.value!=='move';};
+    let batchBusy=false;
+    function updateBatch(){
+      const count=selection.filter(item=>item.check.checked).length;
+      const selectAll=get('[data-select-all]');
+      selectAll.checked=count>0 && count===selection.length;
+      selectAll.indeterminate=count>0 && count<selection.length;
+      get('[data-batch-count]').textContent=count===1?'1 selecionada':count+' selecionadas';
+      const unified=accountSelect.value==='all' || searchFilters?.scope==='all';
+      batchMode.querySelector('option[value="move"]').disabled=unified;
+      if(unified && batchMode.value==='move')batchMode.value='seen';
+      const moving=batchMode.value==='move';
+      batchDestination.hidden=!moving;
+      for(const option of batchDestination.options)option.disabled=option.value===folder;
+      if(moving && (!batchDestination.value || batchDestination.selectedOptions[0]?.disabled)){
+        batchDestination.value=[...batchDestination.options].find(option=>!option.disabled)?.value || '';
+      }
+      get('[data-batch-apply]').disabled=batchBusy || !count || (moving && !batchDestination.value);
+    }
+    get('[data-select-all]').onchange=event=>{
+      for(const item of selection)item.check.checked=event.target.checked;
+      updateBatch();
+    };
+    batchMode.onchange=updateBatch;
+    batchDestination.onchange=updateBatch;
     get('[data-batch-apply]').onclick=async()=>{
+      if(batchBusy)return;
       const grouped=new Map();
       for(const item of selection.filter(entry=>entry.check.checked)){
         const key=item.account+'\x00'+item.folder;
@@ -842,15 +884,17 @@ const MailAppUI = (() => {
         grouped.get(key).uids.push(item.uid);
       }
       if(!grouped.size){toast('Selecione pelo menos uma mensagem.',true);return;}
-      if(batchMode.value==='move'&&accountSelect.value==='all'){toast('Escolha uma conta antes de mover para uma pasta.',true);return;}
+      if(batchMode.value==='move'&&(accountSelect.value==='all' || searchFilters?.scope==='all')){toast('Escolha uma conta antes de mover para uma pasta.',true);return;}
       if(batchMode.value==='trash'&&!confirm('Enviar as mensagens selecionadas à lixeira?'))return;
-      const control=get('[data-batch-apply]');
-      control.disabled=true;
+      batchBusy=true;
+      updateBatch();
       const results=await Promise.allSettled([...grouped.values()].map(item=>post('bulk',
         {...item,mode:batchMode.value,destination:batchDestination.value})));
-      control.disabled=false;
+      batchBusy=false;
       const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason.message);
-      toast(errors.length?errors.join(' · '):'Ação aplicada às mensagens selecionadas.',!!errors.length);
+      const completed=results.length-errors.length;
+      const summary=completed && errors.length?'Ação concluída em parte. ':'';
+      toast(errors.length?summary+errors.join(' · '):'Ação aplicada às mensagens selecionadas.',!!errors.length);
       loadMessages();
     };
     accountSelect.onchange=loadFolders;
@@ -1282,6 +1326,5 @@ const MailAppUI = (() => {
 })();
 
 document.querySelector('[data-open-mail]').addEventListener('click',()=>{
-  document.querySelector('#appsMenu').open=false;
   try{MailAppUI.open();}catch(error){toast(error.message,true);}
 });

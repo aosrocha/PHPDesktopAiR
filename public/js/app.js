@@ -2277,11 +2277,87 @@ $('#btnUsers').onclick = openUsersManager;
 $('#btnGroups').onclick = openGroupsManager;
 $('#modalCancel').onclick = closeModal;
 
+const fileManagerPanel = $('#fileManagerWindow');
+const desktopLaunchFiles = $('[data-open-files]');
+const fileManagerKey = 'app:files';
+
+desktopLaunchFiles.onclick = () => {
+  try {
+    const existing = fileWindows.get(fileManagerKey);
+    if (existing) {
+      showFileWindow(existing);
+      return;
+    }
+    const windowState = registerFileWindow(fileManagerKey, { name: 'Gerenciador de Arquivos' }, fileManagerPanel);
+    windowState.parking = $('#fileManagerParking');
+    windowState.fullscreenTarget = $('#appView');
+    windowState.onHide = closeItemContextMenu;
+    refreshAll();
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
+$('#desktopHomeButton').onclick = () => {
+  if (!$('#modal').classList.contains('hidden')) return;
+  if (activeFileWindow) hideFileWindow(activeFileWindow);
+  desktopLaunchFiles.focus();
+};
+
+$('[data-open-settings]').onclick = () => {
+  const key = 'app:settings';
+  try {
+    if (fileWindows.has(key)) {
+      showFileWindow(fileWindows.get(key));
+      return;
+    }
+    const panel = document.createElement('section');
+    panel.className = 'office-document';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Painel de Controle');
+    panel.innerHTML = '<header class="office-titlebar"><strong>Painel de Controle</strong><span class="office-filename"></span>'+
+      '<button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>'+
+      '<button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>'+
+      '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>'+
+      '<main class="desktop-control"></main>';
+    const groups = [
+      ['Conta e segurança', ['btnProfile','btnAvatar','btnSecurity','btnGoogleAccount','btnMicrosoftAccount']],
+      ['Armazenamento e conexões', ['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']]
+    ];
+    if (state.isAdmin) {
+      groups.push(['Administração', ['btnUsers','btnGroups','btnLocations','btnAdSettings','btnDavSettings','btnFtpSettings']]);
+    }
+    for (const [title, ids] of groups) {
+      const section = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      const buttons = document.createElement('div');
+      buttons.className = 'desktop-control-grid';
+      for (const id of ids) {
+        const source = document.getElementById(id);
+        if (source.classList.contains('hidden') || source.disabled) continue;
+        const shortcut = source.cloneNode(true);
+        shortcut.removeAttribute('id');
+        shortcut.type = 'button';
+        shortcut.onclick = () => source.click();
+        buttons.append(shortcut);
+      }
+      section.append(heading, buttons);
+      panel.querySelector('main').append(section);
+    }
+    const windowState = registerFileWindow(key, { name: 'Painel de Controle' }, panel);
+    windowState.fullscreenTarget = $('#appView');
+  } catch (error) {
+    toast(error.message, true);
+  }
+};
+
 // drag & drop
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => {
   e.preventDefault();
-  if (e.dataTransfer?.files?.length && !$('#appView').classList.contains('hidden')) {
+  if (e.dataTransfer?.files?.length && activeFileWindow?.key === fileManagerKey && fileManagerPanel.contains(e.target)) {
     doUpload([...e.dataTransfer.files]);
   }
 });

@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gerenciador de Arquivos</title>
+<title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
+<link rel="stylesheet" href="css/desktop.css?v=1">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
 <link rel="stylesheet" href="vendor/contacts/contacts.css?v=contact-cep">
@@ -43,39 +44,10 @@
 
 <!-- ===== APP ===== -->
 <div id="appView" class="app hidden">
-  <header class="topbar">
-    <div class="brand"><img class="ui-icon" src="icones/028-pasta.png" width="20" height="20" alt=""> FileManager</div>
-    <div id="breadcrumbs" class="breadcrumbs"></div>
-    <div class="top-actions">
-      <input type="file" id="fileInput" multiple hidden>
-      <details id="actionsMenu" class="toolbar-menu">
-        <summary class="btn"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Ações</summary>
-        <div class="toolbar-menu-items">
-          <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
-          <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
-          <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
-          <button id="btnCopyItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar.png" width="20" height="20" alt=""> Copiar</button>
-          <button id="btnCutItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-recortar.png" width="20" height="20" alt=""> Recortar</button>
-          <button id="btnPasteItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-colar.png" width="20" height="20" alt=""> <span id="pasteItemsLabel">Colar</span></button>
-          <button id="btnCopyTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar-para.png" width="20" height="20" alt=""> Copiar para…</button>
-          <button id="btnMoveTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-mover-para.png" width="20" height="20" alt=""> Mover para…</button>
-          <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
-          <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
-          <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
-        </div>
-      </details>
-      <details id="appsMenu" class="toolbar-menu">
-        <summary class="btn"><img class="ui-icon" src="icones/ui-propriedades.png" width="20" height="20" alt=""> Aplicativos</summary>
-        <div class="toolbar-menu-items">
-          <button class="btn" type="button" data-open-calendar><span class="calendar-symbol" aria-hidden="true"></span> Calendário</button>
-          <button class="btn" type="button" data-open-contacts>Contatos</button>
-          <button class="btn" type="button" data-open-mail><span aria-hidden="true">✉</span> E-mail</button>
-          <button class="btn" type="button" data-new-office="docx"><img class="ui-icon" src="icones/002-doc.png" width="20" height="20" alt=""> Novo documento (DOCX)</button>
-          <button class="btn" type="button" data-new-office="xlsx"><img class="ui-icon" src="icones/003-xls.png" width="20" height="20" alt=""> Nova planilha (XLSX)</button>
-          <button class="btn" type="button" data-new-office="pptx"><img class="ui-icon" src="icones/004-ppt.png" width="20" height="20" alt=""> Nova apresentação (PPTX)</button>
-          <button class="btn" type="button" data-new-image><img class="ui-icon" src="icones/010-imagem.png" width="20" height="20" alt=""> Nova imagem (PHPFileMan Paint)</button>
-        </div>
-      </details>
+  <div class="desktop-home" id="desktopHome">
+    <header class="desktop-top">
+      <strong>PHPFileMan</strong>
+      <div class="top-actions">
       <details id="adminMenu" class="toolbar-menu hidden">
         <summary class="btn"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Gerenciamento</summary>
         <div class="toolbar-menu-items">
@@ -103,11 +75,65 @@
           <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
         </div>
       </details>
+      </div>
+    </header>
+    <main class="desktop-main">
+      <h1>Área de trabalho</h1>
+      <section aria-labelledby="desktopApps">
+        <h2 id="desktopApps">Aplicativos</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true">📁</span>Gerenciador de Arquivos</button>
+          <button class="desktop-tile" type="button" data-open-mail><span class="desktop-icon desktop-mail" aria-hidden="true">✉</span>E-mail</button>
+          <button class="desktop-tile" type="button" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
+          <button class="desktop-tile" type="button" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><img src="icones/ui-grupos.png" alt=""></span>Contatos</button>
+          <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopCreate">
+        <h2 id="desktopCreate">Criar</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-new-office="docx"><span class="desktop-icon desktop-mail" aria-hidden="true">W</span>Documento</button>
+          <button class="desktop-tile" type="button" data-new-office="xlsx"><span class="desktop-icon desktop-contacts" aria-hidden="true">▦</span>Planilha</button>
+          <button class="desktop-tile" type="button" data-new-office="pptx"><span class="desktop-icon desktop-files" aria-hidden="true">▣</span>Apresentação</button>
+          <button class="desktop-tile" type="button" data-new-image><span class="desktop-icon desktop-calendar" aria-hidden="true">✎</span>Imagem</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="fileManagerParking" hidden>
+    <section id="fileManagerWindow" class="office-document file-manager-window" role="dialog" aria-label="Gerenciador de Arquivos" hidden>
+    <header class="office-titlebar">
+      <span class="office-brand"><img class="ui-icon" src="icones/ui-propriedades.png" alt=""><strong>Gerenciador de Arquivos</strong></span>
+      <span class="office-filename"></span>
+      <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
+      <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
+      <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button>
+    </header>
+  <header class="topbar">
+    <div id="breadcrumbs" class="breadcrumbs"></div>
+    <div class="top-actions">
+      <input type="file" id="fileInput" multiple hidden>
+      <details id="actionsMenu" class="toolbar-menu">
+        <summary class="btn"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Ações</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
+          <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
+          <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
+          <button id="btnCopyItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar.png" width="20" height="20" alt=""> Copiar</button>
+          <button id="btnCutItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-recortar.png" width="20" height="20" alt=""> Recortar</button>
+          <button id="btnPasteItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-colar.png" width="20" height="20" alt=""> <span id="pasteItemsLabel">Colar</span></button>
+          <button id="btnCopyTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar-para.png" width="20" height="20" alt=""> Copiar para…</button>
+          <button id="btnMoveTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-mover-para.png" width="20" height="20" alt=""> Mover para…</button>
+          <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
+          <button id="btnPublishMedia" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
+          <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
+        </div>
+      </details>
     </div>
   </header>
 
   <main class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" aria-label="Raiz virtual">
       <h3>Raiz virtual</h3>
       <ul id="tree" class="tree"></ul>
     </aside>
@@ -127,7 +153,13 @@
     </section>
   </main>
 
-  <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+    </section>
+  </div>
+  <div class="desktop-dock" id="desktopDock">
+    <button type="button" class="btn" id="desktopHomeButton">Área de trabalho</button>
+    <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+  </div>
+
   <div id="fileWindowLayer"></div>
   <div id="fileTaskMenu" class="item-context-menu" role="menu" aria-label="Ações da janela" hidden>
     <button type="button" class="btn" role="menuitem">Restaurar</button>
@@ -177,13 +209,13 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=editor-janelas"></script>
-<script src="js/file-windows.js?v=editor-janelas"></script>
+<script src="js/file-windows.js?v=desktop"></script>
 <script src="js/office-editor.js?v=save-as-icon"></script>
 <script src="js/csv-preview.js?v=editor-janelas"></script>
 <script src="js/image-editor.js?v=save-as-icon"></script>
-<script src="vendor/calendar/calendar.js?v=contact-fields"></script>
-<script src="vendor/contacts/contacts.js?v=mail-recipients"></script>
-<script src="vendor/mail/mail.js?v=send-now"></script>
-<script src="js/app.js?v=mail"></script>
+<script src="vendor/calendar/calendar.js?v=desktop"></script>
+<script src="vendor/contacts/contacts.js?v=desktop"></script>
+<script src="vendor/mail/mail.js?v=search-scope"></script>
+<script src="js/app.js?v=desktop"></script>
 </body>
 </html>

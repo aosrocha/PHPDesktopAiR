@@ -473,6 +473,5 @@ const ContactsUI = (() => {
 })();
 
 document.querySelector('[data-open-contacts]').addEventListener('click',()=>{
-  document.querySelector('#appsMenu').open=false;
   try{ContactsUI.open();}catch(error){toast(error.message,true);}
 });

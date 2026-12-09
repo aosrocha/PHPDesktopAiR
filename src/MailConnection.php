@@ -275,8 +275,11 @@ final class MailImap
     public function search(string $folder, array $query, int $page): array
     {
         $criteria = [];
+        if (!empty($query['since']) && !empty($query['until']) && $query['since']>$query['until']) {
+            throw new FileManagerException('A data inicial deve ser anterior ou igual à data final.',400);
+        }
         $utf8 = false;
-        foreach (['from'=>'FROM','subject'=>'SUBJECT','text'=>'TEXT'] as $key=>$item) {
+        foreach (['from'=>'FROM','subject'=>'SUBJECT','text'=>'BODY'] as $key=>$item) {
             $term = trim((string)($query[$key] ?? ''));
             if ($term==='') continue;
             if (strlen($term)>240) throw new FileManagerException('Termo de busca muito longo.',400);

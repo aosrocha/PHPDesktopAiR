@@ -7,7 +7,7 @@ let fileWindowBackground = [];
 
 function hideFileWindow(windowState) {
   if (activeFileWindow !== windowState) return;
-  if (document.fullscreenElement === windowState.panel) {
+  if (document.fullscreenElement === (windowState.fullscreenTarget || windowState.panel)) {
     document.exitFullscreen().catch(() => {});
   }
   windowState.onHide?.();
@@ -27,7 +27,9 @@ function showFileWindow(windowState) {
   windowState.previousFocus = document.activeElement;
   activeFileWindow = windowState;
   fileWindowBackground = [...fileWindowLayer.parentElement.children].filter(element =>
-    element !== fileWindowLayer && element !== closeFileDialog && element.id !== 'officeDestinationDialog' && element.id !== 'toast' && !element.inert);
+    element !== fileWindowLayer && element !== closeFileDialog &&
+    !['officeDestinationDialog','toast','desktopDock','modal'].includes(element.id) &&
+    !element.classList.contains('item-context-menu') && !element.inert);
   for (const element of fileWindowBackground) element.inert = true;
   windowState.panel.hidden = false;
   if (windowState.onShow) windowState.onShow();
@@ -38,7 +40,8 @@ function showFileWindow(windowState) {
 function removeFileWindow(windowState) {
   hideFileWindow(windowState);
   windowState.onClose?.();
-  windowState.panel.remove();
+  if (windowState.parking) windowState.parking.append(windowState.panel);
+  else windowState.panel.remove();
   windowState.task.remove();
   fileWindows.delete(windowState.key);
   fileTasks.hidden = fileWindows.size === 0;
@@ -112,8 +115,8 @@ function dismissFileTaskMenu(restoreFocus = false) {
 async function toggleFileFullscreen(windowState) {
   if (!document.fullscreenEnabled || !showFileWindow(windowState)) return;
   try {
-    if (document.fullscreenElement === windowState.panel) await document.exitFullscreen();
-    else await windowState.panel.requestFullscreen();
+    if (document.fullscreenElement === (windowState.fullscreenTarget || windowState.panel)) await document.exitFullscreen();
+    else await (windowState.fullscreenTarget || windowState.panel).requestFullscreen();
   } catch {
     toast('Não foi possível mudar para tela cheia.', true);
   }
@@ -173,7 +176,7 @@ function confirmFileWindowLogout() {
 function syncFileFullscreen() {
   for (const entry of fileWindows.values()) {
     const button = entry.panel.querySelector('[data-window-fullscreen]');
-    const full = document.fullscreenElement === entry.panel;
+    const full = document.fullscreenElement === (entry.fullscreenTarget || entry.panel);
     button.setAttribute('aria-pressed', String(full));
     button.title = full ? 'Sair da tela cheia' : 'Tela cheia';
     button.setAttribute('aria-label', button.title);
