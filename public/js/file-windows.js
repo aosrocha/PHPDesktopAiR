@@ -7,9 +7,6 @@ let fileWindowBackground = [];
 
 function hideFileWindow(windowState) {
   if (activeFileWindow !== windowState) return;
-  if (document.fullscreenElement === (windowState.fullscreenTarget || windowState.panel)) {
-    document.exitFullscreen().catch(() => {});
-  }
   windowState.onHide?.();
   windowState.panel.hidden = true;
   activeFileWindow = null;
@@ -113,14 +110,21 @@ function dismissFileTaskMenu(restoreFocus = false) {
   fileTaskAnchor = null;
 }
 
-async function toggleFileFullscreen(windowState) {
-  if (!document.fullscreenEnabled || !showFileWindow(windowState)) return;
+async function toggleDesktopFullscreen() {
+  if (!document.fullscreenEnabled) {
+    toast('O navegador não permite tela cheia nesta janela.', true);
+    return;
+  }
   try {
-    if (document.fullscreenElement === (windowState.fullscreenTarget || windowState.panel)) await document.exitFullscreen();
-    else await (windowState.fullscreenTarget || windowState.panel).requestFullscreen();
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.getElementById('appView').requestFullscreen();
   } catch {
     toast('Não foi possível mudar para tela cheia.', true);
   }
+}
+
+function toggleFileFullscreen(windowState) {
+  if (showFileWindow(windowState)) return toggleDesktopFullscreen();
 }
 
 function openFileTaskMenu(windowState, x, y) {
@@ -177,7 +181,7 @@ function confirmFileWindowLogout() {
 function syncFileFullscreen() {
   for (const entry of fileWindows.values()) {
     const button = entry.panel.querySelector('[data-window-fullscreen]');
-    const full = document.fullscreenElement === (entry.fullscreenTarget || entry.panel);
+    const full = document.fullscreenElement === document.getElementById('appView');
     button.setAttribute('aria-pressed', String(full));
     button.title = full ? 'Sair da tela cheia' : 'Tela cheia';
     button.setAttribute('aria-label', button.title);
@@ -230,5 +234,6 @@ function registerFileWindow(key, item, panel) {
   fileTasks.append(task);
   fileTasks.hidden = false;
   showFileWindow(state);
+  syncFileFullscreen();
   return state;
 }

@@ -2374,7 +2374,6 @@ desktopLaunchFiles.onclick = () => {
     }
     const windowState = registerFileWindow(fileManagerKey, { name: 'Gerenciador de Arquivos' }, fileManagerPanel);
     windowState.parking = $('#fileManagerParking');
-    windowState.fullscreenTarget = $('#appView');
     windowState.onHide = closeItemContextMenu;
     refreshAll();
   } catch (error) {
@@ -2382,11 +2381,40 @@ desktopLaunchFiles.onclick = () => {
   }
 };
 
-$('#desktopHomeButton').onclick = () => {
+const desktopHomeButton = $('#desktopHomeButton');
+let desktopClickTimer;
+let desktopClickWindow;
+
+function showDesktopHome() {
   if (!$('#modal').classList.contains('hidden')) return;
   if (activeFileWindow) hideFileWindow(activeFileWindow);
   (desktopLaunchFiles.hidden ? $('[data-open-settings]') : desktopLaunchFiles).focus();
-};
+}
+
+desktopHomeButton.addEventListener('click', event => {
+  clearTimeout(desktopClickTimer);
+  if (event.detail === 0 || !document.fullscreenEnabled) {
+    showDesktopHome();
+    return;
+  }
+  if (event.detail !== 1) return;
+  desktopClickWindow = activeFileWindow;
+  desktopClickTimer = setTimeout(showDesktopHome, 330);
+});
+desktopHomeButton.addEventListener('dblclick', () => {
+  clearTimeout(desktopClickTimer);
+  if (!activeFileWindow && desktopClickWindow && fileWindows.get(desktopClickWindow.key) === desktopClickWindow) {
+    showFileWindow(desktopClickWindow);
+  }
+  desktopClickWindow = null;
+  toggleDesktopFullscreen();
+});
+desktopHomeButton.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || !event.altKey) return;
+  event.preventDefault();
+  clearTimeout(desktopClickTimer);
+  toggleDesktopFullscreen();
+});
 
 const desktopClock = $('#desktopClock');
 const desktopHour = new Intl.DateTimeFormat('pt-BR', {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -2490,7 +2518,6 @@ function openControlPanel(page = 'overview') {
       nav.append(button);
     }
     const windowState = registerFileWindow(key, { name:'Painel de Controle' }, panel);
-    windowState.fullscreenTarget = $('#appView');
     windowState.navigateAdmin = navigateAdmin;
     navigateAdmin(page);
   } catch (error) {
