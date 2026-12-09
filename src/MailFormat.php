@@ -45,8 +45,11 @@ final class MailFormat
     {
         [$header, $body] = preg_split('/\r?\n\r?\n/', $raw, 2) + [1 => ''];
         $headers = self::headers($header);
-        $parts = ['text' => '', 'html' => '', 'attachments' => []];
+        $parts = ['text' => '', 'html' => '', 'attachments' => [], 'inline' => []];
         self::body($headers, $body, $parts, 0);
+        $parts['html'] = self::sanitize($parts['html'], $parts['inline']);
+        $parts['externalImages'] = str_contains($parts['html'], '<img src="https://');
+        unset($parts['inline']);
         return self::summary($headers) + $parts;
     }
 
@@ -70,6 +73,13 @@ final class MailFormat
             default => $body,
         };
         $disposition = $headers['content-disposition'] ?? '';
+        $cid = self::contentId($headers['content-id'] ?? '');
+        $mime = strtolower(trim(explode(';', $type, 2)[0]));
+        $isInlineImage = $cid !== '' && !isset($parts['inline'][$cid])
+            && in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)
+            && strlen($body) <= 4 * 1024 * 1024
+            && (@getimagesizefromstring($body)['mime'] ?? null) === $mime;
+        if ($isInlineImage) $parts['inline'][$cid] = [$mime, $body];
         if (preg_match('/(?:filename|name)\*?\s*=\s*(?:"([^"]+)"|([^;\s]+))/i', $disposition . '; ' . $type, $match)
             || str_starts_with(strtolower($disposition), 'attachment')) {
             $name = self::header(($match[1] ?? '') ?: ($match[2] ?? 'anexo'));
@@ -80,11 +90,17 @@ final class MailFormat
             $body = @iconv($match[1], 'UTF-8//IGNORE', $body) ?: $body;
         }
         if (str_starts_with(strtolower($type), 'text/plain') && $parts['text'] === '') $parts['text'] = $body;
-        if (str_starts_with(strtolower($type), 'text/html') && $parts['html'] === '') $parts['html'] = self::sanitize($body);
+        if (str_starts_with(strtolower($type), 'text/html') && $parts['html'] === '') $parts['html'] = $body;
     }
 
-    public static function sanitize(string $html): string
+    private static function contentId(string $value): string
     {
+        return trim($value, " <>\t\r\n");
+    }
+
+    public static function sanitize(string $html, ?array $inlineImages = null): string
+    {
+        if ($html === '') return '';
         if (!class_exists('DOMDocument')) {
             return nl2br(htmlspecialchars(strip_tags($html), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         }
@@ -95,12 +111,26 @@ final class MailFormat
         if ($body === null) return '';
         $tags = ['p','div','br','span','strong','b','em','i','u','s','ul','ol','li','blockquote','pre','code','a',
             'h1','h2','h3','hr','table','tbody','thead','tr','td','th'];
-        $discard = ['script','style','svg','math','iframe','object','embed','form','template','head','link','meta','img'];
-        $clean = static function (DOMNode $parent) use (&$clean, $tags, $discard): void {
+        $discard = ['script','style','svg','math','iframe','object','embed','form','template','head','link','meta'];
+        $remainingImageBytes = 8 * 1024 * 1024;
+        $clean = static function (DOMNode $parent) use (&$clean, $tags, $discard, $inlineImages, &$remainingImageBytes): void {
             foreach (iterator_to_array($parent->childNodes) as $node) {
                 if ($node instanceof DOMText) continue;
                 if (!$node instanceof DOMElement || in_array($node->tagName, $discard, true)) {
                     $parent->removeChild($node);
+                    continue;
+                }
+                if ($node->tagName === 'img') {
+                    $src = $inlineImages === null ? null : self::imageSource($node->getAttribute('src'), $inlineImages, $remainingImageBytes);
+                    if ($src === null) {
+                        $parent->removeChild($node);
+                        continue;
+                    }
+                    $alt = $node->getAttribute('alt');
+                    foreach (iterator_to_array($node->attributes) as $attribute) $node->removeAttributeNode($attribute);
+                    $node->setAttribute('src', $src);
+                    $node->setAttribute('alt', $alt);
+                    $node->setAttribute('referrerpolicy', 'no-referrer');
                     continue;
                 }
                 $clean($node);
@@ -118,6 +148,22 @@ final class MailFormat
         $result = '';
         foreach ($body->childNodes as $node) $result .= $document->saveHTML($node);
         return $result;
+    }
+
+    private static function imageSource(string $value, array $inlineImages, int &$budget): ?string
+    {
+        $value = trim($value);
+        if (strncasecmp($value, 'cid:', 4) === 0) {
+            $inline = $inlineImages[self::contentId(rawurldecode(substr($value, 4)))] ?? null;
+            if ($inline === null || strlen($inline[1]) > $budget) return null;
+            $budget -= strlen($inline[1]);
+            return 'data:' . $inline[0] . ';base64,' . base64_encode($inline[1]);
+        }
+        if (strlen($value) > 4000 || !str_starts_with($value, 'https://') || !filter_var($value, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+        $url = parse_url($value);
+        return isset($url['host']) && !isset($url['user']) && !isset($url['pass']) ? $value : null;
     }
 
     public static function text(string $html): string

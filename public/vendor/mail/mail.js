@@ -310,9 +310,21 @@ const MailAppUI = (() => {
       if(entry.html){
         content.title='Conteúdo do e-mail';
         content.setAttribute('sandbox','');
-        content.srcdoc=`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-          <style>body{font:15px/1.55 system-ui;padding:12px;color:#27354b;overflow-wrap:anywhere}table{max-width:100%}</style>${entry.html}`;
+        const preview = external => {
+          const imagePolicy = external ? 'data: https:' : 'data:';
+          content.srcdoc=`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+            <meta name="referrer" content="no-referrer">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${imagePolicy}">
+            <style>body{font:15px/1.55 system-ui;padding:12px;color:#27354b;overflow-wrap:anywhere}table,img{max-width:100%}img{height:auto}</style>${entry.html}`;
+        };
+        preview(false);
+        if (entry.externalImages) {
+          const toggle = button('Mostrar imagens externas', () => {
+            preview(true);
+            toggle.remove();
+          });
+          tools.append(toggle);
+        }
       } else content.textContent=entry.text || 'Mensagem sem conteúdo textual.';
       reader.replaceChildren(header,content);
       if(entry.attachments.length){
