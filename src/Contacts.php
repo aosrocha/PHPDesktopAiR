@@ -141,7 +141,7 @@ final class Contacts
         return $row + $details;
     }
 
-    private function put(array $record,string $id): void
+    private function put(array $record,string $id): string
     {
         $creating = $id === '';
         if ($creating) $id = bin2hex(random_bytes(16));
@@ -156,6 +156,7 @@ final class Contacts
         $q->execute($values);
         $q=$this->db->prepare('REPLACE INTO contact_details(owner_id,id,details,photo) VALUES(?,?,?,?)');
         $q->execute([$this->owner,$id,json_encode($record['details'],JSON_THROW_ON_ERROR),$record['photo']]);
+        return $id;
     }
 
     private function import(array $contacts): array
@@ -302,8 +303,9 @@ final class Contacts
                 $record=self::record($data);
                 $this->db->beginTransaction();
                 try {
-                    $this->put($record,$id);
+                    $id=$this->put($record,$id);
                     $this->db->commit();
+                    return ['id'=>$id];
                 }
                 catch (PDOException $e) {
                     $this->db->rollBack();
@@ -313,7 +315,6 @@ final class Contacts
                     $this->db->rollBack();
                     throw $e;
                 }
-                break;
             case 'delete':
                 $this->db->beginTransaction();
                 try {

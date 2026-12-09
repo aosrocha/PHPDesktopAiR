@@ -24,6 +24,24 @@ const ContactsUI = (() => {
     });
   }
 
+  const types={HOME:'Pessoal',WORK:'Profissional',CELL:'Celular',VOICE:'Voz',FAX:'Fax',PAGER:'Pager',OTHER:'Outro'};
+  const typeLabel=value=>value?.split(',').map(part=>types[part.trim().toUpperCase()] || part.trim()).join(' · ') || 'Sem tipo';
+  function avatar(contact,photo=''){
+    const frame=document.createElement('span');
+    frame.className='contacts-avatar';
+    const initials=accountInitials(contact.name,contact.nickname);
+    frame.textContent=initials;
+    if(/^(https?:\/\/|data:image\/(jpeg|png|gif|webp);base64,)/i.test(photo)){
+      const image=document.createElement('img');
+      image.alt='';
+      image.referrerPolicy='no-referrer';
+      image.onerror=()=>{frame.textContent=initials;};
+      image.src=photo;
+      frame.replaceChildren(image);
+    }
+    return frame;
+  }
+
   function open(){
     const key='app:contacts';
     if(fileWindows.has(key)){showFileWindow(fileWindows.get(key));return;}
@@ -34,18 +52,25 @@ const ContactsUI = (() => {
     panel.setAttribute('aria-label','Contatos');
     panel.innerHTML=`
       <header class="office-titlebar">
-        <span class="office-brand"><strong>Contatos</strong></span><span class="office-filename">PHPFileMan</span>
+        <span class="office-brand"><img class="ui-icon" src="icones/ui-grupos.png" alt=""><strong>Contatos</strong></span><span class="office-filename">PHPFileMan</span>
         <button class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
         <button class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
         <button class="btn office-window-button office-close" data-window-close aria-label="Fechar contatos">×</button>
       </header>
       <div class="contacts-layout">
         <section class="contacts-index">
+          <div class="contacts-actions">
+            <button type="button" class="btn primary" data-new><span aria-hidden="true">＋</span> Novo contato</button>
+            <button type="button" class="btn" data-import><img class="ui-icon" src="icones/ui-colar.png" alt=""> Importar</button>
+          </div>
           <label>Buscar contatos<input type="search" data-filter></label><div data-results></div>
         </section>
-        <section class="contacts-editor">
+        <section class="contacts-detail" data-detail aria-label="Ficha do contato"></section>
+      </div>
+      <dialog class="contacts-dialog" data-editor aria-labelledby="contacts-editor-title">
+        <header><h2 id="contacts-editor-title" data-heading>Novo contato</h2><button class="btn" type="button" data-close aria-label="Fechar">×</button></header>
+        <div class="contacts-editor">
           <form>
-            <h2 data-heading>Novo contato</h2>
             <label>Nome<input name="name" maxlength="160"></label>
             <label>Apelido<input name="nickname" maxlength="160"></label>
             <fieldset><legend>E-mails</legend><div data-emails></div>
@@ -71,24 +96,39 @@ const ContactsUI = (() => {
               <label>Última revisão<output data-revision>—</output></label>
             </details>
             <div class="contacts-actions">
-              <button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-new>Novo</button>
-              <button class="btn" type="button" data-delete hidden>Excluir</button>
+              <button class="btn primary" type="submit">Salvar</button>
+              <button class="btn" type="button" data-close>Cancelar</button>
             </div>
+            <p role="status" data-editor-status></p>
           </form>
-          <details><summary>Importar contatos</summary>
+        </div>
+      </dialog>
+      <dialog class="contacts-dialog" data-import-dialog aria-labelledby="contacts-import-title">
+        <header><h2 id="contacts-import-title">Importar contatos</h2><button class="btn" type="button" data-close aria-label="Fechar">×</button></header>
+        <div class="contacts-editor contacts-import">
+          <section>
             <label>Arquivo CSV<input type="file" data-csv accept=".csv,text/csv"></label>
             <button class="btn" type="button" data-import-csv>Importar CSV</button>
+          </section><section>
             <label>Arquivo vCard<input type="file" data-vcf accept=".vcf,text/vcard,text/x-vcard"></label>
             <button class="btn" type="button" data-import-vcf>Importar VCF</button>
-            <label data-ldap-fields hidden>Diretório LDAP<select data-ldap></select></label>
+          </section><section data-ldap-fields hidden>
+            <label>Diretório LDAP<select data-ldap></select></label>
             <button class="btn" type="button" data-import-ldap hidden>Importar do LDAP</button>
-          </details>
-          <p role="status" data-status></p>
-        </section>
-      </div>`;
+          </section>
+          <p role="status" data-import-status></p>
+        </div>
+      </dialog>
+      <p class="contacts-status" role="status" data-status></p>`;
     registerFileWindow(key,{name:'Contatos'},panel);
     const get=selector=>panel.querySelector(selector), form=get('form'), status=get('[data-status]');
-    let contacts=[], id='', photo='', selection=0;
+    const editor=get('[data-editor]'), importer=get('[data-import-dialog]');
+    const editorStatus=get('[data-editor-status]'), importStatus=get('[data-import-status]');
+    for(const trigger of panel.querySelectorAll('[data-close]')){
+      trigger.onclick=()=>trigger.closest('dialog').close();
+    }
+    editor.addEventListener('cancel',event=>{if(form.dataset.saving)event.preventDefault();});
+    let contacts=[], active=null, id='', photo='', selection=0, photoRequest=0;
     const fields=['name','nickname','url','company','title','birthday','note'];
     const addressFields={box:'Caixa postal',extra:'Complemento',street:'Rua',city:'Cidade',
       state:'Estado',postal:'CEP',country:'País'};
@@ -106,9 +146,13 @@ const ContactsUI = (() => {
       if(group.children.length >= (kind==='email'?3:30))return;
       const row=document.createElement('div');
       row.className='contacts-channel';
-      row.innerHTML='<label>Tipo<input data-type maxlength="48" placeholder="HOME, WORK ou CELL"></label>'+
+      row.innerHTML='<label>Tipo<select data-type></select></label>'+
         '<label>'+ (kind==='email'?'E-mail':'Número') +'<input data-value type="'+kind+'"></label>';
-      row.querySelector('[data-type]').value=item.type || '';
+      const selector=row.querySelector('[data-type]');
+      const keys=kind==='email'?['HOME','WORK','OTHER']:Object.keys(types);
+      selector.append(new Option('Sem tipo',''),...keys.map(key=>new Option(types[key],key)));
+      if(item.type && !keys.includes(item.type))selector.append(new Option(typeLabel(item.type),item.type));
+      selector.value=item.type || '';
       row.querySelector('[data-value]').value=item.value || '';
       row.append(button('Remover',()=>row.remove()));
       group.append(row);
@@ -124,10 +168,10 @@ const ContactsUI = (() => {
       else preview.removeAttribute('src');
     }
     function select(contact={}){
-      selection++;
+      photoRequest++;
+      editorStatus.textContent='';
       id=contact.id || '';
       get('[data-heading]').textContent=id?'Editar contato':'Novo contato';
-      get('[data-delete]').hidden=!id;
       for(const field of fields)form.elements[field].value=contact[field] || '';
       for(const input of form.querySelectorAll('[data-address]')){
         input.value=contact.addresses?.[input.dataset.address]?.[input.dataset.key] || '';
@@ -138,12 +182,98 @@ const ContactsUI = (() => {
       for(const item of (contact.phones || [{value:contact.phone}]))channel('tel',item);
       get('[data-revision]').textContent=contact.revision?new Date(contact.revision).toLocaleString('pt-BR'):'—';
       showPhoto(contact.photo || '');
+      editor.showModal();
+    }
+    function renderDetail(contact){
+      active=contact;
+      const detail=get('[data-detail]');
+      if(!contact){
+        const empty=document.createElement('p');
+        empty.className='contacts-empty';
+        empty.textContent='Selecione um contato para ver os detalhes.';
+        detail.replaceChildren(empty);
+        return;
+      }
+      const heading=document.createElement('header');
+      heading.className='contacts-profile';
+      const identity=document.createElement('div');
+      const name=document.createElement('h2');
+      name.textContent=contact.name;
+      identity.append(name);
+      for(const text of [contact.nickname,[contact.title,contact.company].filter(Boolean).join(' · ')]){
+        if(!text)continue;
+        const line=document.createElement('p');
+        line.textContent=text;
+        identity.append(line);
+      }
+      const actions=document.createElement('div');
+      actions.className='contacts-actions';
+      const edit=button('Editar',()=>select(contact));
+      edit.insertAdjacentHTML('afterbegin',uiIcon('ui-alterar-icone.png'));
+      actions.append(edit,button('Excluir',async()=>{
+        if(!confirm('Excluir este contato?'))return;
+        await run(async()=>{
+          await post('delete',{id:contact.id});
+          if(active?.id===contact.id){selection++;renderDetail(null);}
+          return 'Contato excluído.';
+        },status);
+      }));
+      heading.append(avatar(contact,contact.photo),identity,actions);
+      const content=document.createElement('div');
+      content.className='contacts-cards';
+      function card(label,rows,icon){
+        if(!rows.length)return;
+        const section=document.createElement('section');
+        const title=document.createElement('h3');
+        title.textContent=label;
+        if(icon)title.insertAdjacentHTML('afterbegin',uiIcon(icon));
+        const entries=document.createElement('dl');
+        for(const [key,value,href] of rows){
+          const term=document.createElement('dt'), definition=document.createElement('dd');
+          term.textContent=key;
+          if(href){
+            const link=document.createElement('a');
+            link.href=href;
+            link.textContent=value;
+            if(/^https?:/i.test(href)){link.target='_blank';link.rel='noopener noreferrer';}
+            definition.append(link);
+          }else definition.textContent=value;
+          entries.append(term,definition);
+        }
+        section.append(title,entries);
+        content.append(section);
+      }
+      const emails=contact.emails || (contact.email?[{value:contact.email}]:[]);
+      const phones=contact.phones || (contact.phone?[{value:contact.phone}]:[]);
+      card('E-mails',emails.map(({type,value})=>[typeLabel(type),value,'mailto:'+encodeURIComponent(value)]));
+      card('Telefones',phones.map(({type,value})=>[typeLabel(type),value,'tel:'+encodeURIComponent(value)]));
+      const addresses=[];
+      for(const kind of ['HOME','WORK']){
+        const address=contact.addresses?.[kind] || {};
+        const lines=Object.entries(addressFields).filter(([key])=>address[key])
+          .map(([key,label])=>label+': '+address[key]);
+        if(lines.length)addresses.push([typeLabel(kind),lines.join('\n')]);
+      }
+      card('Endereços',addresses);
+      card('Outras informações',[
+        ['Site',contact.url,/^https?:\/\//i.test(contact.url || '')?contact.url:null],
+        ['Aniversário',contact.birthday?.split('-').reverse().join('/')],
+        ['Observações',contact.note],
+        ['Última revisão',contact.revision?new Date(contact.revision).toLocaleString('pt-BR'):'']
+      ].filter(row=>row[1]),'ui-propriedades.png');
+      detail.replaceChildren(heading,content);
     }
     async function openContact(contact){
       const request=++selection;
       try{
         const data=await list('detail',{id:contact.id});
-        if(request===selection)select(data.contact);
+        if(request===selection){
+          renderDetail(data.contact);
+          for(const row of get('[data-results]').querySelectorAll('[data-contact-id]')){
+            if(row.dataset.contactId===contact.id)row.setAttribute('aria-current','true');
+            else row.removeAttribute('aria-current');
+          }
+        }
       }catch(error){if(request===selection)status.textContent=error.message;}
     }
     function paint(){
@@ -153,7 +283,12 @@ const ContactsUI = (() => {
         const element=button(contact.name,()=>openContact(contact));
         const email=document.createElement('small');
         email.textContent=contact.email || contact.phone;
-        element.append(email);
+        const label=document.createElement('span');
+        label.textContent=contact.name;
+        label.append(email);
+        element.dataset.contactId=contact.id;
+        element.replaceChildren(avatar(contact),label);
+        if(active?.id===contact.id)element.setAttribute('aria-current','true');
         return element;
       });
       if(!rows.length)rows.push(document.createTextNode('Nenhum contato encontrado.'));
@@ -168,8 +303,13 @@ const ContactsUI = (() => {
       paint();
     }
     async function run(action,feedback){
-      try{const result=await action();await refresh();status.textContent=feedback(result);}
-      catch(error){status.textContent=error.message;}
+      feedback.textContent='';
+      try{
+        feedback.textContent=await action();
+        await refresh();
+      }catch(error){
+        (editor.contains(feedback) && !editor.open?status:feedback).textContent=error.message;
+      }
     }
     form.onsubmit=event=>{
       event.preventDefault();
@@ -183,10 +323,19 @@ const ContactsUI = (() => {
       for(const input of form.querySelectorAll('[data-address]')){
         addresses[input.dataset.address][input.dataset.key]=input.value;
       }
-      run(()=>post('save',{id,...values,addresses,emails:channels('email'),phones:channels('tel'),
-        photo:form.elements.photoUrl.value || photo}),()=>{
-        select();return 'Contato salvo.';
-      }).finally(()=>{delete form.dataset.saving;});
+      const controls=[form.querySelector('[type="submit"]'),...editor.querySelectorAll('[data-close]')];
+      controls.forEach(control=>{control.disabled=true;});
+      run(async()=>{
+        const result=await post('save',{id,...values,addresses,emails:channels('email'),phones:channels('tel'),
+          photo:form.elements.photoUrl.value || photo});
+        editor.close();
+        status.textContent='Contato salvo.';
+        if(result.id || id)await openContact({id:result.id || id});
+        return '';
+      },editorStatus).finally(()=>{
+        delete form.dataset.saving;
+        controls.forEach(control=>{control.disabled=false;});
+      });
     };
     get('[data-add-email]').onclick=()=>channel('email');
     get('[data-add-phone]').onclick=()=>channel('tel');
@@ -194,40 +343,45 @@ const ContactsUI = (() => {
     get('[data-photo]').onchange=async event=>{
       const file=event.target.files[0];
       if(!file)return;
-      if(file.size>500000){status.textContent='Selecione uma foto de até 500 KB.';return;}
-      const current=selection;
+      if(file.size>500000){editorStatus.textContent='Selecione uma foto de até 500 KB.';return;}
+      const current=++photoRequest;
       try{
         const value=await dataUrl(file);
-        if(current===selection)showPhoto(value);
-      }catch(error){status.textContent=error.message;}
+        if(current===photoRequest && editor.open)showPhoto(value);
+      }catch(error){editorStatus.textContent=error.message;}
     };
-    select();
+    renderDetail(null);
     get('[data-new]').onclick=()=>select();
-    get('[data-delete]').onclick=()=>{if(id&&confirm('Excluir este contato?'))run(()=>post('delete',{id}),()=>{select();return 'Contato excluído.';});};
-    get('[data-filter]').oninput=paint;
-    const imported=result=>`${result.imported} importado(s) · ${result.skipped} ignorado(s).`;
-    get('[data-import-csv]').onclick=async()=>{
-      const input=get('[data-csv]');
-      const file=input.files[0];
-      if(!file || file.size>500000){status.textContent='Selecione um CSV de até 500 KB.';return;}
-      await run(async()=>post('importCsv',{csv:await file.text()}),imported);
-      input.value='';
+    get('[data-import]').onclick=()=>{
+      importStatus.textContent='';
+      importer.showModal();
     };
-    get('[data-import-vcf]').onclick=async()=>{
-      const input=get('[data-vcf]'), trigger=get('[data-import-vcf]');
-      const file=input.files[0];
-      if(!file || file.size>500000){status.textContent='Selecione um VCF de até 500 KB.';return;}
-      trigger.disabled=true;
+    get('[data-filter]').oninput=paint;
+    async function importContacts(kind){
+      if(importer.dataset.busy)return;
+      const input=get('[data-'+kind+']');
+      const file=input.files?.[0];
+      if(kind!=='ldap' && (!file || file.size>500000)){
+        importStatus.textContent='Selecione um '+kind.toUpperCase()+' de até 500 KB.';
+        return;
+      }
+      importer.dataset.busy='true';
+      const buttons=[...importer.querySelectorAll('button:not([data-close])')];
+      buttons.forEach(control=>{control.disabled=true;});
       try{
         await run(async()=>{
-          const encoded=(await dataUrl(file)).split(',')[1];
-          const result=await post('importVcf',{vcf:encoded});
-          input.value='';
-          return result;
-        },imported);
-      }finally{trigger.disabled=false;}
-    };
-    get('[data-import-ldap]').onclick=()=>run(()=>post('importLdap',{profile:get('[data-ldap]').value}),imported);
+          const result=kind==='ldap'?await post('importLdap',{profile:input.value}):
+            kind==='csv'?await post('importCsv',{csv:await file.text()}):
+              await post('importVcf',{vcf:(await dataUrl(file)).split(',')[1]});
+          if(kind!=='ldap')input.value='';
+          return result.imported+' importado(s) · '+result.skipped+' ignorado(s).';
+        },importStatus);
+      }finally{
+        delete importer.dataset.busy;
+        buttons.forEach(control=>{control.disabled=false;});
+      }
+    }
+    for(const type of ['csv','vcf','ldap'])get('[data-import-'+type+']').onclick=()=>importContacts(type);
     refresh().catch(error=>{status.textContent=error.message;});
   }
 
