@@ -1009,7 +1009,7 @@ const MailAppUI = (() => {
       composeForm.elements.rate.value=reply.rate || '10';
       const choices=get('[data-compose-contacts]');
       choices.replaceChildren(new Option('Selecione um contato',''));
-      ContactsUI.list().then(data=>choices.append(...data.contacts.map(item=>new Option(item.name+' · '+item.email,item.email)))).catch(()=>{});
+      ContactsUI.list().then(data=>choices.append(...data.contacts.flatMap(item=>item.emails.map(email=>new Option(item.name+' · '+email.value,email.value))))).catch(()=>{});
       say(compose,'');
       compose.showModal();
       (reply.to?editor:composeForm.elements.to).focus();

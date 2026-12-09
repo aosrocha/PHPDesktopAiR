@@ -233,7 +233,11 @@ try {
             $read = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
             $data = $read ? $_GET : jsonPost();
             session_write_close();
-            $contacts = new Contacts(Database::connect($DB), $userId);
+            $db = Database::connect($DB);
+            if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                throw new FileManagerException('Ative o MySQL como banco do PHPFileMan para usar Contatos.', 503);
+            }
+            $contacts = new Contacts($db, $userId);
             echo json_encode(['ok'=>true] + $contacts->dispatch((string)($data['operation'] ?? ''),$data,$read), JSON_INVALID_UTF8_SUBSTITUTE);
             break;
         }

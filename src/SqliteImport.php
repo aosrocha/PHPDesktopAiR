@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/TwoFactor.php';
+require_once __DIR__ . '/Contacts.php';
 
 final class SqliteImport
 {
@@ -27,6 +28,9 @@ final class SqliteImport
         'access_group_locations' => 'group_id,location_id',
         'folder_group_recipients' => 'owner_id,location_id,relative_path,group_id,real_path',
         'media_shares' => 'token,owner_id,title,items',
+        'contacts' => 'owner_id,id,name,email,email_key,phone,company',
+        'contact_details' => 'owner_id,id,details,photo',
+        'calendar_shares' => 'owner_id,recipient_id',
     ];
 
     public static function source(): string
@@ -69,6 +73,7 @@ final class SqliteImport
             }
 
             $mysql = Database::mysql();
+            Contacts::initialize($mysql);
             $mysql->beginTransaction();
             foreach (array_keys(self::TABLES) as $table) {
                 if ((int)$mysql->query("SELECT COUNT(*) FROM $table")->fetchColumn() !== 0) {

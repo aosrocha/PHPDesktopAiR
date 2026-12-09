@@ -900,7 +900,7 @@ const CalendarApp = (() => {
     async function renderShares(){
       const [{contacts},{shares}]=await Promise.all([ContactsUI.list(),ContactsUI.list('shares')]);
       shareForm.elements.contact.replaceChildren(new Option('Selecione um contato',''),
-        ...contacts.map(contact=>new Option(contact.name+' · '+contact.email,contact.id)));
+        ...contacts.filter(contact=>contact.email).map(contact=>new Option(contact.name+' · '+contact.email,contact.id)));
       get('[data-share-list]').replaceChildren(...shares.map(person=>{
         const row=document.createElement('div');
         row.className='calendar-share-row';

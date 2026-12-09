@@ -21,3 +21,10 @@
   .contacts-layout { grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(7rem,30%) minmax(0,1fr); }
   .contacts-index { border-inline-end:0;border-bottom:1px solid var(--border); }
 }
+.contacts-editor fieldset { min-width:0; margin:0; border:1px solid var(--border); border-radius:.4rem; }
+.contacts-editor textarea { width:100%; resize:vertical; color:var(--text); background:var(--panel); }
+.contacts-channel { display:grid; grid-template-columns:minmax(5rem,1fr) minmax(6rem,2fr) auto; gap:.35rem; align-items:end; margin-bottom:.45rem; }
+.contacts-editor fieldset button { margin-top:.35rem; }
+@media(max-width:420px) {
+  .contacts-channel { grid-template-columns:minmax(0,1fr); }
+}
