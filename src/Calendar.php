@@ -17,6 +17,10 @@ final class Calendar
             description TEXT NOT NULL, location VARCHAR(240) NOT NULL, start_at VARCHAR(25) NOT NULL,
             end_at VARCHAR(25) NOT NULL, all_day INTEGER NOT NULL, PRIMARY KEY(user_id, id)
         )');
+        $db->exec('CREATE TABLE IF NOT EXISTS calendar_event_reminders (
+            user_id BIGINT NOT NULL, event_id CHAR(32) NOT NULL, minutes_before INTEGER NOT NULL,
+            PRIMARY KEY (user_id, event_id)
+        )');
         $db->exec('CREATE TABLE IF NOT EXISTS calendar_event_colors (
             user_id BIGINT NOT NULL, provider VARCHAR(16) NOT NULL, event_key CHAR(64) NOT NULL,
             color VARCHAR(12) NOT NULL, PRIMARY KEY (user_id, provider, event_key)
@@ -54,13 +58,16 @@ final class Calendar
             throw new FileManagerException('Período da agenda inválido.', 400);
         }
         if ($provider === 'local') {
-            $query = $this->db->prepare('SELECT id, title, description, location, start_at, end_at, all_day FROM calendar_events WHERE user_id = ? AND
-                ((all_day = 1 AND start_at < ? AND end_at > ?) OR (all_day = 0 AND start_at < ? AND end_at > ?))');
+            $query = $this->db->prepare('SELECT e.id, e.title, e.description, e.location, e.start_at, e.end_at, e.all_day, r.minutes_before
+                FROM calendar_events e LEFT JOIN calendar_event_reminders r ON r.user_id = e.user_id AND r.event_id = e.id
+                WHERE e.user_id = ? AND ((e.all_day = 1 AND e.start_at < ? AND e.end_at > ?)
+                OR (e.all_day = 0 AND e.start_at < ? AND e.end_at > ?))');
             $query->execute([$this->owner, $last, $first, $to, $from]);
             $events = array_map(static function (array $event): array {
-                return array_diff_key($event, array_flip(['start_at', 'end_at', 'all_day'])) + [
+                return array_diff_key($event, array_flip(['start_at', 'end_at', 'all_day', 'minutes_before'])) + [
                     'start' => $event['start_at'], 'end' => $event['end_at'], 'allDay' => (bool)$event['all_day'],
                     'provider' => 'local', 'editable' => true,
+                    'reminder' => $event['minutes_before'] === null ? -1 : (int)$event['minutes_before'],
                 ];
             }, $query->fetchAll(PDO::FETCH_ASSOC));
             return [...$this->withColors($provider, $events), ...$this->series->listing($from, $to, $first, $last)];
@@ -76,7 +83,7 @@ final class Calendar
         $params = $google
             ? ['timeMin' => $start, 'timeMax' => $end, 'singleEvents' => 'true', 'maxResults' => 250]
             : ['startDateTime' => $start, 'endDateTime' => $end, '$top' => 250,
-                '$select' => 'id,subject,body,location,start,end,isAllDay,type,attendees,isOrganizer,isCancelled,seriesMasterId'];
+                '$select' => 'id,subject,body,location,start,end,isAllDay,type,attendees,isOrganizer,isCancelled,seriesMasterId,isReminderOn,reminderMinutesBeforeStart'];
         $next = $path . '/calendarView?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
         for ($page = 0; $page < 20; $page++) {
             $result = $request($google ? $path . '/events?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : $next);
@@ -150,7 +157,7 @@ final class Calendar
         $master = $google ? ($record['recurringEventId'] ?? '') : ($record['seriesMasterId'] ?? '');
         $series = is_string($master) && self::remoteId($master) ? ['master' => $master] : null;
         return [
-            'series' => $series,
+            'series' => $series, 'reminder' => self::remoteReminder($google, $record),
             'provider' => $provider, 'id' => $record['id'], 'allDay' => $allDay,
             'title' => $record[$google ? 'summary' : 'subject'] ?? '(Sem título)',
             'description' => $html ? html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8') : $body,
@@ -164,6 +171,30 @@ final class Calendar
         ];
     }
 
+    private static function remoteReminder(bool $google, array $record): ?int
+    {
+        if (!$google) {
+            if (!isset($record['isReminderOn'])) return null;
+            return !$record['isReminderOn'] ? -1 : ($record['reminderMinutesBeforeStart'] ?? null);
+        }
+        if (!isset($record['reminders']) || ($record['reminders']['useDefault'] ?? false)) return null;
+        $overrides = $record['reminders']['overrides'] ?? [];
+        if (!$overrides) return -1;
+        return count($overrides) === 1 && ($overrides[0]['method'] ?? '') === 'popup'
+            ? ($overrides[0]['minutes'] ?? null) : null;
+    }
+
+    private function storeReminder(string $id, ?int $minutes, bool $delete): void
+    {
+        if ($delete || $minutes === -1) {
+            $this->db->prepare('DELETE FROM calendar_event_reminders WHERE user_id = ? AND event_id = ?')
+                ->execute([$this->owner, $id]);
+        } elseif ($minutes !== null) {
+            $this->db->prepare('REPLACE INTO calendar_event_reminders (user_id, event_id, minutes_before) VALUES (?, ?, ?)')
+                ->execute([$this->owner, $id, $minutes]);
+        }
+    }
+
     public function mutate(string $provider, array $data): void
     {
         $id = (string)($data['id'] ?? '');
@@ -173,6 +204,11 @@ final class Calendar
             throw new FileManagerException('Operação de agenda inválida.', 400);
         }
         $delete = $operation === 'delete';
+        $reminder = $data['reminder'] ?? null;
+        $maximum = $provider === 'local' ? 60 : 40320;
+        if ($reminder !== null && (!is_int($reminder) || $reminder < -1 || $reminder > $maximum)) {
+            throw new FileManagerException('Antecedência de lembrete inválida.', 400);
+        }
         $color = $data['color'] ?? null;
         if ($color !== null && !in_array($color, self::COLORS, true)) {
             throw new FileManagerException('Cor de fundo inválida.', 400);
@@ -192,7 +228,7 @@ final class Calendar
         $rule = $data['recurrence'] ?? null;
         $occurrence = $data['occurrence'] ?? null;
         if ($provider === 'local' && ($rule !== null || $occurrence !== null)) {
-            $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color');
+            $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color', 'reminder');
             if ($rule !== null && $occurrence === null && $id === '' && is_array($rule) && !$delete) {
                 $this->series->create($event, $rule);
             } elseif ($rule === null && $id !== '' && is_int($occurrence) && is_string($data['scope'] ?? null)) {
@@ -203,18 +239,26 @@ final class Calendar
             return;
         }
         if ($provider === 'local') {
-            if ($delete) {
-                $this->db->prepare('DELETE FROM calendar_events WHERE user_id = ? AND id = ?')->execute([$this->owner, $id]);
-            } elseif ($id === '') {
-                $id = bin2hex(random_bytes(16));
-                $this->db->prepare('INSERT INTO calendar_events (title, description, location, start_at, end_at, all_day, user_id, id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
-            } else {
-                $this->db->prepare('UPDATE calendar_events SET title = ?, description = ?, location = ?, start_at = ?, end_at = ?, all_day = ?
-                    WHERE user_id = ? AND id = ?')->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
+            $this->db->beginTransaction();
+            try {
+                if ($delete) {
+                    $this->db->prepare('DELETE FROM calendar_events WHERE user_id = ? AND id = ?')->execute([$this->owner, $id]);
+                } elseif ($id === '') {
+                    $id = bin2hex(random_bytes(16));
+                    $this->db->prepare('INSERT INTO calendar_events (title, description, location, start_at, end_at, all_day, user_id, id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                        ->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
+                } else {
+                    $this->db->prepare('UPDATE calendar_events SET title = ?, description = ?, location = ?, start_at = ?, end_at = ?, all_day = ?
+                        WHERE user_id = ? AND id = ?')->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
+                }
+                $this->storeColor($provider, $id, $color, $delete);
+                $this->storeReminder($id, $reminder, $delete);
+                $this->db->commit();
+            } catch (Throwable $error) {
+                if ($this->db->inTransaction()) $this->db->rollBack();
+                throw $error;
             }
-            $this->storeColor($provider, $id, $color, $delete);
             return;
         }
 
@@ -226,8 +270,13 @@ final class Calendar
         $google = $provider === 'google';
         $collection = $path . '/events';
         $resource = $collection . ($id === '' ? '' : '/' . rawurlencode($id));
-        $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color');
+        $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color', 'reminder');
         $payload = $event === null ? null : self::remotePayload($google, $event);
+        if ($event !== null && $reminder !== null) {
+            $payload += $google
+                ? ['reminders' => ['useDefault' => false, 'overrides' => $reminder < 0 ? [] : [['method' => 'popup', 'minutes' => $reminder]]]]
+                : (['isReminderOn' => $reminder >= 0] + ($reminder >= 0 ? ['reminderMinutesBeforeStart' => $reminder] : []));
+        }
         if ($rule !== null) $payload = array_replace($payload, CalendarRemoteSeries::schedule($google, $event, CalendarRemoteSeries::rule($rule)));
         if ($id !== '') {
             $record = $request($resource);
@@ -335,6 +384,14 @@ final class Calendar
             $request($masterPath, 'PATCH', $payload);
             $this->saveRemoteColor($provider, $target, $masterId, $event['color']);
             return;
+        }
+        if (!isset($payload['reminders']) && $google && isset($master['reminders'])) {
+            $payload['reminders'] = $master['reminders'];
+        } elseif (!$google && !isset($payload['isReminderOn']) && isset($master['isReminderOn'])) {
+            $payload['isReminderOn'] = $master['isReminderOn'];
+            if (isset($master['reminderMinutesBeforeStart'])) {
+                $payload['reminderMinutesBeforeStart'] = $master['reminderMinutesBeforeStart'];
+            }
         }
         $past = CalendarRemoteSeries::truncate($google, $master, $original, $base['allDay']);
         // Create the tail first so a failed create leaves the original series intact.

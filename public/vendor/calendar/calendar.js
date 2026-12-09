@@ -11,6 +11,72 @@ const CalendarApp = (() => {
       : `<span class="calendar-symbol calendar-symbol-${name}" aria-hidden="true"></span>`;
   };
 
+  const reminderValues = [['-1', 'Sem lembrete'], ['0', 'No horário do evento'], ['5', '5 minutos antes'],
+    ['15', '15 minutos antes'], ['30', '30 minutos antes'], ['60', '1 hora antes']];
+  const dateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-');
+  const step = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  const utc = date => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const isoDay = date => new Date(date + 'T12:00:00');
+
+  async function fetchEvents(provider, from, to, signal) {
+    const first = dateKey(from);
+    const last = dateKey(to.getTime() === step(to, 0).getTime() ? to : step(to, 1));
+    const query = new URLSearchParams({ action: 'calendar', operation: 'list', provider,
+      first, last, from: utc(from), to: utc(to) });
+    const response = await fetch(`${API}?${query}`, { credentials: 'same-origin', signal });
+    const result = await response.json();
+    if (!result.ok) throw new Error(result.error || 'Falha ao consultar a agenda.');
+    return result.events;
+  }
+
+  let stopPolling = null;
+
+  function stopReminders() {
+    stopPolling?.();
+    stopPolling = null;
+  }
+
+  function startReminders() {
+    stopReminders();
+    const delivered = new Map();
+    const controller = new AbortController();
+    let busy = false;
+    async function poll() {
+      if (busy || controller.signal.aborted) return;
+      busy = true;
+      try {
+        const now = Date.now();
+        const recent = now - 2 * 60 * 1000;
+        const soon = now + 61 * 60 * 1000;
+        const events = await fetchEvents('local', new Date(recent), new Date(soon), controller.signal);
+        if (controller.signal.aborted) return;
+        for (const [key, timestamp] of delivered) if (timestamp < recent) delivered.delete(key);
+        const due = [];
+        for (const event of events) {
+          if (!Number.isInteger(event.reminder) || event.reminder < 0) continue;
+          const start = event.allDay ? step(isoDay(event.start), 0).getTime() : Date.parse(event.start);
+          const alertAt = start - event.reminder * 60 * 1000;
+          const key = JSON.stringify([event.id, event.series?.ordinal, event.start]);
+          if (!Number.isFinite(alertAt) || alertAt < recent || alertAt > now || delivered.has(key)) continue;
+          delivered.set(key, alertAt);
+          due.push(event.title);
+        }
+        if (due.length) {
+          const extra = due.length > 3 ? ` (+${due.length - 3})` : '';
+          toast(`Lembrete de agenda — ${due.slice(0, 3).join(' · ')}${extra}`);
+        }
+      } catch {
+        // A rede ou a sessão pode estar temporariamente indisponível.
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = setInterval(poll, 30000);
+    stopPolling = () => { clearInterval(timer); controller.abort(); };
+    poll();
+  }
+
   function openCalendar() {
     const key = 'app:calendar';
     if (fileWindows.has(key)) {
@@ -60,6 +126,7 @@ const CalendarApp = (() => {
             <label class="calendar-display"><span>Visualização</span>
               <select data-view><option value="month">Mês</option><option value="week">Semana</option><option value="day">Dia</option></select>
             </label>
+            <button class="btn" type="button" data-search-open>Buscar eventos</button>
             <button class="btn" type="button" data-reload title="Atualizar agendas" aria-label="Atualizar agendas">${calendarIcon('refresh')}</button>
           </div>
           <div class="calendar-status" data-status role="status"></div>
@@ -77,6 +144,24 @@ const CalendarApp = (() => {
         </main>
       </div>
       <div class="calendar-context" role="menu" aria-label="Ações do calendário" hidden></div>
+      <dialog class="calendar-dialog calendar-search" aria-label="Buscar eventos">
+        <form>
+          <h2>Buscar eventos</h2>
+          <label>Buscar por título, local ou descrição
+            <input name="term" type="search" maxlength="160" required>
+          </label>
+          <div class="calendar-dates">
+            <label>De <input name="first" type="date" required></label>
+            <label>Até <input name="last" type="date" required></label>
+          </div>
+          <div class="calendar-event-actions">
+            <button class="btn" type="button" data-search-close>Fechar</button>
+            <button class="btn primary" type="submit">Buscar</button>
+          </div>
+        </form>
+        <p data-search-status role="status"></p>
+        <ul data-search-results></ul>
+      </dialog>
       <dialog class="calendar-dialog" aria-label="Dados do evento">
         <form>
           <h2 data-event-heading></h2>
@@ -98,6 +183,7 @@ const CalendarApp = (() => {
           </div>
           <label>Local <input name="location" maxlength="240"></label>
           <label>Descrição <textarea name="description" rows="3" maxlength="12000"></textarea></label>
+          <label>Lembrete <select name="reminder" aria-label="Lembrete"></select></label>
           <fieldset class="calendar-recurrence" data-recurrence>
             <legend>Repetição</legend>
             <label>Frequência
@@ -154,7 +240,13 @@ const CalendarApp = (() => {
     const mobile = matchMedia('(max-width: 600px)');
     const sources = get('.calendar-sources');
     sources.open = !compact.matches;
-    const dialog = get('dialog');
+    const dialog = get('dialog[aria-label="Dados do evento"]');
+    const search = get('.calendar-search');
+    const searchForm = search.querySelector('form');
+    const searchStatus = get('[data-search-status]');
+    const searchResults = get('[data-search-results]');
+    let searchRequest = null;
+    let catalogReady = false;
     const menu = get('.calendar-context');
     let menuAnchor = null;
     let menuScrollTop = 0;
@@ -182,12 +274,7 @@ const CalendarApp = (() => {
     let editing = null;
     let copying = false;
 
-    const dateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0')].join('-');
-    const step = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-    const utc = date => date.toISOString().replace('.000Z', 'Z');
     const localInput = date => `${dateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-    const isoDay = date => new Date(date + 'T12:00:00');
     const post = data => api('calendar', { method: 'POST', data });
     const destinations = () => ['local', ...[...agendas.values()].filter(agenda => agenda.writable).map(agenda => agenda.id)];
     const canCopy = event => destinations().some(destination => destination !== agendaId(event));
@@ -737,13 +824,9 @@ const CalendarApp = (() => {
       let next = 0;
       async function loadSource(provider) {
         try {
-          const query = new URLSearchParams({ action: 'calendar', operation: 'list', provider,
-            first: dateKey(first), last: dateKey(last), from: utc(first), to: utc(last) });
-          const response = await fetch(`${API}?${query}`, { credentials: 'same-origin' });
-          const result = await response.json();
-          if (!result.ok) throw new Error(result.error || 'Falha ao consultar a agenda.');
+          const found = await fetchEvents(provider, first, last);
           if (generation !== request) return;
-          events.push(...result.events);
+          events.push(...found);
           events.sort((left, right) => Number(right.allDay) - Number(left.allDay) || left.start.localeCompare(right.start));
         } catch (error) {
           failures.push(`${names[provider]} — ${error.message}`);
@@ -778,11 +861,86 @@ const CalendarApp = (() => {
           }
         }
         paintSources();
+        catalogReady = true;
         await load();
       } catch (error) {
         status.textContent = error.message;
       }
     }
+
+    const searchable = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
+
+    get('[data-search-open]').onclick = () => {
+      const { first, last } = range();
+      searchForm.elements.first.value = dateKey(first);
+      searchForm.elements.last.value = dateKey(step(last, -1));
+      searchResults.replaceChildren();
+      searchStatus.textContent = '';
+      search.showModal();
+      searchForm.elements.term.focus();
+    };
+    get('[data-search-close]').onclick = () => search.close();
+    search.onclose = () => searchRequest?.abort();
+
+    searchForm.onsubmit = async event => {
+      event.preventDefault();
+      searchRequest?.abort();
+      searchResults.replaceChildren();
+      const first = step(isoDay(searchForm.elements.first.value), 0);
+      const last = step(isoDay(searchForm.elements.last.value), 1);
+      const term = searchable(searchForm.elements.term.value.trim());
+      if (!term || first >= last || last - first > 49 * 86400000 + 3600000) {
+        searchStatus.textContent = 'Informe um termo e um período de até 49 dias.';
+        return;
+      }
+      if (!catalogReady) {
+        searchStatus.textContent = 'Aguarde o carregamento das agendas e tente novamente.';
+        return;
+      }
+      const request = searchRequest = new AbortController();
+      searchStatus.textContent = 'Buscando nas agendas…';
+      const ids = ['local', ...agendas.keys()];
+      const matches = [];
+      const failed = [];
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(4, ids.length) }, async () => {
+        while (next < ids.length && !request.signal.aborted) {
+          const id = ids[next++];
+          try {
+            const entries = await fetchEvents(id, first, last, request.signal);
+            matches.push(...entries.filter(entry => [entry.title, entry.location, entry.description]
+              .some(value => searchable(value).includes(term))));
+          } catch {
+            if (!request.signal.aborted) failed.push(names[id]);
+          }
+        }
+      }));
+      if (request.signal.aborted) return;
+      matches.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, 'pt-BR'));
+      for (const entry of matches.slice(0, 100)) {
+        const date = entry.allDay ? isoDay(entry.start) : new Date(entry.start);
+        const row = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        const title = document.createElement('strong');
+        title.textContent = entry.title;
+        const details = document.createElement('small');
+        details.textContent = [shortDate.format(date), entry.allDay ? 'Dia inteiro' : time.format(date),
+          agendaName(entry), entry.location].filter(Boolean).join(' · ');
+        button.append(title, details);
+        button.onclick = () => {
+          search.close();
+          showView('day', date);
+          edit(entry, date);
+        };
+        row.append(button);
+        searchResults.append(row);
+      }
+      const count = matches.length > 100 ? 'Primeiros 100 resultados. Reduza o período ou refine o termo.'
+        : matches.length === 1 ? '1 evento encontrado.' : `${matches.length} eventos encontrados.`;
+      searchStatus.textContent = [count, ...failed.map(name => `Falha ao consultar ${name}.`)].join(' ');
+    };
 
     function setDates(start, end) {
       const allDay = fields.allDay.checked;
@@ -863,10 +1021,19 @@ const CalendarApp = (() => {
       fields.provider.value = source;
       fields.provider.disabled = !!event;
       const locked = !!event && !canEdit(event);
-      for (const name of ['title', 'description', 'location', 'allDay', 'start', 'end']) {
+      for (const name of ['title', 'description', 'location', 'allDay', 'start', 'end', 'reminder']) {
         fields[name].disabled = locked;
         fields[name].readOnly = false;
       }
+      const reminderOptions = reminderValues.map(([value, label]) => new Option(label, value));
+      const reminder = Number.isInteger(event?.reminder) ? String(event.reminder) :
+        (event && event.provider !== 'local' ? 'keep' : '-1');
+      if (reminder === 'keep') reminderOptions.push(new Option('Manter lembrete da agenda', 'keep'));
+      else if (!reminderValues.some(([value]) => value === reminder)) {
+        reminderOptions.push(new Option(`${reminder} minutos antes`, reminder));
+      }
+      fields.reminder.replaceChildren(...reminderOptions);
+      fields.reminder.value = reminder;
       get('[data-event-colors]').disabled = locked;
       fields.color.value = Object.hasOwn(colors, event?.color) ? event.color : 'sky';
       fields.title.value = event?.title || '';
@@ -919,7 +1086,7 @@ const CalendarApp = (() => {
       const multiCreate = !multiple.hidden && data.operation === 'save';
       const colorPicker = get('[data-event-colors]');
       const recurrence = get('[data-recurrence]');
-      const eventFields = ['title', 'allDay', 'start', 'end', 'location', 'description'].map(key => fields[key]);
+      const eventFields = ['title', 'allDay', 'start', 'end', 'location', 'description', 'reminder'].map(key => fields[key]);
       if (multiCreate) {
         multiple.inert = colorPicker.inert = recurrence.inert = true;
         for (const field of eventFields) field.inert = true;
@@ -949,7 +1116,7 @@ const CalendarApp = (() => {
             multiple.open = true;
             if (saved.length) {
               for (const key of ['title', 'allDay', 'start', 'end', 'location', 'description']) fields[key].readOnly = true;
-              fields.allDay.disabled = colorPicker.disabled = recurrence.disabled = true;
+              fields.allDay.disabled = fields.reminder.disabled = colorPicker.disabled = recurrence.disabled = true;
               await load();
             }
             return;
@@ -991,6 +1158,7 @@ const CalendarApp = (() => {
       const allDay = fields.allDay.checked;
       submit({ operation: 'save', provider: fields.provider.value,
         recurrence, ...seriesChange(copying ? null : editing),
+        reminder: fields.reminder.value === 'keep' ? undefined : Number(fields.reminder.value),
         id: copying ? '' : editing?.id || '', title: fields.title.value,
         description: fields.description.value, location: fields.location.value, allDay, color: fields.color.value,
         start: allDay ? fields.start.value : utc(new Date(fields.start.value)),
@@ -1032,13 +1200,14 @@ const CalendarApp = (() => {
     compact.addEventListener('change', resizeSources);
     mobile.addEventListener('change', paint);
     windowState.onClose = () => {
+      searchRequest?.abort();
       compact.removeEventListener('change', resizeSources);
       mobile.removeEventListener('change', paint);
     };
     paint();
     initialize();
   }
-  return { open: openCalendar };
+  return { open: openCalendar, startReminders, stopReminders };
 })();
 
 document.querySelector('[data-open-calendar]').addEventListener('click', () => {

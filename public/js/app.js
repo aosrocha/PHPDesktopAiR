@@ -1646,7 +1646,7 @@ function openQuotaEditor(user) {
 }
 
 // ---------- sessão / boot ----------
-function showLogin() { $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
+function showLogin() { CalendarApp.stopReminders(); $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
 function renderGoogleLogin(enabled, status) {
@@ -2293,6 +2293,7 @@ async function bootApp() {
     const me = await api('me');
     state.isAdmin = me.isAdmin;
     account.username = me.user || '';
+    CalendarApp.startReminders();
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);

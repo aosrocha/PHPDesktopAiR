@@ -655,3 +655,7 @@ Use **Copiar para outra agenda** para criar um evento independente no destino. A
 Para repetir um evento na **Minha agenda**, no Google Agenda ou no Outlook, escolha a frequência diária, semanal ou mensal ao criá-lo. A série pode terminar em uma data, após um total de ocorrências ou seguir sem data final. Na agenda local e nas séries criadas pelo PHPFileMan no Google, a frequência mensal usa o último dia do mês quando o dia escolhido não existe. No Outlook, o provedor aplica a regra mensal. Eventos com horário seguem o fuso do navegador em que a série foi criada. Ao editar ou excluir uma ocorrência, escolha **Só este evento**, **Este e os próximos** ou **Toda a série**.
 
 Em séries externas sem convidados, é possível alterar uma ocorrência ou a série. A edição de **Este e os próximos** divide as séries com regras compatíveis. Alterações individuais futuras podem ser perdidas nessa divisão. Regras complexas e mudanças de dia para toda a série devem ser tratadas no serviço de origem.
+
+Use **Lembrete** no formulário para avisar no horário do evento ou com antecedência. Os avisos da **Minha agenda** aparecem dentro do PHPFileMan enquanto a página estiver aberta. Nas agendas externas, a opção é salva no próprio Google Agenda ou Outlook.
+
+Em **Buscar eventos**, escolha o período e informe um trecho do título, local ou descrição. A busca inclui agendas conectadas que estejam ocultas na grade e aceita períodos de até 49 dias.
