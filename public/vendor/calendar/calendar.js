@@ -47,7 +47,7 @@ const CalendarApp = (() => {
             <button class="btn" type="button" data-next aria-label="Próximo período">›</button>
             <h2 data-period></h2>
             <label class="calendar-display"><span>Visualização</span>
-              <select data-view><option value="month">Mês</option><option value="week">Semana</option></select>
+              <select data-view><option value="month">Mês</option><option value="week">Semana</option><option value="day">Dia</option></select>
             </label>
             <button class="btn" type="button" data-reload title="Atualizar agendas" aria-label="Atualizar agendas">${calendarIcon('refresh')}</button>
           </div>
@@ -128,7 +128,12 @@ const CalendarApp = (() => {
     const destinations = () => Object.keys(names).filter(name => name === 'local' || providers[name]?.connected);
 
     function range() {
-      const month = get('[data-view]').value === 'month';
+      const view = get('[data-view]').value;
+      const month = view === 'month';
+      if (view === 'day') {
+        const first = step(anchor, 0);
+        return { day: true, first, last: step(first, 1) };
+      }
       const initial = month ? new Date(anchor.getFullYear(), anchor.getMonth(), 1) : anchor;
       const first = step(initial, -((initial.getDay() + 6) % 7));
       const nextMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
@@ -211,16 +216,32 @@ const CalendarApp = (() => {
     get('.calendar-scroll').addEventListener('scroll', () => closeMenu(true), { passive: true });
     windowState.onHide = () => closeMenu();
 
+    function showView(view, date) {
+      selectedDay = anchor = date;
+      get('[data-view]').value = view;
+      get('.calendar-scroll').scrollTop = 0;
+      load();
+    }
+
     function paint() {
       closeMenu();
-      const { month, first, count, last } = range();
+      const { month, day: daily, first, count, last } = range();
+      const scroll = get('.calendar-scroll');
+      scroll.classList.toggle('calendar-month-view', !!month);
+      scroll.classList.toggle('calendar-day-view', !!daily);
+      if (daily) {
+        paintTimeline(first, last);
+        return;
+      }
       get('[data-period]').textContent = month ? monthLabel.format(anchor)
         : `${shortDate.format(first)} – ${shortDate.format(step(last, -1))} de ${step(last, -1).getFullYear()}`;
-      get('[data-weekdays]').replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const weekdays = get('[data-weekdays]');
+      weekdays.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
         const label = document.createElement('span');
         label.textContent = weekday.format(step(first, index));
         return label;
       }));
+      if (month) weekdays.prepend(document.createElement('span'));
       grid.style.setProperty('--calendar-weeks', count / 7);
       grid.classList.toggle('calendar-week', !month);
       if (selectedDay < first || selectedDay >= last) selectedDay = anchor;
@@ -236,20 +257,17 @@ const CalendarApp = (() => {
         dateButton.className = 'calendar-date';
         dateButton.type = 'button';
         dateButton.textContent = day.getDate();
-          dateButton.classList.toggle('calendar-has-events', entries.length > 0);
-        dateButton.setAttribute('aria-label', mobile.matches
-          ? `${longDate.format(day)} · ${entries.length} ${entries.length === 1 ? 'evento' : 'eventos'}`
-          : `Novo evento em ${longDate.format(day)}`);
-        if (mobile.matches) dateButton.setAttribute('aria-pressed', String(today === dateKey(selectedDay)));
+        dateButton.classList.toggle('calendar-has-events', entries.length > 0);
+        dateButton.setAttribute('aria-label', `${longDate.format(day)} · ${entries.length} ${entries.length === 1 ? 'evento' : 'eventos'}`);
+        dateButton.setAttribute('aria-pressed', String(today === dateKey(selectedDay)));
         dateButton.onclick = () => {
-          if (!mobile.matches) {
-            edit(null, day);
-            return;
-          }
-          grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+          grid.querySelector('.calendar-date[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
           dateButton.setAttribute('aria-pressed', 'true');
           selectedDay = day;
-          paintDayAgenda();
+          if (mobile.matches) paintDayAgenda();
+        };
+        cell.ondblclick = event => {
+          if (!event.target.closest('.calendar-entry, .calendar-cell-events')) showView('day', day);
         };
         cell.append(dateButton);
         bindMenu(cell, dateButton, () => dayActions(day));
@@ -259,9 +277,52 @@ const CalendarApp = (() => {
           list.append(...entries.map(event => eventButton(event, day)));
           cell.append(list);
         }
-        return cell;
-      }));
+        if (!month || index % 7 !== 0) return [cell];
+        const weekButton = document.createElement('button');
+        weekButton.type = 'button';
+        weekButton.className = 'calendar-open-week';
+        weekButton.title = `Abrir semana de ${shortDate.format(day)}`;
+        weekButton.setAttribute('aria-label', weekButton.title);
+        weekButton.onclick = () => showView('week', day);
+        return [weekButton, cell];
+      }).flat());
       if (mobile.matches) paintDayAgenda();
+    }
+
+    function paintTimeline(day, next) {
+      get('[data-period]').textContent = longDate.format(day);
+      const entries = eventsOn(day);
+      const allDay = document.createElement('section');
+      allDay.className = 'calendar-all-day';
+      const label = document.createElement('span');
+      label.textContent = 'Dia inteiro';
+      const allDayEvents = document.createElement('div');
+      allDayEvents.append(...entries.filter(event => event.allDay).map(event => eventButton(event, day)));
+      allDay.append(label, allDayEvents);
+      const timed = entries.filter(event => !event.allDay);
+      const halfHour = 30 * 60 * 1000;
+      const slots = [];
+      for (let start = day.getTime(); start < next.getTime(); start += halfHour) {
+        const slot = document.createElement('div');
+        slot.className = 'calendar-slot';
+        const date = new Date(start);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'calendar-slot-time';
+        button.textContent = time.format(date);
+        button.setAttribute('aria-label', `Novo evento às ${button.textContent}`);
+        button.onclick = () => edit(null, day, false, date);
+        const slotEvents = document.createElement('div');
+        for (const event of timed) {
+          const eventStart = Math.max(day.getTime(), Date.parse(event.start));
+          if (eventStart >= start && eventStart < start + halfHour) {
+            slotEvents.append(eventButton(event, day));
+          }
+        }
+        slot.append(button, slotEvents);
+        slots.push(slot);
+      }
+      grid.replaceChildren(allDay, ...slots);
     }
 
     function eventsOn(day) {
@@ -276,11 +337,9 @@ const CalendarApp = (() => {
         ['add', 'Novo evento', () => edit(null, day)],
         ['calendar', 'Novo evento de dia inteiro', () => edit(null, day, true)],
       ];
-      if (range().month) actions.push(['week', 'Abrir semana', () => {
-        selectedDay = anchor = day;
-        get('[data-view]').value = 'week';
-        load();
-      }]);
+      const view = get('[data-view]').value;
+      if (view === 'month') actions.push(['week', 'Abrir semana', () => showView('week', day)]);
+      if (view !== 'day') actions.push(['calendar', 'Abrir dia', () => showView('day', day)]);
       return actions;
     }
 
@@ -413,7 +472,7 @@ const CalendarApp = (() => {
       get('[data-end-label]').textContent = allDay ? 'Último dia' : 'Fim';
     }
 
-    function edit(event, day, allDay = false) {
+    function edit(event, day, allDay = false, slotTime = null) {
       if (windowState.saving) return;
       editing = event;
       copying = false;
@@ -428,8 +487,8 @@ const CalendarApp = (() => {
       fields.description.value = event?.description || '';
       fields.location.value = event?.location || '';
       fields.allDay.checked = event ? event.allDay : allDay;
-      const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
-      const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10);
+      const start = slotTime ?? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
+      const end = new Date(start.getTime() + (slotTime ? 30 : 60) * 60 * 1000);
       if (event?.allDay) {
         setDates(event.start, dateKey(step(isoDay(event.end), -1)));
       } else if (!event && allDay) {
@@ -504,16 +563,20 @@ const CalendarApp = (() => {
     const dayMenu = get('[data-day-actions]');
     bindMenu(dayMenu, dayMenu, () => dayActions(selectedDay));
     dayMenu.onclick = event => showMenu(event, dayMenu, dayActions(selectedDay));
-    get('[data-new]').onclick = () => edit(null, mobile.matches ? selectedDay : anchor);
+    get('[data-new]').onclick = () => edit(null, selectedDay);
     get('[data-today]').onclick = () => { selectedDay = anchor = new Date(); load(); };
     get('[data-reload]').onclick = initialize;
     get('[data-view]').onchange = () => {
-      if (mobile.matches) anchor = selectedDay;
+      anchor = selectedDay;
+      get('.calendar-scroll').scrollTop = 0;
       load();
     };
     for (const [selector, direction] of [['[data-prev]', -1], ['[data-next]', 1]]) {
       get(selector).onclick = () => {
-        anchor = range().month ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1) : step(anchor, 7 * direction);
+        const view = get('[data-view]').value;
+        anchor = view === 'month' ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1)
+          : step(anchor, (view === 'day' ? 1 : 7) * direction);
+        get('.calendar-scroll').scrollTop = 0;
         selectedDay = anchor;
         load();
       };
