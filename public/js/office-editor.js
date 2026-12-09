@@ -178,8 +178,8 @@ async function openOfficeDocument(item, separator, creation) {
         title="${writable ? 'Salvar (Ctrl+S)' : 'Salvar indisponível em modo somente leitura'}" aria-label="Salvar documento">
         <span aria-hidden="true"></span>
       </button>
-      ${writable ? `<button class="btn office-window-button office-save-as" type="button" data-office-save-as disabled
-        title="Salvar como…" aria-label="Salvar como"><span aria-hidden="true">↳</span></button>` : ''}
+      ${writable ? `<button class="btn office-window-button office-save office-save-as" type="button" data-office-save-as disabled
+        title="Salvar como…" aria-label="Salvar como"><span aria-hidden="true">AS</span></button>` : ''}
       <button class="btn office-window-button" type="button" data-window-minimize title="Minimizar" aria-label="Minimizar">−</button>
       <button class="btn office-window-button office-expand" type="button" data-window-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
       <button class="btn office-window-button office-close" type="button" data-window-close title="Fechar documento" aria-label="Fechar documento">×</button>

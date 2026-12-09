@@ -109,6 +109,15 @@
 }
 .office-save span::before { top: 0; height: 3px; border-bottom: 1px solid currentColor; }
 .office-save span::after { bottom: 0; height: 4px; border: 1px solid currentColor; border-bottom: 0; }
+.office-save-as span {
+  display: grid;
+  place-items: center;
+  font-size: 7px;
+  font-weight: 750;
+  line-height: 1;
+}
+.office-save-as span::before { height: 2px; }
+.office-save-as span::after { height: 2px; }
 .office-expand span { width: 11px; height: 11px; border: 1.5px solid currentColor; }
 .office-expand[aria-pressed="true"] span { box-shadow: 2px -2px 0 -1px var(--panel), 3px -3px 0 -1px currentColor; }
 .office-note {

@@ -42,7 +42,7 @@ async function editImage(item) {
       <span class="office-brand">${uiIcon('010-imagem.png')}<strong>PHPFileMan Paint</strong></span>
       <span class="office-filename" title="${esc(filename)}">${esc(filename)}</span>
       <button class="btn office-window-button office-save" type="button" data-paint-save disabled title="Salvar (Ctrl+S)" aria-label="Salvar imagem"><span aria-hidden="true"></span></button>
-      <button class="btn office-window-button office-save-as" type="button" data-paint-save-as disabled title="Salvar como…" aria-label="Salvar como">↳</button>
+      <button class="btn office-window-button office-save office-save-as" type="button" data-paint-save-as disabled title="Salvar como…" aria-label="Salvar como"><span aria-hidden="true">AS</span></button>
       <button class="btn office-window-button" type="button" data-window-minimize title="Minimizar" aria-label="Minimizar">−</button>
       <button class="btn office-window-button office-expand" type="button" data-window-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
       <button class="btn office-window-button office-close" type="button" data-window-close title="Fechar editor de imagens" aria-label="Fechar editor de imagens">×</button>
