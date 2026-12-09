@@ -27,6 +27,10 @@ require_once dirname(__DIR__) . '/src/CalendarAccounts.php';
 require_once dirname(__DIR__) . '/src/CalendarSeries.php';
 require_once dirname(__DIR__) . '/src/CalendarRemoteSeries.php';
 require_once dirname(__DIR__) . '/src/Calendar.php';
+require_once dirname(__DIR__) . '/src/MailFormat.php';
+require_once dirname(__DIR__) . '/src/MailConnection.php';
+require_once dirname(__DIR__) . '/src/MailOAuth.php';
+require_once dirname(__DIR__) . '/src/MailApp.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -123,7 +127,7 @@ function adminJson(): array
 
 function beginSignIn(Auth $auth, string $db, array $user): bool
 {
-    unset($_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['microsoftFlow'], $_SESSION['oneDrive'], $_SESSION['totpAuth']);
+    unset($_SESSION['mailOAuth'], $_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['microsoftFlow'], $_SESSION['oneDrive'], $_SESSION['totpAuth']);
     if (!(new TwoFactor(Database::connect($db)))->enabled((int)$user['id'])) {
         $auth->signIn($user);
         return false;
@@ -222,6 +226,27 @@ try {
             break;
         }
 
+        case 'mail': {
+            needLogin();
+            $read = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
+            $data = $read ? $_GET : jsonPost();
+            $operation = (string)($data['operation'] ?? 'status');
+            if ($read || $operation !== 'connect') session_write_close();
+            $mail = new MailApp(Database::connect($DB), $userId);
+            if ($read && $operation === 'attachment') {
+                $attachment = $mail->attachment((string)($data['account'] ?? ''), (string)($data['folder'] ?? 'INBOX'),
+                    (int)($data['uid'] ?? 0), (int)($data['index'] ?? -1));
+                $filename = rawurlencode(substr(str_replace(["\r","\n","/", "\\"], '_', $attachment['name']), 0, 240));
+                header('Content-Type: application/octet-stream');
+                header('X-Content-Type-Options: nosniff');
+                header("Content-Disposition: attachment; filename=anexo; filename*=UTF-8''" . $filename);
+                echo $attachment['content'];
+                break;
+            }
+            echo json_encode(['ok'=>true] + $mail->dispatch($operation, $data, $read), JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
         case 'calendar': {
             needLogin();
             $data = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' ? $_GET : jsonPost();
@@ -294,6 +319,19 @@ try {
 
         case 'googleCallback': {
             header('Referrer-Policy: no-referrer');
+            if (MailOAuth::matches('google', $_GET)) {
+                try {
+                    needLogin();
+                    [$profile, $email, $credentials] = MailOAuth::complete($userId, $_GET);
+                    (new MailApp(Database::connect($DB), $userId))->saveAccount($profile, $email, $credentials);
+                    $_SESSION['mailNotice'] = ['text'=>'Conta de e-mail conectada.', 'error'=>false];
+                } catch (Throwable $error) {
+                    $_SESSION['mailNotice'] = ['text'=>$error instanceof FileManagerException
+                        ? $error->getMessage() : 'Falha ao conectar a conta de e-mail.', 'error'=>true];
+                }
+                header('Location: ../index.html#mail', true, 303);
+                break;
+            }
             $calendarFlow = ($_SESSION['googleFlow']['drive'] ?? null) === 'CAL';
             try {
                 $config = GoogleIdentity::config();
@@ -424,6 +462,19 @@ try {
 
         case 'microsoftCallback': {
             header('Referrer-Policy: no-referrer');
+            if (MailOAuth::matches('microsoft', $_GET)) {
+                try {
+                    needLogin();
+                    [$profile, $email, $credentials] = MailOAuth::complete($userId, $_GET);
+                    (new MailApp(Database::connect($DB), $userId))->saveAccount($profile, $email, $credentials);
+                    $_SESSION['mailNotice'] = ['text'=>'Conta de e-mail conectada.', 'error'=>false];
+                } catch (Throwable $error) {
+                    $_SESSION['mailNotice'] = ['text'=>$error instanceof FileManagerException
+                        ? $error->getMessage() : 'Falha ao conectar a conta de e-mail.', 'error'=>true];
+                }
+                header('Location: ../index.html#mail', true, 303);
+                break;
+            }
             $calendarFlow = ($_SESSION['microsoftFlow']['drive'] ?? null) === 'CAL';
             try {
                 $config = MicrosoftIdentity::config();
@@ -611,7 +662,8 @@ try {
             $microsoftStatus = MicrosoftIdentity::configuration()['status'];
             $notice = $_SESSION['googleNotice'] ?? null;
             $microsoftNotice = $_SESSION['microsoftNotice'] ?? null;
-            unset($_SESSION['googleNotice'], $_SESSION['microsoftNotice']);
+            $mailNotice = $_SESSION['mailNotice'] ?? null;
+            unset($_SESSION['googleNotice'], $_SESSION['microsoftNotice'], $_SESSION['mailNotice']);
             echo json_encode([
                 'ok'    => true,
                 'user'  => Auth::username(),
@@ -622,6 +674,7 @@ try {
                 'microsoftEnabled' => $microsoftStatus === 'ready',
                 'microsoftStatus' => $microsoftStatus,
                 'microsoftNotice' => $microsoftNotice,
+                'mailNotice' => $mailNotice,
                 'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
             ]);
             break;

@@ -20,3 +20,7 @@
 /public/vendor/ziziyi/
 /public/vendor/office/
 /public/vendor/minipaint/
+
+/config/mail.local.php
+/config/mail.key.php
+/config/mail-*.lock

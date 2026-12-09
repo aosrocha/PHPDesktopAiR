@@ -659,3 +659,17 @@ Em séries externas sem convidados, é possível alterar uma ocorrência ou a s�
 Use **Lembrete** no formulário para avisar no horário do evento ou com antecedência. Os avisos da **Minha agenda** aparecem dentro do PHPFileMan enquanto a página estiver aberta. Nas agendas externas, a opção é salva no próprio Google Agenda ou Outlook.
 
 Em **Buscar eventos**, escolha o período e informe um trecho do título, local ou descrição. A busca inclui agendas conectadas que estejam ocultas na grade e aceita períodos de até 49 dias.
+
+## E-mail
+
+Abra **Aplicativos → E-mail** e use **Conectar conta**. Os perfis preenchem os servidores IMAP e SMTP do Gmail, Outlook.com, Microsoft 365, Locaweb, UOL Host E-mail Profissional e BOL Completo. Para criar um perfil adicional, copie `config/mail.example.php` para `config/mail.local.php` e configure os servidores. A pasta `config/` precisa permitir ao PHP criar `mail.key.php`. Preserve essa chave nos backups protegidos.
+
+- Gmail pode usar OAuth ou uma senha de aplicativo quando ela estiver disponível para a conta. Para OAuth, habilite o escopo `https://mail.google.com/` no projeto já configurado em `config/google.local.php`.
+- Outlook.com e Microsoft 365 usam o aplicativo já configurado em `config/microsoft.local.php`. Autorize os escopos delegados de Exchange `IMAP.AccessAsUser.All` e `SMTP.Send`. A conta precisa ter IMAP ativo e permitir SMTP autenticado. As URLs de retorno do login Google e Microsoft continuam sendo usadas.
+- Para um LampRabit com certificados próprios, use `ca_file` em `config/mail.local.php`. O cliente também aceita o CA configurado em `curl.cainfo`.
+
+A composição permite formatação, assinaturas por conta e modelos. Para mala direta, escolha um CSV com coluna `email` e variáveis como `{{nome}}`. Use vírgula ou ponto e vírgula, com até 500 destinatários únicos por arquivo. A fila emite uma mensagem por destinatário e aplica o limite configurado por minuto.
+
+Com a página aberta e autenticada, o PHPFileMan consulta mensagens novas e processa a fila. Para enviar no horário mesmo com o navegador fechado, execute `php scripts/process-mail-queue.php` periodicamente no Agendador de Tarefas do Windows ou no cron. Use o PHP e a configuração de banco do mesmo ambiente. A opção `--loop` mantém um processo contínuo. Se o SMTP não confirmar um envio, a fila mostra a pendência para conferência e evita reenviar automaticamente.
+
+Os lembretes de leitura aparecem dentro do PHPFileMan enquanto a página está aberta. Imagens remotas nas mensagens são bloqueadas e anexos recebidos podem ser baixados. A versão atual recebe anexos e compõe mensagens de texto e HTML.

@@ -1646,7 +1646,7 @@ function openQuotaEditor(user) {
 }
 
 // ---------- sessão / boot ----------
-function showLogin() { CalendarApp.stopReminders(); $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
+function showLogin() { CalendarApp.stopReminders(); MailAppUI.stop(); $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
 function renderGoogleLogin(enabled, status) {
@@ -2294,6 +2294,7 @@ async function bootApp() {
     state.isAdmin = me.isAdmin;
     account.username = me.user || '';
     CalendarApp.startReminders();
+    MailAppUI.start();
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);
     $('#btnGoogleAccount').classList.toggle('hidden', !me.googleEnabled);
@@ -2320,13 +2321,17 @@ async function bootApp() {
     const me = await api('me');
     renderGoogleLogin(me.googleEnabled === true, me.googleStatus);
     renderMicrosoftLogin(me.microsoftEnabled === true, me.microsoftStatus);
-    const notice = me.microsoftNotice || me.googleNotice;
+    const notice = me.mailNotice || me.microsoftNotice || me.googleNotice;
     if (me.user) {
       state.isAdmin = me.isAdmin;
       await bootApp();
       if (location.hash === "#calendar" && !$('#appView').classList.contains('hidden')) {
         history.replaceState(null, "", location.pathname + location.search);
         CalendarApp.open();
+      }
+      if (location.hash === "#mail" && !$('#appView').classList.contains('hidden')) {
+        history.replaceState(null, "", location.pathname + location.search);
+        MailAppUI.open();
       }
       if (notice) toast(notice.text, notice.error);
     } else {
