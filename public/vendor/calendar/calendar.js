@@ -69,9 +69,16 @@ const CalendarApp = (() => {
       <dialog class="calendar-dialog" aria-label="Dados do evento">
         <form>
           <h2 data-event-heading></h2>
-          <label><span id="calendar-destination-label">Agenda</span>
+          <label data-single-agenda><span id="calendar-destination-label">Agenda</span>
             <select name="provider" aria-labelledby="calendar-destination-label"></select>
           </label>
+          <details class="calendar-destinations" data-multi-agenda>
+            <summary class="btn"><strong>Agendas</strong><span data-agenda-summary></span></summary>
+            <fieldset aria-label="Agendas de destino">
+              <label class="calendar-check"><input type="checkbox" data-all-agendas> Todas as agendas</label>
+              <div data-agenda-options></div>
+            </fieldset>
+          </details>
           <label>Título <input name="title" maxlength="240" required></label>
           <label class="calendar-check"><input type="checkbox" name="allDay"> Dia inteiro</label>
           <div class="calendar-dates">
@@ -105,6 +112,11 @@ const CalendarApp = (() => {
     let menuScrollTop = 0;
     const form = dialog.querySelector('form');
     const fields = form.elements;
+    const multiple = get('[data-multi-agenda]');
+    const agendaOptions = get('[data-agenda-options]');
+    const allAgendas = get('[data-all-agendas]');
+    const agendaChoices = () => [...agendaOptions.querySelectorAll('input')];
+    const completedAgendas = new Set();
     const visible = new Set(Object.keys(names));
     const shortDate = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
     const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
@@ -542,17 +554,58 @@ const CalendarApp = (() => {
       get('[data-end-label]').textContent = allDay ? 'Último dia' : 'Fim';
     }
 
+    function updateAgendaChoices() {
+      const choices = agendaChoices();
+      const available = choices.filter(choice => !choice.disabled);
+      const checked = available.filter(choice => choice.checked);
+      allAgendas.checked = available.length > 0 && checked.length === available.length;
+      allAgendas.indeterminate = checked.length > 0 && !allAgendas.checked;
+      allAgendas.disabled = available.length === 0;
+      get('[data-agenda-summary]').textContent = checked.map(choice => names[choice.value]).join(', ')
+        || 'Selecione pelo menos uma';
+    }
+
+    allAgendas.onchange = () => {
+      for (const choice of agendaChoices()) {
+        if (!choice.disabled) choice.checked = allAgendas.checked;
+      }
+      updateAgendaChoices();
+    };
+    agendaOptions.onchange = updateAgendaChoices;
+
+    function setAgendaChoices(isNew) {
+      get('[data-single-agenda]').hidden = isNew;
+      multiple.hidden = !isNew;
+      multiple.open = false;
+      completedAgendas.clear();
+      agendaOptions.replaceChildren(...(isNew ? destinations().map(provider => {
+        const label = document.createElement('label');
+        label.className = 'calendar-check';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = provider;
+        checkbox.checked = provider === 'local';
+        label.append(checkbox, names[provider]);
+        return label;
+      }) : []));
+      updateAgendaChoices();
+    }
+
     function edit(event, day, allDay = false, timeRange = null) {
       if (windowState.saving) return;
       editing = event;
       copying = false;
       form.reset();
+      setAgendaChoices(!event);
       const source = event?.provider || 'local';
       fields.provider.replaceChildren(...destinations().map(value => new Option(names[value], value)));
       fields.provider.value = source;
       fields.provider.disabled = !!event;
       const locked = !!event && !event.editable;
-      for (const field of ['title', 'description', 'location', 'allDay', 'start', 'end']) fields[field].disabled = locked;
+      for (const name of ['title', 'description', 'location', 'allDay', 'start', 'end']) {
+        fields[name].disabled = locked;
+        fields[name].readOnly = false;
+      }
       fields.title.value = event?.title || '';
       fields.description.value = event?.description || '';
       fields.location.value = event?.location || '';
@@ -594,18 +647,57 @@ const CalendarApp = (() => {
     }
     get('[data-copy]').onclick = startCopy;
 
-    async function submit(data) {
+    async function submit(data, providers = [data.provider]) {
       const save = get('[data-save]');
       const remove = get('[data-delete]');
       windowState.saving = save.disabled = remove.disabled = true;
       get('[data-cancel]').disabled = true;
+      const multiCreate = !multiple.hidden && data.operation === 'save';
+      const eventFields = ['title', 'allDay', 'start', 'end', 'location', 'description'].map(key => fields[key]);
+      if (multiCreate) {
+        multiple.inert = true;
+        for (const field of eventFields) field.inert = true;
+      }
       try {
-        await post(data);
+        if (multiCreate) {
+          const results = await Promise.allSettled(providers.map(provider => post({ ...data, provider })));
+          const failures = [];
+          results.forEach((result, index) => {
+            const provider = providers[index];
+            if (result.status === 'fulfilled') completedAgendas.add(provider);
+            else failures.push(`${names[provider]} — ${result.reason?.message || 'Falha ao salvar'}`);
+          });
+          if (failures.length) {
+            for (const choice of agendaChoices()) {
+              if (completedAgendas.has(choice.value)) {
+                choice.checked = false;
+                choice.disabled = true;
+                choice.nextSibling.textContent = `${names[choice.value]} (salvo)`;
+              }
+            }
+            updateAgendaChoices();
+            const saved = [...completedAgendas].map(provider => names[provider]);
+            get('[data-event-status]').textContent = [
+              ...(saved.length ? [`Salvo em ${saved.join(', ')}.`] : []), ...failures,
+            ].join(' · ');
+            multiple.open = true;
+            if (saved.length) {
+              for (const key of ['title', 'allDay', 'start', 'end', 'location', 'description']) fields[key].readOnly = true;
+              fields.allDay.disabled = true;
+              await load();
+            }
+            return;
+          }
+        } else {
+          await post(data);
+        }
         dialog.close();
         await load();
       } catch (error) {
         (dialog.open ? get('[data-event-status]') : status).textContent = error.message;
       } finally {
+        multiple.inert = false;
+        for (const field of eventFields) field.inert = false;
         windowState.saving = save.disabled = remove.disabled = false;
         get('[data-cancel]').disabled = false;
       }
@@ -613,13 +705,22 @@ const CalendarApp = (() => {
 
     form.onsubmit = event => {
       event.preventDefault();
+      if (windowState.saving) return;
+      const providers = multiple.hidden ? [fields.provider.value]
+        : agendaChoices().filter(choice => choice.checked && !choice.disabled).map(choice => choice.value);
+      if (!providers.length) {
+        multiple.open = true;
+        get('[data-event-status]').textContent = 'Selecione pelo menos uma agenda.';
+        multiple.querySelector('summary').focus();
+        return;
+      }
       const allDay = fields.allDay.checked;
       submit({ operation: 'save', provider: fields.provider.value,
         id: copying ? '' : editing?.id || '', title: fields.title.value,
         description: fields.description.value, location: fields.location.value, allDay,
         start: allDay ? fields.start.value : utc(new Date(fields.start.value)),
         end: allDay ? dateKey(step(isoDay(fields.end.value), 1)) : utc(new Date(fields.end.value)),
-      });
+      }, providers);
     };
 
     function removeEvent(event) {

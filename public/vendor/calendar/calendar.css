@@ -210,3 +210,14 @@
   box-shadow: inset 3px 0 var(--primary);
   font-weight: 700;
 }
+
+.calendar-dialog [data-single-agenda][hidden] { display: none; }
+.calendar-destinations { min-width: 0; }
+.calendar-destinations summary { overflow-wrap: anywhere; }
+.calendar-destinations summary span { margin-inline-start: .45rem; }
+.calendar-destinations fieldset {
+  margin: .25rem 0 0; min-width: 0; padding: .4rem .55rem;
+  border: 1px solid var(--border); border-radius: .4rem;
+}
+.calendar-destinations fieldset label { min-height: 2rem; }
+.calendar-destinations fieldset > label { border-bottom: 1px solid var(--border); }
