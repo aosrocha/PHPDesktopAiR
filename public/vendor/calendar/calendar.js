@@ -99,7 +99,7 @@ const CalendarApp = (() => {
           <label>Local <input name="location" maxlength="240"></label>
           <label>Descrição <textarea name="description" rows="3" maxlength="12000"></textarea></label>
           <fieldset class="calendar-recurrence" data-recurrence>
-            <legend>Repetição na Minha agenda</legend>
+            <legend>Repetição</legend>
             <label>Frequência
               <select name="recurrenceFrequency" aria-label="Frequência">
                 <option value="">Não repetir</option>
@@ -854,7 +854,8 @@ const CalendarApp = (() => {
       form.reset();
       setAgendaChoices(!event);
       get('[data-recurrence]').hidden = !!event;
-      get('[data-series-scope]').hidden = !event?.series;
+      get('[data-recurrence]').disabled = false;
+      get('[data-series-scope]').hidden = !event?.series || !canEdit(event);
       paintRecurrence();
       const source = event ? agendaId(event) : 'local';
       const editOptions = event ? [source] : destinations();
@@ -948,7 +949,7 @@ const CalendarApp = (() => {
             multiple.open = true;
             if (saved.length) {
               for (const key of ['title', 'allDay', 'start', 'end', 'location', 'description']) fields[key].readOnly = true;
-              fields.allDay.disabled = colorPicker.disabled = true;
+              fields.allDay.disabled = colorPicker.disabled = recurrence.disabled = true;
               await load();
             }
             return;
@@ -980,11 +981,8 @@ const CalendarApp = (() => {
         return;
       }
       const frequency = get('[data-recurrence]').hidden ? '' : fields.recurrenceFrequency.value;
-      if (frequency && (providers.length !== 1 || providers[0] !== 'local')) {
-        get('[data-event-status]').textContent = 'Para criar uma série, selecione apenas Minha agenda.';
-        multiple.open = true;
-        return;
-      }
+      if (!copying && editing?.series && editing.provider !== 'local' && fields.seriesScope.value === 'future'
+        && !confirm('Ao dividir a série, alterações individuais nas ocorrências futuras podem ser perdidas. Continuar?')) return;
       const recurrence = frequency ? {
         frequency, end: fields.recurrenceEnd.value,
         count: fields.recurrenceCount.valueAsNumber, until: fields.recurrenceUntil.value,

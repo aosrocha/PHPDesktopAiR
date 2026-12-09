@@ -76,7 +76,7 @@ final class Calendar
         $params = $google
             ? ['timeMin' => $start, 'timeMax' => $end, 'singleEvents' => 'true', 'maxResults' => 250]
             : ['startDateTime' => $start, 'endDateTime' => $end, '$top' => 250,
-                '$select' => 'id,subject,body,location,start,end,isAllDay,type,attendees,isOrganizer,isCancelled'];
+                '$select' => 'id,subject,body,location,start,end,isAllDay,type,attendees,isOrganizer,isCancelled,seriesMasterId'];
         $next = $path . '/calendarView?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
         for ($page = 0; $page < 20; $page++) {
             $result = $request($google ? $path . '/events?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : $next);
@@ -105,7 +105,11 @@ final class Calendar
         $colors = [];
         $keys = array_map(static fn(array $event): string => hash('sha256', $target . $event['id']), $events);
         $oldKeys = $legacy ? array_map(static fn(array $event): string => hash('sha256', $event['id']), $events) : [];
-        foreach (array_chunk(array_unique([...$keys, ...$oldKeys]), 250) as $batch) {
+        $masterKeys = [];
+        foreach ($events as $index => $event) {
+            if (isset($event['series']['master'])) $masterKeys[$index] = hash('sha256', $target . $event['series']['master']);
+        }
+        foreach (array_chunk(array_unique([...$keys, ...$oldKeys, ...array_values($masterKeys)]), 250) as $batch) {
             $parameters = implode(',', array_fill(0, count($batch), '?'));
             $query = $this->db->prepare('SELECT event_key, color FROM calendar_event_colors
                 WHERE user_id = ? AND provider = ? AND event_key IN (' . $parameters . ')');
@@ -113,7 +117,7 @@ final class Calendar
             $colors += $query->fetchAll(PDO::FETCH_KEY_PAIR);
         }
         foreach ($events as $index => &$event) {
-            $event['color'] = $colors[$keys[$index]] ?? $colors[$oldKeys[$index] ?? ''] ?? null;
+            $event['color'] = $colors[$keys[$index]] ?? $colors[$oldKeys[$index] ?? ''] ?? $colors[$masterKeys[$index] ?? ''] ?? null;
             $event['agenda'] = $target === '' ? $provider : $target;
         }
         return $events;
@@ -143,7 +147,10 @@ final class Calendar
         if ($start === '' || $end === '') return null;
         $body = $google ? ($record['description'] ?? '') : ($record['body']['content'] ?? '');
         $html = $google || strtolower($record['body']['contentType'] ?? '') === 'html';
+        $master = $google ? ($record['recurringEventId'] ?? '') : ($record['seriesMasterId'] ?? '');
+        $series = is_string($master) && self::remoteId($master) ? ['master' => $master] : null;
         return [
+            'series' => $series,
             'provider' => $provider, 'id' => $record['id'], 'allDay' => $allDay,
             'title' => $record[$google ? 'summary' : 'subject'] ?? '(Sem título)',
             'description' => $html ? html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8') : $body,
@@ -151,9 +158,9 @@ final class Calendar
             'start' => $allDay ? substr($start, 0, 10) : gmdate('Y-m-d\TH:i:s\Z', strtotime($start . ($google ? '' : ' UTC'))),
             'end' => $allDay ? substr($end, 0, 10) : gmdate('Y-m-d\TH:i:s\Z', strtotime($end . ($google ? '' : ' UTC'))),
             'editable' => empty($record['attendees']) && ($google
-                ? empty($record['recurringEventId']) && empty($record['recurrence'])
+                ? empty($record['recurrence'])
                     && ($record['organizer']['self'] ?? false) && ($record['eventType'] ?? 'default') === 'default'
-                : ($record['type'] ?? '') === 'singleInstance' && ($record['isOrganizer'] ?? false)),
+                : in_array($record['type'] ?? '', ['singleInstance', 'occurrence', 'exception'], true) && ($record['isOrganizer'] ?? false)),
         ];
     }
 
@@ -184,9 +191,6 @@ final class Calendar
         }
         $rule = $data['recurrence'] ?? null;
         $occurrence = $data['occurrence'] ?? null;
-        if ($provider !== 'local' && ($rule !== null || $occurrence !== null)) {
-            throw new FileManagerException('A criação e a edição de séries estão disponíveis na Minha agenda.', 400);
-        }
         if ($provider === 'local' && ($rule !== null || $occurrence !== null)) {
             $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color');
             if ($rule !== null && $occurrence === null && $id === '' && is_array($rule) && !$delete) {
@@ -214,14 +218,27 @@ final class Calendar
             return;
         }
 
+        if ($occurrence !== null || ($rule !== null && (!is_array($rule) || $id !== '' || $delete))) {
+            throw new FileManagerException('Operação de repetição inválida.', 400);
+        }
         $target = $provider;
         [$provider, $path, $request] = $this->accounts->target($target);
         $google = $provider === 'google';
-        $resource = $path . '/events' . ($id === '' ? '' : '/' . rawurlencode($id));
+        $collection = $path . '/events';
+        $resource = $collection . ($id === '' ? '' : '/' . rawurlencode($id));
+        $event = $delete ? null : compact('title', 'description', 'location', 'start', 'end', 'allDay', 'color');
+        $payload = $event === null ? null : self::remotePayload($google, $event);
+        if ($rule !== null) $payload = array_replace($payload, CalendarRemoteSeries::schedule($google, $event, CalendarRemoteSeries::rule($rule)));
         if ($id !== '') {
-            $current = self::normalize($provider, $request($resource));
+            $record = $request($resource);
+            $current = self::normalize($provider, $record);
             if (!($current['editable'] ?? false)) {
-                throw new FileManagerException('Edite eventos recorrentes, convites ou eventos especiais na agenda de origem.', 403);
+                throw new FileManagerException('Edite convites e eventos especiais na agenda de origem.', 403);
+            }
+            if ($current['series'] !== null) {
+                $this->mutateRemoteSeries($provider, $target, $collection, $request, $record, $current,
+                    $event, $payload, $data['scope'] ?? 'single');
+                return;
             }
         }
         if ($delete) {
@@ -229,21 +246,125 @@ final class Calendar
             $this->storeColor($provider, $target . $id, null, true);
             return;
         }
+        $saved = $request($resource, $id === '' ? 'POST' : 'PATCH', $payload);
+        $this->saveRemoteColor($provider, $target, $saved['id'] ?? $id, $color);
+    }
+
+    private static function remoteId(string $id): bool
+    {
+        return preg_match('/^[A-Za-z0-9_=+!-]{1,1024}$/D', $id) === 1;
+    }
+
+    private static function remotePayload(bool $google, array $event): array
+    {
+        $allDay = $event['allDay'];
         if ($google) {
             $field = $allDay ? 'date' : 'dateTime';
-            $payload = ['summary' => $title, 'description' => htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
-                'location' => $location, 'start' => [$field => $start], 'end' => [$field => $end]];
+            return ['summary' => $event['title'],
+                'description' => htmlspecialchars($event['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                'location' => $event['location'], 'start' => [$field => $event['start']], 'end' => [$field => $event['end']]];
+        }
+
+        $date = static fn(string $value): array => ['dateTime' => $allDay ? $value . 'T00:00:00' : substr($value, 0, -1),
+            'timeZone' => self::UTC];
+        return ['subject' => $event['title'], 'body' => ['contentType' => 'text', 'content' => $event['description']],
+            'location' => ['displayName' => $event['location']], 'start' => $date($event['start']), 'end' => $date($event['end']),
+            'isAllDay' => $allDay];
+    }
+
+    private function saveRemoteColor(string $provider, string $target, mixed $id, ?string $color): void
+    {
+        if (is_string($id) && self::remoteId($id)) $this->storeColor($provider, $target . $id, $color, false);
+    }
+
+    private function mutateRemoteSeries(string $provider, string $target, string $collection, Closure $request,
+        array $record, array $current, ?array $event, ?array $payload, mixed $scope): void
+    {
+        if (!in_array($scope, ['single', 'future', 'series'], true)) {
+            throw new FileManagerException('Selecione o alcance da alteração.', 400);
+        }
+        $google = $provider === 'google';
+        $masterId = $current['series']['master'];
+        $masterPath = $collection . '/' . rawurlencode($masterId);
+        $master = $request($masterPath);
+        $base = self::normalize($provider, $master);
+        $ownsMaster = $google ? ($master['organizer']['self'] ?? false) : ($master['isOrganizer'] ?? false);
+        if ($base === null || !$ownsMaster || !empty($master['attendees']) || empty($master['recurrence'])) {
+            throw new FileManagerException('O organizador deve alterar esta série na agenda de origem.', 403);
+        }
+        if ($scope === 'single') {
+            $id = $current['id'];
+            $request($collection . '/' . rawurlencode($id), $event === null ? 'DELETE' : 'PATCH', $payload);
+            $this->storeColor($provider, $target . $id, $event['color'] ?? null, $event === null);
+            return;
+        }
+        if ($event !== null && $event['allDay'] !== $base['allDay']) {
+            throw new FileManagerException('Para mudar o tipo do evento, use a agenda de origem.', 400);
+        }
+        if ($scope === 'series') {
+            if ($event === null) {
+                $request($masterPath, 'DELETE');
+                $this->storeColor($provider, $target . $masterId, null, true);
+            } else {
+                unset($payload['start'], $payload['end'], $payload['isAllDay']);
+                if ($event['start'] !== $current['start'] || $event['end'] !== $current['end']) {
+                    $payload += CalendarRemoteSeries::wholeTimes($google, $master, $base, $current, $event);
+                }
+                $request($masterPath, 'PATCH', $payload);
+                $this->saveRemoteColor($provider, $target, $masterId, $event['color']);
+            }
+            return;
+        }
+
+        $original = CalendarRemoteSeries::originalDay($google, $record, $master);
+        $first = $base['allDay'] ? $base['start'] === $original->format('Y-m-d')
+            : strtotime($base['start']) === $original->getTimestamp();
+        if ($event === null) {
+            if ($first) {
+                $request($masterPath, 'DELETE');
+                $this->storeColor($provider, $target . $masterId, null, true);
+            } else {
+                $request($masterPath, 'PATCH', CalendarRemoteSeries::truncate($google, $master, $original, $base['allDay']));
+            }
+            return;
+        }
+
+        $rule = CalendarRemoteSeries::tailRule($google, $master, $original, $base['start']);
+        $payload = array_replace($payload, CalendarRemoteSeries::schedule($google, $event, $rule));
+        if ($first) {
+            $request($masterPath, 'PATCH', $payload);
+            $this->saveRemoteColor($provider, $target, $masterId, $event['color']);
+            return;
+        }
+        $past = CalendarRemoteSeries::truncate($google, $master, $original, $base['allDay']);
+        // Create the tail first so a failed create leaves the original series intact.
+        // A deterministic provider key prevents duplicate tails when retrying the same split.
+        $key = hash('sha256', json_encode([$target, $masterId, $original->format(DATE_ATOM), $payload], JSON_THROW_ON_ERROR));
+        if ($google) {
+            $payload['id'] = $key;
+            try {
+                $saved = $request($collection, 'POST', $payload);
+            } catch (FileManagerException $error) {
+                try {
+                    $saved = $request($collection . '/' . $key);
+                } catch (FileManagerException) {
+                    throw $error;
+                }
+            }
         } else {
-            $date = static fn(string $value): array => ['dateTime' => $allDay ? $value . 'T00:00:00' : substr($value, 0, -1),
-                'timeZone' => self::UTC];
-            $payload = ['subject' => $title, 'body' => ['contentType' => 'text', 'content' => $description],
-                'location' => ['displayName' => $location], 'start' => $date($start), 'end' => $date($end),
-                'isAllDay' => $allDay];
+            $payload['transactionId'] = substr($key, 0, 8) . '-' . substr($key, 8, 4) . '-' . substr($key, 12, 4)
+                . '-' . substr($key, 16, 4) . '-' . substr($key, 20, 12);
+            $saved = $request($collection, 'POST', $payload);
         }
-        $saved = $request($resource, $id === '' ? 'POST' : 'PATCH', $payload);
-        $savedId = $saved['id'] ?? $id;
-        if (is_string($savedId) && $savedId !== '') {
-            $this->storeColor($provider, $target . $savedId, $color, false);
+        if (!is_string($saved['id'] ?? null) || !self::remoteId($saved['id']) || ($saved['status'] ?? '') === 'cancelled'
+            || ($saved['isCancelled'] ?? false)) {
+            throw new FileManagerException('O serviço não confirmou a nova série. A série original foi mantida.', 502);
         }
+        try {
+            $request($masterPath, 'PATCH', $past);
+        } catch (FileManagerException $error) {
+            throw new FileManagerException('A série nova foi criada, mas o serviço não confirmou o encerramento da antiga. Tente novamente com os mesmos dados.', 502);
+        }
+        $this->saveRemoteColor($provider, $target, $saved['id'] ?? null, $event['color']);
     }
 }
