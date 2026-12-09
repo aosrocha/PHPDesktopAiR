@@ -3,12 +3,13 @@ declare(strict_types=1);
 
 final class Calendar
 {
-    private const PROVIDERS = ['google', 'microsoft'];
+    private CalendarAccounts $accounts;
     private const COLORS = ['sky', 'mint', 'sand', 'rose', 'lavender', 'gray'];
     private const UTC = 'UTC';
 
     public function __construct(private PDO $db, private int $owner)
     {
+        $this->accounts = new CalendarAccounts($db, $owner);
         $db->exec('CREATE TABLE IF NOT EXISTS calendar_events (
             user_id BIGINT NOT NULL, id CHAR(32) NOT NULL, title VARCHAR(240) NOT NULL,
             description TEXT NOT NULL, location VARCHAR(240) NOT NULL, start_at VARCHAR(25) NOT NULL,
@@ -20,41 +21,14 @@ final class Calendar
         )');
     }
 
-    private function connection(string $provider): array
-    {
-        $identity = match ($provider) {
-            'google' => new GoogleIdentity($this->db),
-            'microsoft' => new MicrosoftIdentity($this->db),
-            default => throw new FileManagerException('Agenda inválida.', 400),
-        };
-        return [$identity::config(), $identity->linked($this->owner) !== null,
-            new CloudConnection($this->db, $this->owner, $provider, true)];
-    }
-
     public function status(): array
     {
-        $status = [];
-        foreach (self::PROVIDERS as $provider) {
-            [$config, $linked, $connection] = $this->connection($provider);
-            $status[$provider] = ['enabled' => $config !== null, 'linked' => $linked,
-                'connected' => $linked && $config !== null && $connection->status($config) !== null];
-        }
-        return $status;
+        return $this->accounts->status();
     }
 
-    public function authorize(string $provider, string $operation): ?string
+    public function authorize(string $provider, string $operation, string $account): ?string
     {
-        [$config, $linked, $connection] = $this->connection($provider);
-        if ($operation === 'disconnect') {
-            $connection->forget();
-            unset($_SESSION[$provider . 'Flow']);
-            return null;
-        }
-        if ($operation !== 'connect' || !$linked || $config === null) {
-            throw new FileManagerException('Vincule a conta no menu do usuário antes de autorizar a agenda.', 403);
-        }
-        return $provider === 'google' ? GoogleIdentity::begin($config, $this->owner, 'CAL')
-            : MicrosoftIdentity::begin($config, $this->owner, 'CAL');
+        return $this->accounts->authorize($provider, $operation, $account);
     }
 
     private static function datetime(string $value, bool $allDay): string
@@ -90,7 +64,8 @@ final class Calendar
             return $this->withColors($provider, $events);
         }
 
-        $request = $this->remote($provider);
+        $target = $provider;
+        [$provider, $path, $request, $legacy] = $this->accounts->target($target);
         $events = [];
         $google = $provider === 'google';
         // Widen the remote query around midnight to include all-day dates in other time zones.
@@ -100,9 +75,9 @@ final class Calendar
             ? ['timeMin' => $start, 'timeMax' => $end, 'singleEvents' => 'true', 'maxResults' => 250]
             : ['startDateTime' => $start, 'endDateTime' => $end, '$top' => 250,
                 '$select' => 'id,subject,body,location,start,end,isAllDay,type,attendees,isOrganizer,isCancelled'];
-        $next = '/me/calendarView?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        $next = $path . '/calendarView?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
         for ($page = 0; $page < 20; $page++) {
-            $result = $request($google ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : $next);
+            $result = $request($google ? $path . '/events?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : $next);
             foreach ($result[$google ? 'items' : 'value'] ?? [] as $record) {
                 $event = self::normalize($provider, $record);
                 if ($event === null) continue;
@@ -111,11 +86,11 @@ final class Calendar
             }
             if ($google) {
                 $params['pageToken'] = $result['nextPageToken'] ?? '';
-                if ($params['pageToken'] === '') return $this->withColors($provider, $events);
+                if ($params['pageToken'] === '') return $this->withColors($provider, $events, $target, $legacy);
             } else {
                 $next = $result['@odata.nextLink'] ?? '';
-                if ($next === '') return $this->withColors($provider, $events);
-                if (!str_starts_with($next, 'https://graph.microsoft.com/v1.0/me/calendarView?')) {
+                if ($next === '') return $this->withColors($provider, $events, $target, $legacy);
+                if (!CalendarAccounts::graphPage($next, $path . '/calendarView')) {
                     throw new FileManagerException('Paginação inesperada da agenda Outlook.', 502);
                 }
             }
@@ -123,11 +98,12 @@ final class Calendar
         throw new FileManagerException('Há muitos eventos no período. Abra uma semana para consultar.', 502);
     }
 
-    private function withColors(string $provider, array $events): array
+    private function withColors(string $provider, array $events, string $target = '', bool $legacy = false): array
     {
         $colors = [];
-        $keys = array_map(static fn(array $event): string => hash('sha256', $event['id']), $events);
-        foreach (array_chunk(array_unique($keys), 250) as $batch) {
+        $keys = array_map(static fn(array $event): string => hash('sha256', $target . $event['id']), $events);
+        $oldKeys = $legacy ? array_map(static fn(array $event): string => hash('sha256', $event['id']), $events) : [];
+        foreach (array_chunk(array_unique([...$keys, ...$oldKeys]), 250) as $batch) {
             $parameters = implode(',', array_fill(0, count($batch), '?'));
             $query = $this->db->prepare('SELECT event_key, color FROM calendar_event_colors
                 WHERE user_id = ? AND provider = ? AND event_key IN (' . $parameters . ')');
@@ -135,7 +111,8 @@ final class Calendar
             $colors += $query->fetchAll(PDO::FETCH_KEY_PAIR);
         }
         foreach ($events as $index => &$event) {
-            $event['color'] = $colors[$keys[$index]] ?? null;
+            $event['color'] = $colors[$keys[$index]] ?? $colors[$oldKeys[$index] ?? ''] ?? null;
+            $event['agenda'] = $target === '' ? $provider : $target;
         }
         return $events;
     }
@@ -176,23 +153,6 @@ final class Calendar
                     && ($record['organizer']['self'] ?? false) && ($record['eventType'] ?? 'default') === 'default'
                 : ($record['type'] ?? '') === 'singleInstance' && ($record['isOrganizer'] ?? false)),
         ];
-    }
-
-    private function remote(string $provider): Closure
-    {
-        [$config, $linked, $connection] = $this->connection($provider);
-        $auth = $config !== null && $linked ? $connection->access($config) : null;
-        if ($auth === null) throw new FileManagerException('Autorize esta agenda para continuar.', 403);
-        return static function (string $resource, string $method = 'GET', ?array $payload = null) use ($provider, $config, $auth): array {
-            $options = [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $provider === 'microsoft'
-                ? ['Prefer: outlook.timezone="UTC", outlook.body-content-type="text"'] : []];
-            if ($payload !== null) {
-                $options[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json';
-                $options[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_THROW_ON_ERROR);
-            }
-            return $provider === 'google' ? GoogleIdentity::calendar($config, $auth['token'], $resource, $options)
-                : MicrosoftIdentity::graph($config, $auth['token'], $resource, $options);
-        };
     }
 
     public function mutate(string $provider, array $data): void
@@ -236,9 +196,10 @@ final class Calendar
             return;
         }
 
+        $target = $provider;
+        [$provider, $path, $request] = $this->accounts->target($target);
         $google = $provider === 'google';
-        $request = $this->remote($provider);
-        $resource = ($google ? '' : '/me/events') . ($id === '' ? '' : '/' . rawurlencode($id));
+        $resource = $path . '/events' . ($id === '' ? '' : '/' . rawurlencode($id));
         if ($id !== '') {
             $current = self::normalize($provider, $request($resource));
             if (!($current['editable'] ?? false)) {
@@ -247,7 +208,7 @@ final class Calendar
         }
         if ($delete) {
             $request($resource, 'DELETE');
-            $this->storeColor($provider, $id, null, true);
+            $this->storeColor($provider, $target . $id, null, true);
             return;
         }
         if ($google) {
@@ -264,7 +225,7 @@ final class Calendar
         $saved = $request($resource, $id === '' ? 'POST' : 'PATCH', $payload);
         $savedId = $saved['id'] ?? $id;
         if (is_string($savedId) && $savedId !== '') {
-            $this->storeColor($provider, $savedId, $color, false);
+            $this->storeColor($provider, $target . $savedId, $color, false);
         }
     }
 }

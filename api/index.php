@@ -23,6 +23,7 @@ require_once dirname(__DIR__) . '/src/MicrosoftIdentity.php';
 require_once dirname(__DIR__) . '/src/OneDrive.php';
 require_once dirname(__DIR__) . '/src/CloudConnection.php';
 require_once dirname(__DIR__) . '/src/CrossLocationTransfer.php';
+require_once dirname(__DIR__) . '/src/CalendarAccounts.php';
 require_once dirname(__DIR__) . '/src/Calendar.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -226,12 +227,12 @@ try {
             $provider = (string)($data['provider'] ?? 'local');
             $operation = $data['operation'] ?? 'status';
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-                if ($operation === 'list') session_write_close();
+                session_write_close();
                 $result = $operation === 'list'
                     ? ['events' => $calendar->listing($provider, $data)]
-                    : ['providers' => $calendar->status()];
+                    : $calendar->status();
             } elseif (in_array($operation, ['connect', 'disconnect'], true)) {
-                $result = ['url' => $calendar->authorize($provider, $operation)];
+                $result = ['url' => $calendar->authorize($provider, $operation, (string)($data['account'] ?? ''))];
             } else {
                 $calendar->mutate($provider, $data);
                 $result = [];
@@ -297,14 +298,20 @@ try {
                 if ($config === null) throw new FileManagerException('O login com Google ainda não foi configurado.', 404);
                 $profile = GoogleIdentity::complete($config, $userId, $_GET);
                 $google = new GoogleIdentity(Database::connect($DB));
-                if (isset($profile['drive'])) {
+                if ($calendarFlow && isset($profile['drive'])) {
+                    if ($userId === null || $auth->validateSession() !== $userId) {
+                        throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+                    }
+                    (new CalendarAccounts(Database::connect($DB), $userId))->save('google', $profile['drive']);
+                    $_SESSION['googleNotice'] = ['text' => 'Conta de calendário conectada.', 'error' => false];
+                } elseif (isset($profile['drive'])) {
                     if ($userId === null || $auth->validateSession() !== $userId
                         || !$google->matches($userId, $profile['sub'])) {
                         throw new FileManagerException('Autorize o Drive usando a conta Google já vinculada.', 403);
                     }
-                    (new CloudConnection(Database::connect($DB), $userId, 'google', $calendarFlow))->save($profile['drive']);
-                    if (!$calendarFlow) unset($_SESSION['googleDrive']);
-                    $_SESSION['googleNotice'] = ['text' => $calendarFlow ? 'Google Agenda conectado.' : 'Google Drive disponível na raiz virtual.', 'error' => false];
+                    (new CloudConnection(Database::connect($DB), $userId, 'google'))->save($profile['drive']);
+                    unset($_SESSION['googleDrive']);
+                    $_SESSION['googleNotice'] = ['text' => 'Google Drive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     if ($auth->validateSession() !== $userId) {
                         throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
@@ -425,13 +432,19 @@ try {
                 if ($userId !== null && $auth->validateSession() !== $userId) {
                     throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
                 }
-                if (isset($identity['drive'])) {
+                if ($calendarFlow && isset($identity['drive'])) {
+                    if ($userId === null || $auth->validateSession() !== $userId) {
+                        throw new FileManagerException('A sessão expirou. Entre novamente.', 401);
+                    }
+                    (new CalendarAccounts(Database::connect($DB), $userId))->save('microsoft', $identity['drive']);
+                    $_SESSION['microsoftNotice'] = ['text' => 'Conta de calendário conectada.', 'error' => false];
+                } elseif (isset($identity['drive'])) {
                     if ($userId === null || $microsoft->linked($userId) !== $subject) {
                         throw new FileManagerException('Autorize o OneDrive com a conta Microsoft já vinculada.', 403);
                     }
-                    (new CloudConnection(Database::connect($DB), $userId, 'microsoft', $calendarFlow))->save($identity['drive']);
-                    if (!$calendarFlow) unset($_SESSION['oneDrive']);
-                    $_SESSION['microsoftNotice'] = ['text' => $calendarFlow ? 'Calendário do Outlook conectado.' : 'OneDrive disponível na raiz virtual.', 'error' => false];
+                    (new CloudConnection(Database::connect($DB), $userId, 'microsoft'))->save($identity['drive']);
+                    unset($_SESSION['oneDrive']);
+                    $_SESSION['microsoftNotice'] = ['text' => 'OneDrive disponível na raiz virtual.', 'error' => false];
                 } elseif ($userId !== null) {
                     try {
                         $microsoft->link($userId, $subject);

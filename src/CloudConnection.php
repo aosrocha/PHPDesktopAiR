@@ -13,15 +13,19 @@ final class CloudConnection
 {
     private const KEY = __DIR__ . '/../config/cloud-oauth.key';
 
-    public function __construct(private PDO $db, private int $owner, private string $provider, private bool $calendar = false)
+    public function __construct(private PDO $db, private int $owner, private string $provider, private bool $calendar = false, private ?string $account = null)
     {
         if (!in_array($provider, ['google', 'microsoft'], true) || $owner < 1) {
             throw new InvalidArgumentException('Identificador de conexão inválido.');
         }
-        $db->exec('CREATE TABLE IF NOT EXISTS cloud_connections (
-            user_id BIGINT NOT NULL, provider VARCHAR(16) NOT NULL, credentials TEXT NOT NULL,
+        if ($account !== null && (!$calendar || !preg_match('/^[a-f0-9]{64}$/D', $account))) {
+            throw new InvalidArgumentException('Conta de agenda inválida.');
+        }
+        $table = $this->table();
+        $db->exec("CREATE TABLE IF NOT EXISTS $table (
+            user_id BIGINT NOT NULL, provider VARCHAR(80) NOT NULL, credentials TEXT NOT NULL,
             PRIMARY KEY (user_id, provider)
-        )');
+        )");
     }
 
     public function status(array $config): ?array
@@ -32,6 +36,12 @@ final class CloudConnection
             return null;
         }
         return $auth === null ? null : ['access' => $auth['access']];
+    }
+
+    public function calendarAccountId(array $config): ?string
+    {
+        $auth = $this->active($config) ?? $this->recoverCalendar($config);
+        return $auth === null ? null : hash('sha256', $auth['subject']);
     }
 
     public function save(array $auth): void
@@ -94,7 +104,7 @@ final class CloudConnection
 
     private function active(array $config, bool $misplacedCalendar = false): ?array
     {
-        $st = $this->db->prepare('SELECT credentials FROM cloud_connections WHERE user_id = ? AND provider = ?');
+        $st = $this->db->prepare('SELECT credentials FROM ' . $this->table() . ' WHERE user_id = ? AND provider = ?');
         $st->execute([$this->owner, $this->slot()]);
         $stored = $st->fetchColumn();
         if ($stored === false) return null;
@@ -113,7 +123,7 @@ final class CloudConnection
 
     private function recoverCalendar(array $config): ?array
     {
-        if (!$this->calendar) return null;
+        if (!$this->calendar || $this->account !== null) return null;
         $drive = new self($this->db, $this->owner, $this->provider);
         if ($drive->active($config, true) === null) return null;
 
@@ -139,6 +149,7 @@ final class CloudConnection
 
     private function linked(string $subject): bool
     {
+        if ($this->account !== null) return hash_equals($this->account, hash('sha256', $subject));
         return $this->provider === 'google'
             ? (new GoogleIdentity($this->db))->matches($this->owner, $subject)
             : (new MicrosoftIdentity($this->db))->linked($this->owner) === $subject;
@@ -146,7 +157,7 @@ final class CloudConnection
 
     private function delete(): void
     {
-        $this->db->prepare('DELETE FROM cloud_connections WHERE user_id = ? AND provider = ?')
+        $this->db->prepare('DELETE FROM ' . $this->table() . ' WHERE user_id = ? AND provider = ?')
             ->execute([$this->owner, $this->slot()]);
     }
 
@@ -162,7 +173,7 @@ final class CloudConnection
         $cipher = openssl_encrypt(json_encode($auth, JSON_THROW_ON_ERROR), 'aes-256-gcm', $key,
             OPENSSL_RAW_DATA, $nonce, $tag, $this->storageId());
         if ($cipher === false) throw new FileManagerException('Não foi possível proteger a conexão.', 503);
-        $this->db->prepare('REPLACE INTO cloud_connections (user_id, provider, credentials) VALUES (?, ?, ?)')
+        $this->db->prepare('REPLACE INTO ' . $this->table() . ' (user_id, provider, credentials) VALUES (?, ?, ?)')
             ->execute([$this->owner, $this->slot(), base64_encode($nonce . $tag . $cipher)]);
     }
 
@@ -181,8 +192,23 @@ final class CloudConnection
         return $auth;
     }
 
+    private function table(): string
+    {
+        return $this->account === null ? 'cloud_connections' : 'calendar_accounts';
+    }
+
+    public static function calendarAccounts(PDO $db, int $owner, string $provider): array
+    {
+        $prototype = new self($db, $owner, $provider, true, str_repeat('0', 64));
+        $query = $db->prepare('SELECT provider FROM ' . $prototype->table() . ' WHERE user_id = ? AND provider LIKE ? ORDER BY provider');
+        $query->execute([$owner, $provider . '-%']);
+        return array_map(static fn(string $slot): string => substr($slot, strlen($provider) + 1),
+            $query->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     private function slot(): string
     {
+        if ($this->account !== null) return $this->provider . '-' . $this->account;
         return $this->provider . ($this->calendar ? '-cal' : '');
     }
 

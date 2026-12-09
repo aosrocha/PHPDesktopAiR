@@ -18,7 +18,13 @@ const CalendarApp = (() => {
       return;
     }
 
-    const names = { local: 'Minha agenda', google: 'Google Agenda', microsoft: 'Outlook' };
+    const services = { google: 'Google Agenda', microsoft: 'Outlook' };
+    const names = { local: 'Minha agenda' };
+    const agendas = new Map();
+    const knownAgendas = new Set(['local']);
+    const agendaId = event => event.agenda ?? event.provider;
+    const agendaName = event => names[agendaId(event)] || services[event.provider] || names.local;
+    const canEdit = event => event.editable && agendas.get(agendaId(event))?.writable !== false;
     const colors = {
       sky: 'Azul', mint: 'Verde', sand: 'Amarelo', rose: 'Rosa', lavender: 'Lilás', gray: 'Cinza',
     };
@@ -139,6 +145,7 @@ const CalendarApp = (() => {
     const halfHour = 30 * 60 * 1000;
     let slotSelection = null;
     let providers = {};
+    let accounts = [];
     let generation = 0;
     let events = [];
     let editing = null;
@@ -151,7 +158,8 @@ const CalendarApp = (() => {
     const localInput = date => `${dateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
     const isoDay = date => new Date(date + 'T12:00:00');
     const post = data => api('calendar', { method: 'POST', data });
-    const destinations = () => Object.keys(names).filter(name => name === 'local' || providers[name]?.connected);
+    const destinations = () => ['local', ...[...agendas.values()].filter(agenda => agenda.writable).map(agenda => agenda.id)];
+    const canCopy = event => destinations().some(destination => destination !== agendaId(event));
 
     function range() {
       const view = get('[data-view]').value;
@@ -416,7 +424,7 @@ const CalendarApp = (() => {
 
     function groupDailyEvents(events) {
       const groups = new Map();
-      const order = Object.keys(names);
+      const order = ['local', ...Object.keys(services)];
       for (const event of events) {
         const key = JSON.stringify([event.title.trim().normalize(), event.start, event.end]);
         if (!groups.has(key)) groups.set(key, []);
@@ -431,7 +439,7 @@ const CalendarApp = (() => {
       const color = group.find(event => Object.hasOwn(colors, event.color))?.color;
       if (color) button.dataset.eventColor = color;
       button.classList.add('calendar-daily-entry');
-      button.title = `${group[0].title} · ${sources.map(source => names[source]).join(', ')}`;
+      button.title = `${group[0].title} · ${[...new Set(group.map(agendaName))].join(', ')}`;
       const stripes = document.createElement('span');
       stripes.className = 'calendar-event-stripes';
       stripes.setAttribute('aria-hidden', 'true');
@@ -443,9 +451,9 @@ const CalendarApp = (() => {
       button.prepend(stripes);
       if (group.length > 1) {
         const actions = () => group.map((event, index) => {
-          const duplicates = group.filter(other => other.provider === event.provider).length;
-          const label = duplicates > 1 ? `${names[event.provider]} · ${index + 1}` : names[event.provider];
-          return [event.editable ? 'edit' : 'details', label, () => edit(event, day)];
+          const duplicates = group.filter(other => agendaId(other) === agendaId(event)).length;
+          const label = duplicates > 1 ? `${agendaName(event)} · ${index + 1}` : agendaName(event);
+          return [canEdit(event) ? 'edit' : 'details', label, () => edit(event, day)];
         });
         button.setAttribute('aria-label', button.title);
         bindMenu(button, button, actions);
@@ -520,7 +528,7 @@ const CalendarApp = (() => {
 
     function eventsOn(day) {
       const next = step(day, 1);
-      return events.filter(event => visible.has(event.provider) && (event.allDay
+      return events.filter(event => visible.has(agendaId(event)) && (event.allDay
         ? event.start < dateKey(next) && event.end > dateKey(day)
         : event.start < utc(next) && event.end > utc(day)));
     }
@@ -544,16 +552,16 @@ const CalendarApp = (() => {
       const eventStart = event.allDay ? null : new Date(event.start);
       button.textContent = eventStart && dateKey(eventStart) === dateKey(day)
         ? `${time.format(eventStart)}  ${event.title}` : event.title;
-      button.title = `${event.title} · ${names[event.provider]}`;
+      button.title = `${event.title} · ${agendaName(event)}`;
       button.onclick = () => edit(event, day);
       bindMenu(button, button, () => {
-        const actions = [[event.editable ? 'edit' : 'details',
-          event.editable ? 'Editar evento' : 'Ver detalhes', () => edit(event, day)]];
-        if (destinations().length > 1) actions.push(['copy', 'Copiar para outra agenda', () => {
+        const actions = [[canEdit(event) ? 'edit' : 'details',
+          canEdit(event) ? 'Editar evento' : 'Ver detalhes', () => edit(event, day)]];
+        if (canCopy(event)) actions.push(['copy', 'Copiar para outra agenda', () => {
           edit(event, day);
           startCopy();
         }]);
-        if (event.editable) actions.push(['delete', 'Excluir evento', () => removeEvent(event)]);
+        if (canEdit(event)) actions.push(['delete', 'Excluir evento', () => removeEvent(event)]);
         return actions;
       });
       return button;
@@ -571,50 +579,90 @@ const CalendarApp = (() => {
       }
     }
 
-    function paintSources() {
-      sourceList.replaceChildren(...Object.entries(names).map(([name, label]) => {
-        const row = document.createElement('div');
-        row.className = 'calendar-source';
-        const source = document.createElement('label');
-        source.className = `calendar-${name}`;
-        const tick = document.createElement('input');
-        tick.type = 'checkbox';
-        tick.disabled = !destinations().includes(name);
-        tick.checked = !tick.disabled && visible.has(name);
-        tick.onchange = () => {
-          if (tick.checked) visible.add(name);
-          else visible.delete(name);
+    function sourceCheckbox(id, provider, label, writable = true) {
+      const source = document.createElement('label');
+      source.className = `calendar-${provider} calendar-source-toggle`;
+      const tick = document.createElement('input');
+      tick.type = 'checkbox';
+      tick.checked = visible.has(id);
+      tick.onchange = () => {
+        if (tick.checked) {
+          visible.add(id);
+          load();
+        } else {
+          visible.delete(id);
           paint();
-        };
-        source.append(tick, label);
-        row.append(source);
-        if (name === 'local') return row;
-
-        const state = providers[name];
-        if (!state?.enabled || !state.linked) {
-          const help = document.createElement('small');
-          help.textContent = !state?.enabled ? 'Configuração OAuth indisponível' : 'Vincule a conta no menu do usuário';
-          row.append(help);
-          return row;
         }
-        const connect = document.createElement('button');
-        connect.type = 'button';
-        connect.className = 'btn';
-        connect.textContent = state.connected ? 'Desconectar' : 'Conectar';
-        connect.setAttribute('aria-label', `${connect.textContent} ${label}`);
-        connect.onclick = async () => {
-          connect.disabled = true;
-          try {
-            const { url } = await post({ provider: name, operation: state.connected ? 'disconnect' : 'connect' });
-            if (url) location.assign(url);
-            else await initialize();
-          } catch (error) {
-            status.textContent = error.message;
-            connect.disabled = false;
+      };
+      const name = document.createElement('span');
+      name.textContent = label;
+      source.append(tick, name);
+      if (!writable) {
+        const mode = document.createElement('small');
+        mode.textContent = 'Só leitura';
+        source.append(mode);
+      }
+      return source;
+    }
+
+    function sourceAction(label, provider, operation, account = '') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = label;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const { url } = await post({ provider, operation, account });
+          if (url) location.assign(url);
+          else await initialize();
+        } catch (error) {
+          status.textContent = error.message;
+          button.disabled = false;
+        }
+      };
+      return button;
+    }
+
+    function paintSources() {
+      const local = document.createElement('div');
+      local.className = 'calendar-source';
+      local.append(sourceCheckbox('local', 'local', names.local));
+      sourceList.replaceChildren(local, ...Object.entries(services).map(([provider, service]) => {
+        const section = document.createElement('section');
+        section.className = 'calendar-source calendar-provider';
+        const heading = document.createElement('h3');
+        heading.textContent = service;
+        section.append(heading);
+        if (providers[provider]?.enabled) {
+          section.append(sourceAction(`Conectar conta ${service}`, provider, 'connect'));
+        }
+        if (providers[provider]?.error) {
+          const message = document.createElement('small');
+          message.textContent = providers[provider].error;
+          section.append(message);
+        }
+        for (const account of accounts.filter(entry => entry.provider === provider)) {
+          const group = document.createElement('div');
+          group.className = 'calendar-account';
+          const label = document.createElement('strong');
+          label.textContent = account.label;
+          group.append(label);
+          for (const agenda of agendas.values()) {
+            if (agenda.account === account.id && agenda.provider === provider) {
+              group.append(sourceCheckbox(agenda.id, provider, agenda.name, agenda.writable));
+            }
           }
-        };
-        row.append(connect);
-        return row;
+          if (account.notice) {
+            const notice = document.createElement('small');
+            notice.textContent = account.notice;
+            group.append(notice);
+          }
+          group.append(sourceAction('Desconectar', provider, 'disconnect', account.id));
+          group.lastElementChild.setAttribute('aria-label', `Desconectar ${account.label} (${service})`);
+          section.append(group);
+        }
+        return section;
       }));
     }
 
@@ -625,8 +673,11 @@ const CalendarApp = (() => {
       paint();
       status.textContent = 'Carregando eventos…';
       const failures = [];
-      let pending = destinations().length;
-      await Promise.all(destinations().map(async provider => {
+      const selected = [...visible].filter(id => Object.hasOwn(names, id));
+      let pending = selected.length;
+      if (!pending) status.textContent = '';
+      let next = 0;
+      async function loadSource(provider) {
         try {
           const query = new URLSearchParams({ action: 'calendar', operation: 'list', provider,
             first: dateKey(first), last: dateKey(last), from: utc(first), to: utc(last) });
@@ -645,12 +696,27 @@ const CalendarApp = (() => {
             paint();
           }
         }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, selected.length) }, async () => {
+        while (next < selected.length && generation === request) await loadSource(selected[next++]);
       }));
     }
 
     async function initialize() {
       try {
-        ({ providers } = await api('calendar'));
+        const catalog = await api('calendar');
+        ({ providers, accounts } = catalog);
+        for (const id of agendas.keys()) delete names[id];
+        agendas.clear();
+        for (const agenda of catalog.calendars) {
+          agendas.set(agenda.id, agenda);
+          const account = accounts.find(entry => entry.id === agenda.account && entry.provider === agenda.provider);
+          names[agenda.id] = `${agenda.name} · ${account?.label || services[agenda.provider]}`;
+          if (!knownAgendas.has(agenda.id)) {
+            knownAgendas.add(agenda.id);
+            visible.add(agenda.id);
+          }
+        }
         paintSources();
         await load();
       } catch (error) {
@@ -709,11 +775,12 @@ const CalendarApp = (() => {
       copying = false;
       form.reset();
       setAgendaChoices(!event);
-      const source = event?.provider || 'local';
-      fields.provider.replaceChildren(...destinations().map(value => new Option(names[value], value)));
+      const source = event ? agendaId(event) : 'local';
+      const editOptions = event ? [source] : destinations();
+      fields.provider.replaceChildren(...editOptions.map(value => new Option(names[value], value)));
       fields.provider.value = source;
       fields.provider.disabled = !!event;
-      const locked = !!event && !event.editable;
+      const locked = !!event && !canEdit(event);
       for (const name of ['title', 'description', 'location', 'allDay', 'start', 'end']) {
         fields[name].disabled = locked;
         fields[name].readOnly = false;
@@ -736,7 +803,7 @@ const CalendarApp = (() => {
       get('[data-event-heading]').textContent = event ? 'Evento' : 'Novo evento';
       get('[data-event-status]').textContent = locked ? 'Edite este evento na agenda de origem.' : '';
       get('[data-delete]').hidden = !event || locked;
-      get('[data-copy]').hidden = !event || destinations().length < 2;
+      get('[data-copy]').hidden = !event || !canCopy(event);
       get('[data-save]').hidden = locked;
       dialog.showModal();
     }
@@ -750,7 +817,7 @@ const CalendarApp = (() => {
 
     function startCopy() {
       copying = true;
-      fields.provider.replaceChildren(...destinations().filter(name => name !== editing.provider)
+      fields.provider.replaceChildren(...destinations().filter(name => name !== agendaId(editing))
         .map(name => new Option(names[name], name)));
       for (const field of fields) field.disabled = false;
       get('[data-delete]').hidden = get('[data-copy]').hidden = true;
@@ -839,8 +906,8 @@ const CalendarApp = (() => {
     };
 
     function removeEvent(event) {
-      if (!windowState.saving && event.editable && confirm('Excluir este evento da agenda?')) {
-        submit({ operation: 'delete', provider: event.provider, id: event.id });
+      if (!windowState.saving && canEdit(event) && confirm('Excluir este evento da agenda?')) {
+        submit({ operation: 'delete', provider: agendaId(event), id: event.id });
       }
     }
     get('[data-delete]').onclick = () => removeEvent(editing);

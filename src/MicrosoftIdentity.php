@@ -97,7 +97,8 @@ final class MicrosoftIdentity
         if (!is_string($token) || !preg_match('#^[A-Za-z0-9._~+/-]+=*$#D', $token)) {
             throw new FileManagerException('A Microsoft não confirmou a conta.', 502);
         }
-        $profile = self::graph($config, $token, '/me?%24select=id');
+        $profile = self::graph($config, $token, $flow['drive'] === 'CAL'
+            ? '/me?%24select=id,displayName,mail,userPrincipalName' : '/me?%24select=id');
         $subject = $profile['id'] ?? null;
         if (!is_string($subject) || !preg_match('/^[A-Za-z0-9_.!-]{1,128}$/D', $subject)) {
             throw new FileManagerException('A Microsoft não retornou um identificador de conta válido.', 502);
@@ -114,6 +115,7 @@ final class MicrosoftIdentity
             }
             $result['drive'] = ['owner' => $owner, 'subject' => $subject, 'token' => $token,
                 'access' => $flow['drive'],
+                'label' => (string)(($profile['mail'] ?? '') ?: ($profile['userPrincipalName'] ?? '') ?: ($profile['displayName'] ?? 'Outlook')),
                 'client' => $config['client_id'],
                 'authority' => $config['authority'],
                 'refresh' => $tokens['refresh_token'] ?? null,

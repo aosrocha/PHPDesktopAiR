@@ -643,9 +643,11 @@ O código do ZIZIYI é publicado sob AGPL-3.0. A personalização da integraçã
 
 Abra **Aplicativos → Calendário**. A agenda **Minha agenda** é privada e salva no banco já configurado do PHPFileMan (SQLite ou MySQL). A tabela é criada no primeiro acesso.
 
-Para reunir as agendas principais do Google e do Outlook na mesma tela, vincule as contas no menu do usuário e use **Conectar** ao lado de cada agenda. A autorização do calendário é separada daquela usada pelo Drive e pelo OneDrive. Os retornos OAuth continuam usando as URLs existentes em `config/google.local.php` e `config/microsoft.local.php`.
+No painel **Agendas**, use **Conectar conta Google Agenda** ou **Conectar conta Outlook** e escolha a conta no provedor. Repita o processo para cada conta adicional. As agendas aparecem sob o nome da conta, com filtros independentes. Agendas somente leitura ficam disponíveis para consulta. Os destinos de um novo evento incluem as agendas que aceitam gravação.
 
-- Ative a **Google Calendar API** no mesmo projeto do login Google e inclua `https://www.googleapis.com/auth/calendar.events` no consentimento OAuth. Se o projeto estiver em modo de teste, use uma conta da lista de usuários de teste.
+As autorizações do calendário são separadas do login, do Drive e do OneDrive. Os retornos OAuth continuam usando as URLs existentes em `config/google.local.php` e `config/microsoft.local.php`. As conexões anteriores são reconhecidas. Para listar calendários secundários de uma conexão Google antiga, reconecte a mesma conta pelo painel **Agendas**.
+
+- Ative a **Google Calendar API** no mesmo projeto do login Google e inclua `https://www.googleapis.com/auth/calendar.events` e `https://www.googleapis.com/auth/calendar.calendarlist.readonly` no consentimento OAuth. Se o projeto estiver em modo de teste, inclua cada conta que será conectada na lista de usuários de teste.
 - Nas permissões do aplicativo Microsoft Entra, acrescente a permissão **delegada** `Calendars.ReadWrite` do Microsoft Graph. Conceda o acesso conforme a política da sua conta.
 
 Use **Copiar para outra agenda** para criar um evento independente no destino. Alterações futuras na origem e na cópia são independentes. Recorrências, convites e eventos especiais podem ser consultados, e suas alterações são feitas na agenda de origem.

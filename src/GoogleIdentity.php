@@ -40,7 +40,7 @@ final class GoogleIdentity
     public static function begin(array $config, ?int $owner, ?string $drive = null): string
     {
         $scope = match ($drive) {
-            'CAL' => ' https://www.googleapis.com/auth/calendar.events',
+            'CAL' => ' email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
             'RO' => ' https://www.googleapis.com/auth/drive.readonly',
             'RW' => ' https://www.googleapis.com/auth/drive',
             default => '',
@@ -110,6 +110,8 @@ final class GoogleIdentity
                 'owner' => $owner,
                 'subject' => $profile['sub'],
                 'access' => $flow['drive'],
+                'calendarList' => in_array('https://www.googleapis.com/auth/calendar.calendarlist.readonly', $scopes, true),
+                'label' => (string)($profile['email'] ?? $profile['name'] ?? 'Google'),
             ];
         }
         return $identity;
@@ -171,7 +173,7 @@ final class GoogleIdentity
     {
         $options[CURLOPT_HTTPHEADER] = ['Authorization: Bearer ' . $token,
             ...($options[CURLOPT_HTTPHEADER] ?? [])];
-        return self::request('https://www.googleapis.com/calendar/v3/calendars/primary/events' . $resource,
+        return self::request('https://www.googleapis.com/calendar/v3' . $resource,
             'Agenda', self::tlsOptions($config) + $options);
     }
 
