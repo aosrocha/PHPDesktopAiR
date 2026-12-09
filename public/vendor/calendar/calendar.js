@@ -35,8 +35,10 @@ const CalendarApp = (() => {
       <div class="calendar-layout">
         <aside class="calendar-sidebar">
           <button class="btn primary" type="button" data-new>${calendarIcon('add')} Novo evento</button>
-          <h2>Agendas</h2>
-          <div data-sources></div>
+          <details class="calendar-sources">
+            <summary class="btn">Agendas</summary>
+            <div data-sources></div>
+          </details>
         </aside>
         <main class="calendar-main">
           <div class="calendar-controls">
@@ -53,6 +55,13 @@ const CalendarApp = (() => {
           <div class="calendar-scroll">
             <div class="calendar-weekdays" data-weekdays></div>
             <div class="calendar-grid" data-grid></div>
+            <section class="calendar-day-agenda" aria-labelledby="calendar-day-heading">
+              <header>
+                <h3 id="calendar-day-heading"></h3>
+                <button type="button" class="btn" data-day-actions aria-label="Ações do dia">⋯</button>
+              </header>
+              <div data-day-events></div>
+            </section>
           </div>
         </main>
       </div>
@@ -86,6 +95,10 @@ const CalendarApp = (() => {
     const grid = get('[data-grid]');
     const status = get('[data-status]');
     const sourceList = get('[data-sources]');
+    const compact = matchMedia('(max-width: 820px), (max-height: 520px)');
+    const mobile = matchMedia('(max-width: 600px)');
+    const sources = get('.calendar-sources');
+    sources.open = !compact.matches;
     const dialog = get('dialog');
     const menu = get('.calendar-context');
     let menuAnchor = null;
@@ -98,6 +111,7 @@ const CalendarApp = (() => {
     const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const longDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' });
     let anchor = new Date();
+    let selectedDay = anchor;
     let providers = {};
     let generation = 0;
     let events = [];
@@ -117,7 +131,8 @@ const CalendarApp = (() => {
       const month = get('[data-view]').value === 'month';
       const initial = month ? new Date(anchor.getFullYear(), anchor.getMonth(), 1) : anchor;
       const first = step(initial, -((initial.getDay() + 6) % 7));
-      const count = month ? 42 : 7;
+      const nextMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
+      const count = month ? Math.ceil(((initial.getDay() + 6) % 7 + step(nextMonth, -1).getDate()) / 7) * 7 : 7;
       return { month, first, count, last: step(first, count) };
     }
 
@@ -206,11 +221,13 @@ const CalendarApp = (() => {
         label.textContent = weekday.format(step(first, index));
         return label;
       }));
+      grid.style.setProperty('--calendar-weeks', count / 7);
       grid.classList.toggle('calendar-week', !month);
+      if (selectedDay < first || selectedDay >= last) selectedDay = anchor;
       grid.replaceChildren(...Array.from({ length: count }, (_, index) => {
         const day = step(first, index);
         const today = dateKey(day);
-        const tomorrow = dateKey(step(day, 1));
+        const entries = eventsOn(day);
         const cell = document.createElement('section');
         cell.className = 'calendar-day';
         cell.classList.toggle('calendar-outside', month && day.getMonth() !== anchor.getMonth());
@@ -219,48 +236,86 @@ const CalendarApp = (() => {
         dateButton.className = 'calendar-date';
         dateButton.type = 'button';
         dateButton.textContent = day.getDate();
-        dateButton.setAttribute('aria-label', `Novo evento em ${longDate.format(day)}`);
-        dateButton.onclick = () => edit(null, day);
+          dateButton.classList.toggle('calendar-has-events', entries.length > 0);
+        dateButton.setAttribute('aria-label', mobile.matches
+          ? `${longDate.format(day)} · ${entries.length} ${entries.length === 1 ? 'evento' : 'eventos'}`
+          : `Novo evento em ${longDate.format(day)}`);
+        if (mobile.matches) dateButton.setAttribute('aria-pressed', String(today === dateKey(selectedDay)));
+        dateButton.onclick = () => {
+          if (!mobile.matches) {
+            edit(null, day);
+            return;
+          }
+          grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+          dateButton.setAttribute('aria-pressed', 'true');
+          selectedDay = day;
+          paintDayAgenda();
+        };
         cell.append(dateButton);
-        bindMenu(cell, dateButton, () => {
-          const actions = [
-            ['add', 'Novo evento', () => edit(null, day)],
-            ['calendar', 'Novo evento de dia inteiro', () => edit(null, day, true)],
-          ];
-          if (month) actions.push(['week', 'Abrir semana', () => {
-            anchor = day;
-            get('[data-view]').value = 'week';
-            load();
-          }]);
-          return actions;
-        });
-        for (const event of events) {
-          const start = event.allDay ? event.start : utc(day);
-          const end = event.allDay ? event.end : utc(step(day, 1));
-          if (!visible.has(event.provider) || (event.allDay
-            ? start >= tomorrow || end <= today : event.start >= end || event.end <= start)) continue;
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = `calendar-entry calendar-${event.provider}`;
-          const eventStart = event.allDay ? null : new Date(event.start);
-          button.textContent = eventStart && dateKey(eventStart) === today
-            ? `${time.format(eventStart)}  ${event.title}` : event.title;
-          button.title = `${event.title} · ${names[event.provider]}`;
-          button.onclick = () => edit(event, day);
-          bindMenu(button, button, () => {
-            const actions = [[event.editable ? 'edit' : 'details',
-              event.editable ? 'Editar evento' : 'Ver detalhes', () => edit(event, day)]];
-            if (destinations().length > 1) actions.push(['copy', 'Copiar para outra agenda', () => {
-              edit(event, day);
-              startCopy();
-            }]);
-            if (event.editable) actions.push(['delete', 'Excluir evento', () => removeEvent(event)]);
-            return actions;
-          });
-          cell.append(button);
+        bindMenu(cell, dateButton, () => dayActions(day));
+        if (!mobile.matches && entries.length) {
+          const list = document.createElement('div');
+          list.className = 'calendar-cell-events';
+          list.append(...entries.map(event => eventButton(event, day)));
+          cell.append(list);
         }
         return cell;
       }));
+      if (mobile.matches) paintDayAgenda();
+    }
+
+    function eventsOn(day) {
+      const next = step(day, 1);
+      return events.filter(event => visible.has(event.provider) && (event.allDay
+        ? event.start < dateKey(next) && event.end > dateKey(day)
+        : event.start < utc(next) && event.end > utc(day)));
+    }
+
+    function dayActions(day) {
+      const actions = [
+        ['add', 'Novo evento', () => edit(null, day)],
+        ['calendar', 'Novo evento de dia inteiro', () => edit(null, day, true)],
+      ];
+      if (range().month) actions.push(['week', 'Abrir semana', () => {
+        selectedDay = anchor = day;
+        get('[data-view]').value = 'week';
+        load();
+      }]);
+      return actions;
+    }
+
+    function eventButton(event, day) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `calendar-entry calendar-${event.provider}`;
+      const eventStart = event.allDay ? null : new Date(event.start);
+      button.textContent = eventStart && dateKey(eventStart) === dateKey(day)
+        ? `${time.format(eventStart)}  ${event.title}` : event.title;
+      button.title = `${event.title} · ${names[event.provider]}`;
+      button.onclick = () => edit(event, day);
+      bindMenu(button, button, () => {
+        const actions = [[event.editable ? 'edit' : 'details',
+          event.editable ? 'Editar evento' : 'Ver detalhes', () => edit(event, day)]];
+        if (destinations().length > 1) actions.push(['copy', 'Copiar para outra agenda', () => {
+          edit(event, day);
+          startCopy();
+        }]);
+        if (event.editable) actions.push(['delete', 'Excluir evento', () => removeEvent(event)]);
+        return actions;
+      });
+      return button;
+    }
+
+    function paintDayAgenda() {
+      get('#calendar-day-heading').textContent = longDate.format(selectedDay);
+      const list = get('[data-day-events]');
+      const entries = eventsOn(selectedDay);
+      list.replaceChildren(...entries.map(event => eventButton(event, selectedDay)));
+      if (!entries.length) {
+        const empty = document.createElement('p');
+        empty.textContent = 'Sem eventos neste dia.';
+        list.append(empty);
+      }
     }
 
     function paintSources() {
@@ -446,16 +501,30 @@ const CalendarApp = (() => {
     get('[data-delete]').onclick = () => removeEvent(editing);
     dialog.oncancel = event => { if (windowState.saving) event.preventDefault(); };
     get('[data-cancel]').onclick = () => dialog.close();
-    get('[data-new]').onclick = () => edit(null, anchor);
-    get('[data-today]').onclick = () => { anchor = new Date(); load(); };
+    const dayMenu = get('[data-day-actions]');
+    bindMenu(dayMenu, dayMenu, () => dayActions(selectedDay));
+    dayMenu.onclick = event => showMenu(event, dayMenu, dayActions(selectedDay));
+    get('[data-new]').onclick = () => edit(null, mobile.matches ? selectedDay : anchor);
+    get('[data-today]').onclick = () => { selectedDay = anchor = new Date(); load(); };
     get('[data-reload]').onclick = initialize;
-    get('[data-view]').onchange = load;
+    get('[data-view]').onchange = () => {
+      if (mobile.matches) anchor = selectedDay;
+      load();
+    };
     for (const [selector, direction] of [['[data-prev]', -1], ['[data-next]', 1]]) {
       get(selector).onclick = () => {
         anchor = range().month ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1) : step(anchor, 7 * direction);
+        selectedDay = anchor;
         load();
       };
     }
+    const resizeSources = () => { sources.open = !compact.matches; };
+    compact.addEventListener('change', resizeSources);
+    mobile.addEventListener('change', paint);
+    windowState.onClose = () => {
+      compact.removeEventListener('change', resizeSources);
+      mobile.removeEventListener('change', paint);
+    };
     paint();
     initialize();
   }
