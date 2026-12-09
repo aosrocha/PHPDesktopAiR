@@ -336,7 +336,7 @@ final class MailApp
         $draftId=empty($data['draftId']) ? null : self::id($data['draftId']);
         $previous=$draftId===null ? null : $this->submitted($draftId);
         if ($previous!==null) return $previous;
-        $batch=bin2hex(random_bytes(16));
+        $batch=$draftId ?? bin2hex(random_bytes(16));
         $items=[];
         if ($csv!=='') {
             $volume = 0;
@@ -391,6 +391,25 @@ final class MailApp
         return count($items);
     }
 
+    private function sendNow(array $data): array
+    {
+        $batch=self::id($data['draftId'] ?? null);
+        $data['sendAt']=null;
+        $queued=$this->enqueue($data);
+        // The browser and scheduled worker share the same SMTP claim and rate limits.
+        $this->work(1,$batch);
+        $query=$this->db->prepare('SELECT state,COUNT(*) AS total,MAX(error) AS error FROM mail_jobs
+            WHERE owner_id=? AND batch_id=? GROUP BY state');
+        $query->execute([$this->owner,$batch]);
+        $states=[];
+        $error=null;
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $states[$row['state']]=(int)$row['total'];
+            if ($row['state']==='failed') $error=$row['error'];
+        }
+        return compact('queued','states','error');
+    }
+
     private function cleanupExtras(int $owner, ?string $batch = null): void
     {
         $filter = $batch === null ? '' : ' AND batch_id=?';
@@ -400,17 +419,20 @@ final class MailApp
         $query->execute($batch === null ? [$owner] : [$owner,$batch]);
     }
 
-    public function work(int $limit=3): int
+    public function work(int $limit=3, ?string $batch=null): int
     {
         $file=@fopen(dirname(self::KEY).'/mail-queue.lock','c');
         if ($file===false) throw new FileManagerException('Falha ao abrir a fila de e-mail.',503);
         try {
             if (!flock($file,LOCK_EX|LOCK_NB)) return 0;
             $where=$this->owner>0 ? ' AND owner_id=?' : '';
+            if ($batch!==null) $where.=' AND batch_id=?';
             $query=$this->db->prepare("SELECT * FROM mail_jobs WHERE state='pending' AND send_after<=?$where
                 AND owner_id IN (SELECT u.id FROM users u LEFT JOIN user_status s ON s.user_id=u.id WHERE s.deleted_at IS NULL)
                 ORDER BY send_after,id LIMIT 100");
-            $query->execute($this->owner>0 ? [time(),$this->owner] : [time()]);
+            $parameters=$this->owner>0 ? [time(),$this->owner] : [time()];
+            if ($batch!==null) $parameters[]=$batch;
+            $query->execute($parameters);
             $rows=$query->fetchAll(PDO::FETCH_ASSOC);
             $recent=$this->db->prepare('SELECT COUNT(*) FROM mail_jobs WHERE owner_id=? AND account_id=? AND attempted>?');
             $recentBatch=$this->db->prepare('SELECT COUNT(*) FROM mail_jobs WHERE owner_id=? AND batch_id=? AND attempted>?');
@@ -546,6 +568,7 @@ final class MailApp
             case 'saveDraft': $this->saveDraft($data); break;
             case 'deleteDraft': $this->deleteDraft((string)($data['id'] ?? '')); break;
             case 'enqueue': return ['queued'=>$this->enqueue($data)];
+            case 'sendNow': return $this->sendNow($data);
             case 'work': return ['processed'=>$this->work(2)];
             case 'cancel':
                 $this->db->prepare("UPDATE mail_jobs SET state='canceled' WHERE owner_id=? AND id=? AND state='pending'")

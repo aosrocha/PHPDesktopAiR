@@ -395,7 +395,7 @@ const MailAppUI = (() => {
           <p data-feedback role="status"></p>
           <div class="mail-dialog-actions">
             <button class="btn" type="button" data-close>Fechar</button>
-            <button class="btn primary" type="submit">Colocar na fila</button>
+            <button class="btn primary" type="submit" data-send-message>Enviar agora</button>
           </div>
         </form>
       </dialog>
@@ -865,6 +865,12 @@ const MailAppUI = (() => {
       composeForm.elements.signature.replaceChildren(new Option('Sem assinatura',''),
         ...snippets.filter(item=>item.kind==='signature'&&item.account_id===account).map(item=>new Option(item.label,item.id)));
     }
+    const scheduleField=composeForm.elements.schedule;
+    function updateSendLabel(){
+      get('[data-send-message]').textContent=scheduleField.value?'Agendar envio':'Enviar agora';
+    }
+    scheduleField.addEventListener('input',updateSendLabel);
+    scheduleField.addEventListener('change',updateSendLabel);
     function csvMode(){
       const hasCsv=!!csv;
       get('[data-recipient]').hidden=hasCsv;
@@ -1102,7 +1108,8 @@ const MailAppUI = (() => {
       composeForm.elements.subject.value=reply.subject || '';
       signatures();
       composeForm.elements.signature.value=reply.signature || '';
-      composeForm.elements.schedule.value=reply.schedule || '';
+      scheduleField.value=reply.schedule || '';
+      updateSendLabel();
       composeForm.elements.rate.value=reply.rate || '10';
       showPicker(false);
       const composing=draftId;
@@ -1147,14 +1154,31 @@ const MailAppUI = (() => {
       submit(compose,async()=>{
         const fields=composeForm.elements;
         const signature=snippets.find(item=>item.id===fields.signature.value);
+        const sendAt=timestamp(scheduleField.value);
+        if(scheduleField.value && (!Number.isFinite(sendAt) || sendAt*1000<=Date.now())){
+          throw new Error('Escolha uma data e hora futuras para agendar o envio.');
+        }
         clearTimeout(draftTimer);
         draftTimer=null;
         await pendingDraft.catch(()=>{});
-        const {queued}=await post('enqueue',{account:fields.account.value,to:fields.to.value,cc:fields.cc.value,bcc:fields.bcc.value,subject:fields.subject.value,
-          html:editor.innerHTML+(signature?'<br>'+signature.html:''),csv,rate:fields.rate.valueAsNumber,sendAt:timestamp(fields.schedule.value),
-          attachments:attached,replyId,draftId});
+        get('[data-send-message]').textContent=sendAt?'Agendando…':'Enviando…';
+        let result;
+        try{
+          result=await post(sendAt?'enqueue':'sendNow',{
+            account:fields.account.value,to:fields.to.value,cc:fields.cc.value,bcc:fields.bcc.value,subject:fields.subject.value,
+            html:editor.innerHTML+(signature?'<br>'+signature.html:''),csv,rate:fields.rate.valueAsNumber,sendAt,
+            attachments:attached,replyId,draftId
+          });
+        }finally{updateSendLabel();}
         compose.close();
-        toast(queued===1?'Mensagem colocada na fila.':`${queued} mensagens colocadas na fila.`);
+        const {queued,states={},error}=result;
+        if(sendAt)toast(queued===1?'Envio agendado.':`${queued} envios agendados.`);
+        else if(states.sent===queued)toast(queued===1?'Envio confirmado pelo servidor.':`${queued} envios confirmados pelo servidor.`);
+        else if(states.failed)toast(error || 'O servidor não confirmou o envio. Consulte a fila de envio.',true);
+        else if(states.pending || states.sending){
+          toast(queued===1?'Envio ainda em processamento. Acompanhe na fila de envio.':
+            `${states.sent || 0} de ${queued} envios confirmados. Acompanhe o restante na fila de envio.`);
+        }else toast('Consulte a fila para verificar o resultado do envio.');
         monitor?.check();
       });
     };
