@@ -141,7 +141,13 @@ final class MailFormat
                 }
                 $href = $node->tagName === 'a' ? trim($node->getAttribute('href')) : '';
                 foreach (iterator_to_array($node->attributes) as $attribute) $node->removeAttributeNode($attribute);
-                if (preg_match('~^(https?://|mailto:)~i', $href)) $node->setAttribute('href', $href);
+                if (preg_match('~^(https?://|mailto:)~i', $href)) {
+                    $node->setAttribute('href', $href);
+                    if ($inlineImages !== null) {
+                        $node->setAttribute('target', '_blank');
+                        $node->setAttribute('rel', 'noopener noreferrer');
+                    }
+                }
             }
         };
         $clean($body);

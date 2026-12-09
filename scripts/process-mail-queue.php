@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $root = dirname(__DIR__);
-foreach (['FileManager','Auth','GoogleIdentity','MicrosoftIdentity','MailFormat','MailConnection','MailOAuth','MailApp'] as $class) {
+foreach (['FileManager','Auth','GoogleIdentity','MicrosoftIdentity','MailFormat','MailConnection','MailDiscovery','MailOAuth','MailApp'] as $class) {
     require_once $root . '/src/' . $class . '.php';
 }
 

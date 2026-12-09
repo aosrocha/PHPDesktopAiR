@@ -92,7 +92,7 @@ final class MailApp
 
     public function saveAccount(string $profile,string $email,array $credentials): void
     {
-        $connection=new MailImap(MailConnection::profile($profile),$email,$credentials);
+        $connection=new MailImap(MailConnection::profile($profile,$credentials['connection'] ?? null),$email,$credentials);
         $connection->folders();
         $id=substr(hash('sha256',$profile.':'.strtolower($email)),0,32);
         $this->db->prepare('REPLACE INTO mail_accounts (owner_id,id,profile,address,encrypted) VALUES (?,?,?,?,?)')
@@ -131,7 +131,8 @@ final class MailApp
     private function imap(string $id): MailImap
     {
         $account=$this->account($id);
-        return new MailImap(MailConnection::profile($account['profile']),$account['address'],$this->credentials($account));
+        $credentials=$this->credentials($account);
+        return new MailImap(MailConnection::profile($account['profile'],$credentials['connection'] ?? null),$account['address'],$credentials);
     }
 
     public function listAccounts(): array
@@ -296,7 +297,8 @@ final class MailApp
                     $account=$worker->account($row['account_id']);
                     $to=json_decode($row['recipients'],true,512,JSON_THROW_ON_ERROR);
                     $message=MailFormat::mime($account['address'],$to,$row['subject'],$row['html'],$row['id']);
-                    MailConnection::send(MailConnection::profile($account['profile']),$account['address'],$worker->credentials($account),$to,$message);
+                    $credentials=$worker->credentials($account);
+                    MailConnection::send(MailConnection::profile($account['profile'],$credentials['connection'] ?? null),$account['address'],$credentials,$to,$message);
                     $result->execute(['sent',null,$row['owner_id'],$row['id']]);
                 } catch (Throwable $error) {
                     $message=$error instanceof FileManagerException ? $error->getMessage() : 'O envio não pôde ser confirmado.';
@@ -347,9 +349,13 @@ final class MailApp
             };
         }
         switch ($operation) {
+            case 'discover':
+                return ['servers'=>MailDiscovery::discover((string)($data['email'] ?? ''))];
             case 'connect':
                 $profile=(string)($data['profile'] ?? '');
-                $preset=MailConnection::profile($profile);
+                $connection=$profile==='generic' ? ($data['connection'] ?? null) : null;
+                if ($connection!==null && !is_array($connection)) throw new FileManagerException('Configuração de servidor inválida.',400);
+                $preset=MailConnection::profile($profile,$connection);
                 $email=MailFormat::email($data['email'] ?? '');
                 if (($data['auth'] ?? '')==='oauth' && in_array($preset['auth'],['oauth','both'],true)) {
                     return ['url'=>MailOAuth::begin($this->owner,$profile,$email)];
@@ -358,7 +364,13 @@ final class MailApp
                 $password=self::text($data['password'] ?? '',512);
                 if ($profile==='google') $password=str_replace(' ','',$password);
                 if ($password==='') throw new FileManagerException('Informe a senha de aplicativo.',400);
-                $this->saveAccount($profile,$email,['password'=>$password]);
+                $credentials=['password'=>$password];
+                if ($connection!==null) {
+                    $credentials['connection'] = ['imap'=>$preset['incoming'], 'smtp'=>$preset['outgoing']];
+                    $login=self::text($data['serverUser'] ?? '',254);
+                    if ($login!=='') $credentials['username']=$login;
+                }
+                $this->saveAccount($profile,$email,$credentials);
                 break;
             case 'disconnect':
                 $id=$this->account($account)['id'];

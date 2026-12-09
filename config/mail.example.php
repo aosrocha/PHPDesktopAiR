@@ -4,8 +4,8 @@ return [
     'ca_file' => '',
     'profiles' => [
         // 'empresa' => [
-        //     'name' => 'E-mail da empresa', 'imap' => 'imap.example.com',
-        //     'smtp' => 'smtp.example.com', 'smtpPort' => 587, 'auth' => 'password',
+        //     'name' => 'E-mail da empresa', 'imap' => 'imap.example.com', 'imapPort' => 993, 'imapSecurity' => 'tls',
+        //     'smtp' => 'smtp.example.com', 'smtpPort' => 587, 'smtpSecurity' => 'starttls', 'auth' => 'password',
         // ],
     ],
 ];

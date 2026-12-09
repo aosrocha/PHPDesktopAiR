@@ -29,6 +29,7 @@ require_once dirname(__DIR__) . '/src/CalendarRemoteSeries.php';
 require_once dirname(__DIR__) . '/src/Calendar.php';
 require_once dirname(__DIR__) . '/src/MailFormat.php';
 require_once dirname(__DIR__) . '/src/MailConnection.php';
+require_once dirname(__DIR__) . '/src/MailDiscovery.php';
 require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
 

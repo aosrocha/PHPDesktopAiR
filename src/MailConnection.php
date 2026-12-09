@@ -12,6 +12,7 @@ final class MailConnection
     public static function profiles(): array
     {
         return [
+            'generic' => ['name'=>'Servidor IMAP genérico', 'auth'=>'password'],
             'google' => ['name'=>'Gmail', 'imap'=>'imap.gmail.com', 'smtp'=>'smtp.gmail.com', 'smtpPort'=>465, 'auth'=>'both'],
             'microsoft' => ['name'=>'Outlook.com', 'imap'=>'outlook.office365.com', 'smtp'=>'smtp-mail.outlook.com', 'smtpPort'=>587, 'auth'=>'oauth'],
             'microsoft365' => ['name'=>'Microsoft 365', 'imap'=>'outlook.office365.com', 'smtp'=>'smtp.office365.com', 'smtpPort'=>587, 'auth'=>'oauth'],
@@ -21,8 +22,15 @@ final class MailConnection
         ] + (array)(self::settings()['profiles'] ?? []);
     }
 
-    public static function profile(string $id): array
+    public static function profile(string $id, ?array $connection = null): array
     {
+        if ($id === 'generic') {
+            if (!is_array($connection['imap'] ?? null) || !is_array($connection['smtp'] ?? null)) {
+                throw new FileManagerException('Preencha os servidores IMAP e SMTP da conta.', 400);
+            }
+            return ['auth'=>'password', 'generic'=>true,
+                'incoming'=>MailDiscovery::endpoint($connection['imap']), 'outgoing'=>MailDiscovery::endpoint($connection['smtp'])];
+        }
         $profile = self::profiles()[$id] ?? null;
         if (!is_array($profile)) throw new FileManagerException('Selecione um serviço de e-mail.', 400);
         foreach (['imap','smtp'] as $key) {
@@ -30,9 +38,10 @@ final class MailConnection
                 throw new FileManagerException('Confira os servidores configurados para este serviço.', 503);
             }
         }
-        if (!in_array($profile['smtpPort'] ?? null, [465,587], true)) {
-            throw new FileManagerException('A porta SMTP configurada deve ser 465 ou 587.', 503);
-        }
+        $profile['incoming'] = MailDiscovery::endpoint(['host'=>$profile['imap'], 'port'=>$profile['imapPort'] ?? 993,
+            'security'=>$profile['imapSecurity'] ?? 'tls']);
+        $profile['outgoing'] = MailDiscovery::endpoint(['host'=>$profile['smtp'], 'port'=>$profile['smtpPort'] ?? 465,
+            'security'=>$profile['smtpSecurity'] ?? (($profile['smtpPort'] ?? 465) === 587 ? 'starttls' : 'tls')]);
         return $profile;
     }
 
@@ -46,8 +55,18 @@ final class MailConnection
     public static function send(array $profile, string $email, array $credentials, array $to, string $message): void
     {
         if (!function_exists('curl_init')) throw new FileManagerException('Habilite a extensão cURL do PHP para enviar e-mails.', 503);
-        $scheme = $profile['smtpPort'] === 465 ? 'smtps' : 'smtp';
-        $curl = curl_init($scheme . '://' . $profile['smtp'] . ':' . $profile['smtpPort']);
+        $endpoint = $profile['outgoing'] ?? ['host'=>$profile['smtp'], 'port'=>$profile['smtpPort'],
+            'security'=>$profile['smtpPort'] === 465 ? 'tls' : 'starttls'];
+        $scheme = $endpoint['security'] === 'tls' ? 'smtps' : 'smtp';
+        $host = $endpoint['host'];
+        $port = $endpoint['port'];
+        $pinned = [];
+        if (!empty($profile['generic'])) {
+            $ip = MailDiscovery::address($host);
+            $pinned = [CURLOPT_RESOLVE => ["$host:$port:" . (str_contains($ip, ':') ? "[$ip]" : $ip)],
+                CURLOPT_PROXY => ''];
+        }
+        $curl = curl_init("$scheme://$host:$port");
         $stream = fopen('php://temp', 'w+b');
         try {
             fwrite($stream, $message);
@@ -55,8 +74,8 @@ final class MailConnection
             $auth = isset($credentials['token']) ? [CURLOPT_XOAUTH2_BEARER => $credentials['token'], CURLOPT_LOGIN_OPTIONS => 'AUTH=XOAUTH2']
                 : [CURLOPT_PASSWORD => $credentials['password']];
             $ca = self::caFile();
-            curl_setopt_array($curl, $auth + [
-                CURLOPT_USERNAME=>$email, CURLOPT_USE_SSL=>CURLUSESSL_ALL,
+            curl_setopt_array($curl, $auth + $pinned + [
+                CURLOPT_USERNAME=>$credentials['username'] ?? $email, CURLOPT_USE_SSL=>CURLUSESSL_ALL,
                 CURLOPT_MAIL_FROM=>'<'.$email.'>', CURLOPT_MAIL_RCPT=>array_map(static fn(string $address): string=>'<'.$address.'>', $to),
                 CURLOPT_UPLOAD=>true, CURLOPT_INFILE=>$stream, CURLOPT_INFILESIZE=>strlen($message), CURLOPT_RETURNTRANSFER=>true,
                 CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>22, CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2,
@@ -78,19 +97,17 @@ final class MailImap
 
     public function __construct(array $profile, string $email, array $credentials)
     {
-        $options = ['verify_peer'=>true, 'verify_peer_name'=>true];
-        $ca = MailConnection::caFile();
-        if ($ca !== '') $options['cafile'] = $ca;
-        $context = stream_context_create(['ssl'=>$options]);
-        $socket = @stream_socket_client('tls://' . $profile['imap'] . ':993', $errno, $error, 8, STREAM_CLIENT_CONNECT, $context);
-        if ($socket === false) throw new FileManagerException('Não foi possível abrir a conexão IMAP com TLS. Confira o servidor e o certificado.', 502);
-        $this->socket = $socket;
-        stream_set_timeout($socket, 8);
+        $endpoint = $profile['incoming'] ?? ['host'=>$profile['imap'], 'port'=>993, 'security'=>'tls'];
+        $this->socket = MailDiscovery::open($endpoint, !empty($profile['generic']), 8);
         if (!str_starts_with($this->line(), '* OK')) throw new FileManagerException('O servidor IMAP não disponibilizou a caixa de e-mail.', 502);
+        if ($endpoint['security'] === 'starttls') {
+            $this->command('STARTTLS');
+            MailDiscovery::upgrade($this->socket);
+        }
         if (isset($credentials['token'])) {
             $this->command('AUTHENTICATE XOAUTH2', base64_encode("user=$email\x01auth=Bearer " . $credentials['token'] . "\x01\x01"));
         } else {
-            $this->command('LOGIN ' . self::quote($email) . ' ' . self::quote($credentials['password']));
+            $this->command('LOGIN ' . self::quote($credentials['username'] ?? $email) . ' ' . self::quote($credentials['password']));
         }
     }
 

@@ -103,3 +103,8 @@ iframe.mail-body { padding: 0; min-height: 18rem; background: #fff; }
   .mail-reading .mail-sidebar { display: none; }
   .mail-reading .mail-layout { grid-template-rows: minmax(0,1fr); }
 }
+
+.mail-generic:not([hidden]) { display: grid; gap: .45rem; }
+.mail-generic > .btn { justify-self: start; }
+.mail-generic fieldset { display: grid; gap: .35rem; min-width: 0; margin: 0; padding: .45rem; border: 1px solid var(--mail-divider); border-radius: .4rem; }
+.mail-generic legend { font-size: .8rem; }

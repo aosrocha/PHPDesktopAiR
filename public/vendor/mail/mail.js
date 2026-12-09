@@ -165,6 +165,25 @@ const MailAppUI = (() => {
           <label>Serviço <select name="profile" aria-label="Serviço" required></select></label>
           <label>Autenticação <select name="auth" aria-label="Autenticação"></select></label>
           <label data-password>Senha de aplicativo ou do serviço <input type="password" name="password" autocomplete="new-password"></label>
+          <div class="mail-generic" data-generic hidden>
+            <button class="btn" type="button" data-discover>Detectar servidores</button>
+            <p role="status" data-discovery-status></p>
+            <label>Usuário do servidor (opcional) <input name="serverUser" autocomplete="username" placeholder="Usar o endereço de e-mail"></label>
+            ${[['imap','IMAP · recebimento',993,'tls'],['smtp','SMTP · envio',587,'starttls']].map(([key,label,port,mode])=>`
+              <fieldset>
+                <legend>${label}</legend>
+                <label>Servidor <input name="${key}Host" placeholder="${key}.exemplo.com.br"></label>
+                <div class="mail-pair">
+                  <label>Porta <input type="number" name="${key}Port" min="1" max="65535" value="${port}"></label>
+                  <label>Segurança
+                    <select name="${key}Security">
+                      <option value="tls" ${mode==='tls'?'selected':''}>SSL/TLS direto</option>
+                      <option value="starttls" ${mode==='starttls'?'selected':''}>STARTTLS</option>
+                    </select>
+                  </label>
+                </div>
+              </fieldset>`).join('')}
+          </div>
           <p data-service-info></p>
           <p role="status" data-feedback></p>
           <div class="mail-dialog-actions">
@@ -309,7 +328,7 @@ const MailAppUI = (() => {
       content.className='mail-body';
       if(entry.html){
         content.title='Conteúdo do e-mail';
-        content.setAttribute('sandbox','');
+        content.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');
         const preview = external => {
           const imagePolicy = external ? 'data: https:' : 'data:';
           content.srcdoc=`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
@@ -423,16 +442,64 @@ const MailAppUI = (() => {
       } catch(error){listStatus.textContent=error.message;}
     }
 
+    const discoveryStatus=get('[data-discovery-status]');
+    const discoveryButton=get('[data-discover]');
+    const generic=get('[data-generic]');
+    let lookup=0;
+    let searchedEmail='';
+    async function discoverServers() {
+      const email=form.elements.email.value.trim();
+      if (!email || !form.elements.email.checkValidity()) {
+        discoveryStatus.textContent='Informe o endereço de e-mail para detectar os servidores.';
+        form.elements.email.focus();
+        return;
+      }
+      const request=++lookup;
+      searchedEmail=email;
+      discoveryButton.disabled=true;
+      discoveryStatus.textContent='Verificando os servidores e a segurança TLS…';
+      const fields=form.elements;
+      const before=Object.fromEntries(['imap','smtp'].flatMap(protocol=>['Host','Port','Security']
+        .map(key=>[protocol+key,fields[protocol+key].value])));
+      try {
+        const {servers}=await post('discover',{email});
+        if (request!==lookup || !connect.open || fields.profile.value!=='generic' || fields.email.value.trim()!==email) return;
+        for (const [protocol,server] of Object.entries(servers)) {
+          for (const [label,key] of [['Host','host'],['Port','port'],['Security','security']]) {
+            const name=protocol+label;
+            if (fields[name].value===before[name]) fields[name].value=server[key];
+          }
+        }
+        const count=Object.keys(servers).length;
+        discoveryStatus.textContent=count===2?'IMAP e SMTP encontrados. Confira os dados e informe a senha.'
+          : count===1?'Um servidor foi encontrado. Preencha o outro manualmente.'
+          :'Preencha os dados IMAP e SMTP fornecidos pelo seu serviço.';
+      } catch(error) {
+        if(request===lookup) discoveryStatus.textContent=error.message;
+      } finally {
+        if(request===lookup) discoveryButton.disabled=false;
+      }
+    }
+    discoveryButton.onclick=discoverServers;
+
     function configuredAuth() {
       const preset=profiles[form.elements.profile.value];
+      const useGeneric=form.elements.profile.value==='generic';
+      generic.hidden=!useGeneric;
+      for (const field of generic.querySelectorAll('input,select')) {
+        field.disabled=!useGeneric;
+        if (field.name!=='serverUser') field.required=useGeneric;
+      }
       if(!preset)return;
       const options=[];
       if(preset.oauth && ['both','oauth'].includes(preset.auth)) options.push(new Option('Autorizar no provedor','oauth'));
       if(preset.auth!=='oauth') options.push(new Option(form.elements.profile.value==='google'?'Senha de aplicativo Google':'Senha do serviço','password'));
       form.elements.auth.replaceChildren(...options);
       updatePassword();
-      get('[data-service-info]').textContent=options.length ? 'Os servidores IMAP e SMTP são preenchidos pelo perfil.' :
+      get('[data-service-info]').textContent=useGeneric?'':options.length ? 'Os servidores IMAP e SMTP são preenchidos pelo perfil.' :
         'Configure primeiro o OAuth deste serviço no PHPFileMan.';
+      if (useGeneric && form.elements.email.value && form.elements.email.checkValidity()
+        && searchedEmail!==form.elements.email.value.trim()) discoverServers();
     }
 
     function updatePassword(){
@@ -445,6 +512,12 @@ const MailAppUI = (() => {
 
     get('[data-connect]').onclick=()=>{
       form.reset();
+      lookup++;
+      searchedEmail='';
+      discoveryButton.disabled=false;
+      discoveryStatus.textContent='';
+      generic.hidden=true;
+      for (const field of generic.querySelectorAll('input,select')) field.disabled=true;
       form.elements.profile.replaceChildren(new Option('Selecione o serviço',''),...Object.entries(profiles).map(([id,p])=>new Option(p.name,id)));
       form.elements.auth.replaceChildren();
       updatePassword();
@@ -459,12 +532,24 @@ const MailAppUI = (() => {
         domain==='bol.com.br'?'bol':'';
       if(preset && !form.elements.profile.value){form.elements.profile.value=preset;configuredAuth();}
     };
+    form.elements.email.onchange=()=>{
+      if (form.elements.profile.value==='generic' && form.elements.email.checkValidity()
+        && searchedEmail!==form.elements.email.value.trim()) discoverServers();
+    };
     form.elements.profile.onchange=configuredAuth;
     form.elements.auth.onchange=updatePassword;
     form.onsubmit=event=>{
       event.preventDefault();
       submit(connect,async()=>{
-        const result=await post('connect',Object.fromEntries(new FormData(form)));
+        const fields=form.elements;
+        const data={profile:fields.profile.value,email:fields.email.value,auth:fields.auth.value,password:fields.password.value};
+        if (data.profile==='generic') {
+          data.connection=Object.fromEntries(['imap','smtp'].map(protocol=>[protocol,{
+            host:fields[protocol+'Host'].value,port:fields[protocol+'Port'].valueAsNumber,security:fields[protocol+'Security'].value,
+          }]));
+          data.serverUser=fields.serverUser.value;
+        }
+        const result=await post('connect',data);
         if(result.url){location.assign(result.url);return;}
         connect.close();
         await initialize();
