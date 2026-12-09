@@ -679,3 +679,17 @@ O perfil **Servidor IMAP genérico** tenta localizar IMAP e SMTP pelo domínio d
 Dê dois cliques em uma mensagem na lista para ampliar a leitura ou use **Ampliar leitura** na própria mensagem. **Restaurar painel** volta à visualização anterior. O leitor preserva tabelas, estilos de texto e regras responsivas simples dos e-mails recebidos.
 
 Use a barra do editor para ajustar fontes, cores e alinhamento, criar listas e inserir tabelas, links e imagens. As mesmas ferramentas estão disponíveis na composição, nos modelos e nas assinaturas. Diagramas e logotipos em JPEG, PNG, GIF ou WebP são enviados embutidos na mensagem, com até 1 MB por imagem e 2 MB no total.
+
+## Próximos passos
+
+### E-mail e Contatos
+
+1. Adicionar rascunhos automáticos, recuperação de composição, anexos no envio a partir do computador ou do PHPFileMan, **Responder a todos** e **Encaminhar**.
+2. Melhorar a organização das mensagens com seleção múltipla, mover para pastas, arquivar, excluir e marcar como lida ou não lida. Exibir a pasta de enviados quando o servidor disponibilizá-la.
+3. Adicionar busca por remetente, assunto, texto e data. Começar pela conta selecionada e depois estender a busca a todas as contas. Com busca e ações em lote disponíveis, adicionar a caixa de entrada unificada.
+4. Criar **Contatos** como aplicativo separado, com cadastro, edição, pesquisa e importação. Prever importação de CSV e LDAP. Confirmar o formato ou protocolo chamado **CAL** antes de implementar esse importador. Integrar os contatos à escolha de destinatários no E-mail e de pessoas com quem compartilhar agendas no Calendário, respeitando as permissões de compartilhamento.
+5. Validar no LampRabit com contas reais do Gmail, Outlook e IMAP genérico, incluindo anexos, envio agendado com o navegador fechado e recuperação após falhas de conexão.
+
+### Fase futura
+
+Transformar a tela inicial em um desktop com ícones de aplicativos e grupos de ícones. Criar um painel de controle para as preferências do usuário e uma área para configurações restritas ao administrador.
