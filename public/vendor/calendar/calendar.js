@@ -115,6 +115,7 @@ const CalendarApp = (() => {
           <details class="calendar-sources">
             <summary class="btn">Agendas</summary>
             <div data-sources></div>
+            <button type="button" class="btn" data-share-open>Compartilhar minha agenda</button>
           </details>
         </aside>
         <main class="calendar-main">
@@ -144,6 +145,19 @@ const CalendarApp = (() => {
         </main>
       </div>
       <div class="calendar-context" role="menu" aria-label="Ações do calendário" hidden></div>
+      <dialog class="calendar-dialog" data-calendar-share aria-label="Compartilhar minha agenda">
+        <form>
+          <h2>Compartilhar minha agenda</h2>
+          <label>Contato <select name="contact" required></select></label>
+          <p>O usuário escolhido poderá consultar sua agenda local.</p>
+          <div data-share-list></div>
+          <p role="status" data-share-status></p>
+          <div class="calendar-event-actions">
+            <button type="button" class="btn" data-share-close>Fechar</button>
+            <button type="submit" class="btn primary">Compartilhar</button>
+          </div>
+        </form>
+      </dialog>
       <dialog class="calendar-dialog calendar-search" aria-label="Buscar eventos">
         <form>
           <h2>Buscar eventos</h2>
@@ -247,6 +261,7 @@ const CalendarApp = (() => {
     const searchResults = get('[data-search-results]');
     let searchRequest = null;
     let catalogReady = false;
+    let sharedAgendas = [];
     const menu = get('.calendar-context');
     let menuAnchor = null;
     let menuScrollTop = 0;
@@ -759,7 +774,13 @@ const CalendarApp = (() => {
       local.append(sourceCheckbox('local', names.local));
       const expanded = new Map([...sourceList.querySelectorAll('[data-calendar-account]')]
         .map(group => [group.dataset.calendarAccount, group.open]));
-      sourceList.replaceChildren(local, ...Object.entries(services).map(([provider, service]) => {
+      const shared = sharedAgendas.map(agenda => {
+        const row=document.createElement('div');
+        row.className='calendar-source';
+        row.append(sourceCheckbox(agenda.id, agenda.name, false));
+        return row;
+      });
+      sourceList.replaceChildren(local, ...shared, ...Object.entries(services).map(([provider, service]) => {
         const section = document.createElement('section');
         section.className = 'calendar-source calendar-provider';
         const heading = document.createElement('h3');
@@ -849,12 +870,15 @@ const CalendarApp = (() => {
         ({ providers, accounts } = catalog);
         for (const id of agendas.keys()) delete names[id];
         agendas.clear();
-        const colorOrder = catalog.calendars.map(agenda => agenda.id).sort();
+        sharedAgendas=(catalog.shared || []).map(owner=>({id:'shared:'+owner.id, provider:'local',
+          name:'Agenda de '+owner.username,writable:false}));
+        const catalogAgendas=[...catalog.calendars,...sharedAgendas];
+        const colorOrder = catalogAgendas.map(agenda => agenda.id).sort();
         const colorById = new Map(colorOrder.map((id, index) => [id, (index + 1) % paletteSize]));
-        for (const agenda of catalog.calendars) {
+        for (const agenda of catalogAgendas) {
           agendas.set(agenda.id, { ...agenda, colorIndex: colorById.get(agenda.id) });
           const account = accounts.find(entry => entry.id === agenda.account && entry.provider === agenda.provider);
-          names[agenda.id] = `${agenda.name} · ${account?.label || services[agenda.provider]}`;
+          names[agenda.id] = agenda.provider==='local' ? agenda.name : `${agenda.name} · ${account?.label || services[agenda.provider]}`;
           if (!knownAgendas.has(agenda.id)) {
             knownAgendas.add(agenda.id);
             visible.add(agenda.id);
@@ -869,6 +893,52 @@ const CalendarApp = (() => {
     }
 
     const searchable = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
+
+    const share=get('[data-calendar-share]');
+    const shareForm=share.querySelector('form');
+    const shareStatus=get('[data-share-status]');
+    async function renderShares(){
+      const [{contacts},{shares}]=await Promise.all([ContactsUI.list(),ContactsUI.list('shares')]);
+      shareForm.elements.contact.replaceChildren(new Option('Selecione um contato',''),
+        ...contacts.map(contact=>new Option(contact.name+' · '+contact.email,contact.id)));
+      get('[data-share-list]').replaceChildren(...shares.map(person=>{
+        const row=document.createElement('div');
+        row.className='calendar-share-row';
+        const label=document.createElement('span');
+        label.textContent=person.username;
+        const revoke=document.createElement('button');
+        revoke.className='btn';
+        revoke.type='button';
+        revoke.textContent='Remover acesso';
+        revoke.onclick=async()=>{
+          if(!confirm('Remover o acesso de '+person.username+'?'))return;
+          try{await ContactsUI.post('unshare',{recipient:person.id});await renderShares();}
+          catch(error){shareStatus.textContent=error.message;}
+        };
+        row.append(label,revoke);
+        return row;
+      }));
+    }
+    get('[data-share-open]').onclick=async()=>{
+      shareStatus.textContent='';
+      try{await renderShares();share.showModal();}
+      catch(error){status.textContent=error.message;}
+    };
+    get('[data-share-close]').onclick=()=>share.close();
+    shareForm.onsubmit=async event=>{
+      event.preventDefault();
+      const save=shareForm.querySelector('[type=submit]');
+      save.disabled=true;
+      try{
+        const id=shareForm.elements.contact.value;
+        const {recipient}=await ContactsUI.list('recipient',{id});
+        if(!confirm('Confirme o usuário do PHPFileMan: '+recipient.username+'. Liberar a leitura da agenda?'))return;
+        await ContactsUI.post('share',{id,username:recipient.username});
+        await renderShares();
+        shareStatus.textContent='Acesso concedido.';
+      }catch(error){shareStatus.textContent=error.message;}
+      finally{save.disabled=false;}
+    };
 
     get('[data-search-open]').onclick = () => {
       const { first, last } = range();

@@ -38,7 +38,8 @@ final class MailFormat
     {
         return ['subject' => self::header($headers['subject'] ?? '(Sem assunto)'),
             'from' => self::header($headers['from'] ?? ''), 'to' => self::header($headers['to'] ?? ''),
-            'timestamp' => strtotime($headers['date'] ?? '') ?: null];
+            'cc'=>self::header($headers['cc'] ?? ''), 'replyTo'=>self::header($headers['reply-to'] ?? ''),
+            'messageId'=>$headers['message-id'] ?? '', 'timestamp' => strtotime($headers['date'] ?? '') ?: null];
     }
 
     public static function message(string $raw): array
@@ -83,6 +84,7 @@ final class MailFormat
         if (preg_match('/(?:filename|name)\*?\s*=\s*(?:"([^"]+)"|([^;\s]+))/i', $disposition . '; ' . $type, $match)
             || str_starts_with(strtolower($disposition), 'attachment')) {
             $name = self::header(($match[1] ?? '') ?: ($match[2] ?? 'anexo'));
+            if (strncasecmp($name, "UTF-8''", 7) === 0) $name = rawurldecode(substr($name, 7));
             $parts['attachments'][] = ['name' => $name, 'bytes' => strlen($body), 'content' => $body];
             return;
         }
@@ -285,7 +287,7 @@ final class MailFormat
         return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
-    public static function mime(string $from, array $to, string $subject, string $html, string $id): string
+    public static function mime(string $from, array $to, string $subject, string $html, string $id, array $extras = []): string
     {
         $boundary = 'pfm_' . $id;
         preg_match_all('/.{1,10}/us', $subject, $pieces);
@@ -300,20 +302,36 @@ final class MailFormat
         $headers = ['Date: ' . gmdate('D, d M Y H:i:s +0000'), 'From: <' . $from . '>',
             'To: ' . implode(",\r\n ", $to), 'Subject: ' . $encoded, 'Message-ID: <' . $id . '@' . substr(strrchr($from, '@'), 1) . '>',
             'MIME-Version: 1.0'];
+        if (preg_match('/^<[!-~]{1,240}>$/D', $extras['replyId'] ?? '')) {
+            $headers[] = 'In-Reply-To: ' . $extras['replyId'];
+            $headers[] = 'References: ' . $extras['replyId'];
+        }
         $alternative = ['Content-Type: multipart/alternative; boundary="' . $boundary . '"', '',
             '--' . $boundary, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
             rtrim(chunk_split(base64_encode(self::text($html) ?: ($embedded ? '[Imagem embutida]' : '')))), '--' . $boundary,
             'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
             rtrim(chunk_split(base64_encode($html))), '--' . $boundary . '--'];
-        if (!$embedded) return implode("\r\n", [...$headers,...$alternative,'']);
 
-        $related = 'related_' . $id;
-        $lines = [...$headers,'Content-Type: multipart/related; type="multipart/alternative"; boundary="' . $related . '"',
-            '', '--' . $related, ...$alternative];
-        foreach ($embedded as $cid=>[$type,$data]) {
-            array_push($lines,'--' . $related,'Content-Type: ' . $type,'Content-ID: <' . $cid . '>',
-                'Content-Disposition: inline','Content-Transfer-Encoding: base64','',rtrim(chunk_split($data)));
+        $part = $alternative;
+        if ($embedded) {
+            $related = 'related_' . $id;
+            $part = ['Content-Type: multipart/related; type="multipart/alternative"; boundary="' . $related . '"',
+                '', '--' . $related, ...$alternative];
+            foreach ($embedded as $cid=>[$type,$data]) {
+                array_push($part,'--' . $related,'Content-Type: ' . $type,'Content-ID: <' . $cid . '>',
+                    'Content-Disposition: inline','Content-Transfer-Encoding: base64','',rtrim(chunk_split($data)));
+            }
+            $part[] = '--' . $related . '--';
         }
-        return implode("\r\n", [...$lines,'--' . $related . '--','']);
+        $attachments = $extras['attachments'] ?? [];
+        if (!$attachments) return implode("\r\n", [...$headers,...$part,'']);
+        $mixed = 'mixed_' . $id;
+        $lines = [...$headers,'Content-Type: multipart/mixed; boundary="' . $mixed . '"','','--' . $mixed,...$part];
+        foreach ($attachments as $file) {
+            array_push($lines, '--' . $mixed, 'Content-Type: application/octet-stream',
+                "Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode($file['name']),
+                'Content-Transfer-Encoding: base64', '', rtrim(chunk_split($file['data'])));
+        }
+        return implode("\r\n", [...$lines,'--' . $mixed . '--','']);
     }
 }

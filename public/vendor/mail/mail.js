@@ -275,6 +275,7 @@ const MailAppUI = (() => {
             <nav data-folders aria-label="Pastas de e-mail"></nav>
           </details>
           <div class="mail-tools">
+            <button class="btn" type="button" data-drafts>Rascunhos</button>
             <button class="btn" type="button" data-snippets>Assinaturas e modelos</button>
             <button class="btn" type="button" data-queue>Fila de envio</button>
           </div>
@@ -284,6 +285,27 @@ const MailAppUI = (() => {
             <h2 data-folder-title>Caixa de entrada</h2>
             <button class="btn" type="button" data-refresh aria-label="Atualizar mensagens">↻</button>
           </header>
+          <details class="mail-search">
+            <summary>Buscar mensagens</summary>
+            <form>
+              <label>Remetente <input name="from" maxlength="120"></label>
+              <label>Assunto <input name="subject" maxlength="120"></label>
+              <label>Texto <input name="text" maxlength="120"></label>
+              <label>De <input type="date" name="since"></label>
+              <label>Até <input type="date" name="until"></label>
+              <button class="btn primary" type="submit">Buscar</button>
+              <button class="btn" type="button" data-search-clear>Limpar</button>
+            </form>
+          </details>
+          <div class="mail-batch" data-batch hidden>
+            <label><input type="checkbox" data-select-all> Selecionar página</label>
+            <select data-batch-mode aria-label="Ação em lote">
+              <option value="seen">Marcar como lida</option><option value="unseen">Marcar como não lida</option>
+              <option value="move">Mover para pasta</option><option value="archive">Arquivar</option><option value="trash">Enviar à lixeira</option>
+            </select>
+            <select data-batch-destination aria-label="Pasta de destino" hidden></select>
+            <button class="btn" type="button" data-batch-apply>Aplicar</button>
+          </div>
           <p data-list-status role="status"></p>
           <div class="mail-list" data-list></div>
           <footer class="mail-pager">
@@ -339,6 +361,14 @@ const MailAppUI = (() => {
           </div>
           <label data-recipient>Para <input name="to" placeholder="destinatario@exemplo.com" required></label>
           <label>Assunto <input name="subject" maxlength="180" required></label>
+          <label>Adicionar contato <select data-compose-contacts></select></label>
+          <details class="mail-merge">
+            <summary>Anexos</summary>
+            <label>Do computador <input type="file" multiple data-attach-files></label>
+            <label>Caminho no PHPFileMan <input type="text" data-attach-path placeholder="/minha-pasta/arquivo.pdf"></label>
+            <button class="btn" type="button" data-attach-pfm>Anexar do PHPFileMan</button>
+            <ul data-attachments></ul>
+          </details>
           <div class="mail-editor" contenteditable="true" role="textbox" aria-label="Corpo do e-mail" aria-multiline="true" data-editor></div>
           <div class="mail-pair">
             <label>Assinatura <select name="signature" aria-label="Assinatura"></select></label>
@@ -379,6 +409,10 @@ const MailAppUI = (() => {
           </div>
         </form>
       </dialog>
+      <dialog class="mail-dialog" data-drafts-dialog aria-label="Rascunhos">
+        <h2>Rascunhos</h2><p data-feedback role="status"></p><ul data-draft-list></ul>
+        <div class="mail-dialog-actions"><button class="btn" type="button" data-close>Fechar</button></div>
+      </dialog>
       <dialog class="mail-dialog" data-queue-dialog aria-label="Fila de envio">
         <h2>Fila de envio</h2>
         <p data-feedback role="status"></p>
@@ -409,6 +443,17 @@ const MailAppUI = (() => {
     const listStatus=get('[data-list-status]');
     let profiles={},accounts=[],snippets=[],folder='INBOX',folderLabel='Caixa de entrada',page=0,revision=0;
     let message=null;
+    let searchFilters=null;
+    let selection=[];
+    const batch=get('[data-batch]');
+    const batchMode=get('[data-batch-mode]');
+    const batchDestination=get('[data-batch-destination]');
+    const drafts=get('[data-drafts-dialog]');
+    let attached=[];
+    let draftId='';
+    let replyId='';
+    let draftTimer=null;
+    let pendingDraft=Promise.resolve();
     let csv='';
     const compose=get('[data-compose-dialog]');
     const connect=get('[data-connect-dialog]');
@@ -438,8 +483,8 @@ const MailAppUI = (() => {
     }
     const accountOptions=()=>accounts.map(account=>new Option(account.address,account.id));
 
-    function renderMessage(entry, uid, row) {
-      message={...entry,uid,account:accountSelect.value,folder};
+    function renderMessage(entry, uid, row, source) {
+      message={...entry,uid,account:source.account,folder:source.folder};
       const header=document.createElement('header');
       const title=document.createElement('h2');
       title.textContent=entry.subject;
@@ -447,9 +492,27 @@ const MailAppUI = (() => {
       byline.textContent=[entry.from,when(entry.timestamp)].filter(Boolean).join(' · ');
       const tools=document.createElement('div');
       tools.className='mail-reader-tools';
-      tools.append(button('Responder',()=>{
-        const address=(entry.from.match(/<([^<>]+)>/) || [null,entry.from])[1];
-        openCompose({to:address,subject:/^Re:/i.test(entry.subject)?entry.subject:'Re: '+entry.subject});
+      const emails=value=>String(value || '').match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+      const replyAddress=emails(entry.replyTo || entry.from)[0] || '';
+      const own=accounts.find(account=>account.id===source.account)?.address.toLowerCase();
+      const all=[...new Map([...emails(entry.replyTo || entry.from),...emails(entry.to),...emails(entry.cc)]
+        .filter(email=>email.toLowerCase()!==own).map(email=>[email.toLowerCase(),email])).values()];
+      const subject=/^Re:/i.test(entry.subject)?entry.subject:'Re: '+entry.subject;
+      tools.append(button('Responder',()=>openCompose({account:source.account,to:replyAddress,subject,replyId:entry.messageId})),
+      button('Responder a todos',()=>openCompose({account:source.account,to:all.join(', '),subject,replyId:entry.messageId})),
+      button('Encaminhar',async()=>{
+        const files=[];
+        try {
+          const received=entry.attachments || [];
+          if(received.length>10||received.reduce((sum,file)=>sum+Number(file.bytes),0)>2*1024*1024)
+            throw new Error('A mensagem tem anexos acima do limite de encaminhamento de 2 MB.');
+          for(const [index,file] of received.entries()) {
+            const path=new URLSearchParams({action:'mail',operation:'attachment',account:source.account,folder:source.folder,uid,index});
+            files.push(await downloadAttachment(path,file.name));
+          }
+          await openCompose({account:source.account,subject:'Enc: '+entry.subject,attachments:files,
+            html:'<p><br></p><blockquote>'+esc([entry.from,entry.subject,entry.text || plainText(entry.html)].filter(Boolean).join('\n')).replaceAll('\n','<br>')+'</blockquote>'});
+        } catch(error){ toast(error.message,true); }
       }),button('Marcar como não lido',async()=>{
         try {
           await post('seen',{account:message.account,folder:message.folder,uid,seen:false});
@@ -506,13 +569,13 @@ const MailAppUI = (() => {
       panel.classList.add('mail-reading');
     }
 
-    async function openMessage(uid,row) {
+    async function openMessage(uid,row,source) {
       const request=++revision;
       try {
-        const account=accountSelect.value;
+        const {account,folder}=source;
         const {message:entry}=await getMail('read',{account,folder,uid});
         if(request!==revision) return;
-        renderMessage(entry,uid,row);
+        renderMessage(entry,uid,row,source);
         if(row?.classList.contains('mail-unread')) {
           post('seen',{account,folder,uid,seen:true}).then(()=>row.classList.remove('mail-unread')).catch(()=>{});
         }
@@ -530,6 +593,9 @@ const MailAppUI = (() => {
       reader.replaceChildren();
       message=null;
       list.replaceChildren();
+      selection=[];
+      get('[data-select-all]').checked=false;
+      batch.hidden=true;
       get('[data-folder-title]').textContent=folderLabel;
       get('[data-prev]').disabled=page===0;
       get('[data-next]').disabled=true;
@@ -537,13 +603,21 @@ const MailAppUI = (() => {
       if(!account){listStatus.textContent='Conecte uma conta para ler suas mensagens.';return;}
       listStatus.textContent='Carregando mensagens…';
       try {
-        const result=await getMail('messages',{account,folder,page});
+        const unified=account==='all';
+        const targets=unified?accounts:[{id:account}];
+        const mailbox=unified?'INBOX':folder;
+        const results=await Promise.allSettled(targets.map(target=>getMail(searchFilters?'search':'messages',
+          {account:target.id,folder:mailbox,page,...(searchFilters || {})}).then(result=>({...result,account:target.id}))));
         if(request!==revision) return;
-        for(const entry of result.messages){
+        const failed=results.filter(result=>result.status==='rejected');
+        const valid=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
+        const rows=valid.flatMap(result=>result.messages.map(entry=>({...entry,account:result.account,folder:mailbox})));
+        if(unified) rows.sort((a,b)=>(Number(b.timestamp)||0)-(Number(a.timestamp)||0));
+        for(const entry of rows){
           const row=button('',event=>{
             if(event.detail<=1) {
               panel.classList.remove('mail-expanded');
-              openMessage(entry.uid,row);
+              openMessage(entry.uid,row,entry);
             }
           },'mail-message');
           row.ondblclick=()=>{
@@ -559,22 +633,34 @@ const MailAppUI = (() => {
           const date=document.createElement('small');
           date.textContent=when(entry.timestamp);
           row.append(subject,from,date);
-          list.append(row);
+          const line=document.createElement('div');
+          line.className='mail-message-row';
+          const check=document.createElement('input');
+          check.type='checkbox';
+          check.setAttribute('aria-label','Selecionar '+entry.subject);
+          selection.push({check,account:entry.account,folder:entry.folder,uid:entry.uid});
+          if(unified)from.textContent+=' · '+(accounts.find(item=>item.id===entry.account)?.address || '');
+          line.append(check,row);
+          list.append(line);
         }
-        get('[data-next]').disabled=!result.more;
-        listStatus.textContent=result.messages.length?'':'Esta pasta está vazia.';
+        batch.hidden=!rows.length;
+        get('[data-next]').disabled=!valid.some(result=>result.more);
+        listStatus.textContent=failed.length ? failed.map(result=>result.reason.message).join(' · ')
+          : rows.length?'':searchFilters?'Nenhuma mensagem encontrada.':'Esta pasta está vazia.';
       } catch(error){if(request===revision)listStatus.textContent=error.message;}
     }
 
     async function loadFolders() {
-      folder='INBOX';folderLabel='Caixa de entrada';page=0;
+      folder='INBOX';folderLabel=accountSelect.value==='all'?'Caixa de entrada unificada':'Caixa de entrada';page=0;
       const account=accountSelect.value;
       folders.replaceChildren();
+      batchDestination.replaceChildren();
       loadMessages();
-      if(!account)return;
+      if(!account || account==='all')return;
       try {
         const {folders:items}=await getMail('folders',{account});
         if(account!==accountSelect.value)return;
+        batchDestination.replaceChildren(...Object.entries(items).map(([id,label])=>new Option(label,id)));
         for(const [id,label] of Object.entries(items)){
           const control=button(label,()=>{
             folder=id;folderLabel=label;page=0;
@@ -593,8 +679,9 @@ const MailAppUI = (() => {
         const previous=accountSelect.value;
         ({profiles,accounts}=await getMail('status'));
         setAccounts(accounts);
-        accountSelect.replaceChildren(...accountOptions());
-        if(accounts.some(account=>account.id===previous)) accountSelect.value=previous;
+        accountSelect.replaceChildren(...(accounts.length>1?[new Option('Todas as contas','all')]:[]),...accountOptions());
+        if(accounts.some(account=>account.id===previous)||previous==='all'&&accounts.length>1) accountSelect.value=previous;
+        else if(accounts.length) accountSelect.value=accounts[0].id;
         get('[data-compose]').disabled=!accounts.length;
         get('[data-disconnect]').disabled=!accounts.length;
         await loadFolders();
@@ -715,9 +802,37 @@ const MailAppUI = (() => {
       });
     };
     get('[data-disconnect]').onclick=async()=>{
+      if(accountSelect.value==='all'){toast('Selecione uma conta específica.',true);return;}
       if(!confirm('Desconectar esta conta e cancelar os envios pendentes dela?'))return;
       try{ await post('disconnect',{account:accountSelect.value});await initialize(); }
       catch(error){toast(error.message,true);}
+    };
+    const searchForm=get('.mail-search form');
+    searchForm.onsubmit=event=>{
+      event.preventDefault();
+      searchFilters=Object.fromEntries(new FormData(searchForm));page=0;loadMessages();
+    };
+    get('[data-search-clear]').onclick=()=>{searchForm.reset();searchFilters=null;page=0;loadMessages();};
+    get('[data-select-all]').onchange=event=>{for(const item of selection)item.check.checked=event.target.checked;};
+    batchMode.onchange=()=>{batchDestination.hidden=batchMode.value!=='move';};
+    get('[data-batch-apply]').onclick=async()=>{
+      const grouped=new Map();
+      for(const item of selection.filter(entry=>entry.check.checked)){
+        const key=item.account+'\x00'+item.folder;
+        if(!grouped.has(key))grouped.set(key,{account:item.account,folder:item.folder,uids:[]});
+        grouped.get(key).uids.push(item.uid);
+      }
+      if(!grouped.size){toast('Selecione pelo menos uma mensagem.',true);return;}
+      if(batchMode.value==='move'&&accountSelect.value==='all'){toast('Escolha uma conta antes de mover para uma pasta.',true);return;}
+      if(batchMode.value==='trash'&&!confirm('Enviar as mensagens selecionadas à lixeira?'))return;
+      const control=get('[data-batch-apply]');
+      control.disabled=true;
+      const results=await Promise.allSettled([...grouped.values()].map(item=>post('bulk',
+        {...item,mode:batchMode.value,destination:batchDestination.value})));
+      control.disabled=false;
+      const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason.message);
+      toast(errors.length?errors.join(' · '):'Ação aplicada às mensagens selecionadas.',!!errors.length);
+      loadMessages();
     };
     accountSelect.onchange=loadFolders;
     get('[data-refresh]').onclick=loadMessages;
@@ -738,21 +853,163 @@ const MailAppUI = (() => {
       composeForm.elements.rate.disabled=!hasCsv;
       get('[data-remove-csv]').hidden=!hasCsv;
     }
+    const plainText=html=>{
+      const template=document.createElement('template');
+      template.innerHTML=html || '';
+      template.content.querySelectorAll('style,script').forEach(node=>node.remove());
+      return template.content.textContent;
+    };
+    function refreshAttachments(){
+      const list=get('[data-attachments]');
+      list.replaceChildren(...attached.map((file,index)=>{
+        const row=document.createElement('li');
+        row.append(document.createTextNode(file.name+' '),button('Remover',()=>{
+          attached.splice(index,1);refreshAttachments();scheduleDraft();
+        }));
+        return row;
+      }));
+    }
+    function dataOf(blob,name){
+      if(blob.size>2*1024*1024)throw new Error('Use até 2 MB somando os anexos.');
+      return new Promise((resolve,reject)=>{
+        const file=new FileReader();
+        file.onload=()=>resolve({name,data:String(file.result).split(',')[1]});
+        file.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));
+        file.readAsDataURL(blob);
+      });
+    }
+    async function downloadAttachment(query,name){
+      const response=await fetch(`${API}?${query}`,{credentials:'same-origin'});
+      if(!response.ok||!response.headers.get('Content-Disposition')&&response.headers.get('Content-Type')?.includes('application/json'))throw new Error('Não foi possível obter o arquivo.');
+      if(Number(response.headers.get('Content-Length'))>2*1024*1024)throw new Error('Use até 2 MB somando os anexos.');
+      const stream=response.body.getReader();
+      const chunks=[];
+      let size=0;
+      try {
+        for(;;){
+          const {done,value}=await stream.read();
+          if(done)break;
+          size+=value.byteLength;
+          if(size>2*1024*1024){await stream.cancel();throw new Error('Use até 2 MB somando os anexos.');}
+          chunks.push(value);
+        }
+      } finally {stream.releaseLock();}
+      return dataOf(new Blob(chunks),name);
+    }
+    function addAttachments(files){
+      const next=[...attached,...files];
+      if(next.length>10||next.reduce((n,file)=>n+3*file.data.length/4,0)>2*1024*1024+3)throw new Error('Use até 10 anexos e 2 MB no total.');
+      attached=next;
+      refreshAttachments();scheduleDraft();
+    }
+    get('[data-attach-files]').onchange=async event=>{
+      try{
+        const files=[...event.target.files];
+        if(files.length+attached.length>10||files.reduce((sum,file)=>sum+file.size,0)>2*1024*1024)
+          throw new Error('Use até 10 anexos e 2 MB no total.');
+        addAttachments(await Promise.all(files.map(file=>dataOf(file,file.name))));
+      }
+      catch(error){say(compose,error.message);}
+      finally{event.target.value='';}
+    };
+    get('[data-attach-pfm]').onclick=async()=>{
+      const path=get('[data-attach-path]').value.trim();
+      if(!path.startsWith('/')||path.endsWith('/')){say(compose,'Informe o caminho virtual completo do arquivo.');return;}
+      try{
+        addAttachments([await downloadAttachment(new URLSearchParams({action:'download',path}),path.split('/').at(-1))]);
+        get('[data-attach-path]').value='';
+      }catch(error){say(compose,error.message);}
+    };
+    function draftData(){
+      const fields=composeForm.elements;
+      return {id:draftId,account:fields.account.value,to:fields.to.value,subject:fields.subject.value,html:editor.innerHTML,
+        attachments:attached,csv,rate:fields.rate.valueAsNumber,schedule:fields.schedule.value,signature:fields.signature.value,replyId};
+    }
+    function saveDraft(){
+      clearTimeout(draftTimer);
+      draftTimer=null;
+      const data=draftData();
+      pendingDraft=pendingDraft.catch(()=>{}).then(()=>post('saveDraft',data));
+      return pendingDraft;
+    }
+    function scheduleDraft(){
+      if(!compose.open||compose.dataset.busy)return;
+      clearTimeout(draftTimer);
+      draftTimer=setTimeout(()=>saveDraft().catch(error=>say(compose,error.message)),750);
+    }
+    composeForm.addEventListener('input',scheduleDraft);
+    composeForm.addEventListener('change',scheduleDraft);
+    compose.querySelector('[data-close]').onclick=async()=>{
+      try {
+        if(draftTimer!==null) await saveDraft();
+        else await pendingDraft;
+        compose.close();
+      } catch(error){say(compose,error.message);}
+    };
+    compose.addEventListener('cancel',event=>{
+      event.preventDefault();
+      if(!compose.dataset.busy)compose.querySelector('[data-close]').click();
+    });
+    get('[data-drafts]').onclick=async()=>{
+      try {
+        const {drafts:items}=await getMail('drafts');
+        const list=get('[data-draft-list]');
+        list.replaceChildren(...items.map(item=>{
+          const row=document.createElement('li');
+          row.append(button(item.subject||'(Sem assunto)',async()=>{
+            try {
+              const {draft}=await getMail('draft',{id:item.id});
+              drafts.close();
+              await openCompose({...draft,id:item.id});
+            } catch(error){say(drafts,error.message);}
+          }),button('Excluir rascunho',async()=>{
+            if(!confirm('Excluir este rascunho?'))return;
+            try{await post('deleteDraft',{id:item.id});drafts.close();get('[data-drafts]').click();}
+            catch(error){say(drafts,error.message);}
+          }));
+          return row;
+        }));
+        say(drafts,items.length?'':'Nenhum rascunho salvo.');
+        drafts.showModal();
+      } catch(error){toast(error.message,true);}
+    };
+    get('[data-compose-contacts]').onchange=event=>{
+      if(event.target.value){
+        const field=composeForm.elements.to;
+        field.value=[field.value,event.target.value].filter(Boolean).join(', ');
+        event.target.value='';
+        scheduleDraft();
+      }
+    };
+
     async function openCompose(reply={}){
       if(!accounts.length)return;
       try{await readSnippets();}catch(error){toast(error.message,true);return;}
       composeForm.reset();
-      csv='';
+      clearTimeout(draftTimer);
+      draftTimer=null;
+      pendingDraft=Promise.resolve();
+      draftId=reply.id || [...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join('');
+      replyId=reply.replyId || '';
+      attached=reply.attachments || [];
+      refreshAttachments();
+      csv=reply.csv || '';
       csvMode();
-      compose.querySelector('.mail-merge').open=false;
-      editor.replaceChildren();
+      compose.querySelectorAll('.mail-merge').forEach(details=>{details.open=false;});
+      editor.innerHTML=reply.html || '';
       composeForm.elements.account.replaceChildren(...accountOptions());
-      composeForm.elements.account.value=accountSelect.value;
+      composeForm.elements.account.value=reply.account || (accountSelect.value==='all'?accounts[0].id:accountSelect.value);
       composeForm.elements.template.replaceChildren(new Option('Sem modelo',''),
         ...snippets.filter(item=>item.kind==='template').map(item=>new Option(item.label,item.id)));
       composeForm.elements.to.value=reply.to || '';
       composeForm.elements.subject.value=reply.subject || '';
       signatures();
+      composeForm.elements.signature.value=reply.signature || '';
+      composeForm.elements.schedule.value=reply.schedule || '';
+      composeForm.elements.rate.value=reply.rate || '10';
+      const choices=get('[data-compose-contacts]');
+      choices.replaceChildren(new Option('Selecione um contato',''));
+      ContactsUI.list().then(data=>choices.append(...data.contacts.map(item=>new Option(item.name+' · '+item.email,item.email)))).catch(()=>{});
       say(compose,'');
       compose.showModal();
       (reply.to?editor:composeForm.elements.to).focus();
@@ -764,6 +1021,7 @@ const MailAppUI = (() => {
       if(!model)return;
       composeForm.elements.subject.value=model.subject;
       editor.innerHTML=model.html;
+      scheduleDraft();
     };
     composeForm.elements.csv.onchange=async()=>{
       const file=composeForm.elements.csv.files[0];
@@ -775,15 +1033,20 @@ const MailAppUI = (() => {
       } else csv='';
       say(compose,'');
       csvMode();
+      scheduleDraft();
     };
-    get('[data-remove-csv]').onclick=()=>{composeForm.elements.csv.value='';csv='';csvMode();};
+    get('[data-remove-csv]').onclick=()=>{composeForm.elements.csv.value='';csv='';csvMode();scheduleDraft();};
     composeForm.onsubmit=event=>{
       event.preventDefault();
       submit(compose,async()=>{
         const fields=composeForm.elements;
         const signature=snippets.find(item=>item.id===fields.signature.value);
+        clearTimeout(draftTimer);
+        draftTimer=null;
+        await pendingDraft.catch(()=>{});
         const {queued}=await post('enqueue',{account:fields.account.value,to:fields.to.value,subject:fields.subject.value,
-          html:editor.innerHTML+(signature?'<br>'+signature.html:''),csv,rate:fields.rate.valueAsNumber,sendAt:timestamp(fields.schedule.value)});
+          html:editor.innerHTML+(signature?'<br>'+signature.html:''),csv,rate:fields.rate.valueAsNumber,sendAt:timestamp(fields.schedule.value),
+          attachments:attached,replyId,draftId});
         compose.close();
         toast(queued===1?'Mensagem colocada na fila.':`${queued} mensagens colocadas na fila.`);
         monitor?.check();

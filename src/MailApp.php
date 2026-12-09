@@ -22,6 +22,17 @@ final class MailApp
             subject VARCHAR(240) NOT NULL, recipients TEXT NOT NULL, html MEDIUMTEXT NOT NULL, error VARCHAR(240),
             PRIMARY KEY(owner_id,id)
         )');
+        $db->exec('CREATE TABLE IF NOT EXISTS mail_drafts (
+            owner_id BIGINT NOT NULL, id CHAR(32) NOT NULL, changed BIGINT NOT NULL, payload MEDIUMTEXT NOT NULL,
+            PRIMARY KEY(owner_id,id)
+        )');
+        $db->exec('CREATE TABLE IF NOT EXISTS mail_submissions (
+            owner_id BIGINT NOT NULL, id CHAR(32) NOT NULL, queued INTEGER NOT NULL, PRIMARY KEY(owner_id,id)
+        )');
+        $db->exec('CREATE TABLE IF NOT EXISTS mail_job_extras (
+            owner_id BIGINT NOT NULL, batch_id CHAR(32) NOT NULL, payload MEDIUMTEXT NOT NULL,
+            PRIMARY KEY(owner_id,batch_id)
+        )');
         $db->exec('CREATE TABLE IF NOT EXISTS mail_reminders (
             owner_id BIGINT NOT NULL, id CHAR(32) NOT NULL, account_id CHAR(32) NOT NULL, folder VARCHAR(500) NOT NULL,
             uid BIGINT NOT NULL, label VARCHAR(240) NOT NULL, remind_at BIGINT NOT NULL, delivered INTEGER NOT NULL,
@@ -233,6 +244,82 @@ final class MailApp
         },$value) ?? $value;
     }
 
+    private static function attachments(mixed $files): array
+    {
+        if (!is_array($files) || count($files)>10) throw new FileManagerException('Anexe até 10 arquivos.',400);
+        $total=0;
+        $valid=[];
+        foreach ($files as $file) {
+            $name = self::text($file['name'] ?? '',180);
+            $name = basename(str_replace('\\','/',$name));
+            $data = $file['data'] ?? null;
+            if ($name==='' || !is_string($data) || strlen($data)>2800000 ||
+                ($bytes=base64_decode($data,true))===false) {
+                throw new FileManagerException('Um dos anexos está inválido ou é grande demais.',400);
+            }
+            $total+=strlen($bytes);
+            if ($total>2*1024*1024) throw new FileManagerException('Use até 2 MB somando todos os anexos.',400);
+            $valid[]=['name'=>$name,'data'=>base64_encode($bytes)];
+        }
+        return $valid;
+    }
+
+    private function drafts(): array
+    {
+        $query=$this->db->prepare('SELECT id,changed,payload FROM mail_drafts WHERE owner_id=? ORDER BY changed DESC');
+        $query->execute([$this->owner]);
+        return array_map(static function (array $row): array {
+            $payload=json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR);
+            return ['id'=>$row['id'],'changed'=>$row['changed'],'subject'=>$payload['subject'],'account'=>$payload['account']];
+        },$query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    private function draft(string $id): array
+    {
+        $query=$this->db->prepare('SELECT payload FROM mail_drafts WHERE owner_id=? AND id=?');
+        $query->execute([$this->owner,self::id($id)]);
+        $payload=$query->fetchColumn();
+        if ($payload===false) throw new FileManagerException('Rascunho não encontrado.',404);
+        return json_decode($payload,true,512,JSON_THROW_ON_ERROR);
+    }
+
+    private function submitted(string $id): ?int
+    {
+        $query=$this->db->prepare('SELECT queued FROM mail_submissions WHERE owner_id=? AND id=?');
+        $query->execute([$this->owner,$id]);
+        $count=$query->fetchColumn();
+        return $count===false ? null : (int)$count;
+    }
+
+    private function saveDraft(array $data): void
+    {
+        $id=self::id($data['id'] ?? null);
+        if ($this->submitted($id)!==null) return;
+        $account=$this->account((string)($data['account'] ?? ''))['id'];
+        $to=self::text($data['to'] ?? '',8000);
+        $subject=self::text($data['subject'] ?? '',240);
+        $html=self::html($data['html'] ?? '');
+        $attachments=self::attachments($data['attachments'] ?? []);
+        $csv=$data['csv'] ?? '';
+        if (!is_string($csv) || strlen($csv)>500000) throw new FileManagerException('O CSV é grande demais.',400);
+        $payload=compact('account','to','subject','html','attachments','csv') + array_intersect_key($data,
+            array_flip(['schedule','signature','rate','replyId']));
+        $this->db->prepare('REPLACE INTO mail_drafts (owner_id,id,changed,payload) VALUES (?,?,?,?)')
+            ->execute([$this->owner,$id,time(),json_encode($payload,JSON_THROW_ON_ERROR)]);
+    }
+
+    private function deleteDraft(string $id): void
+    {
+        $this->db->prepare('DELETE FROM mail_drafts WHERE owner_id=? AND id=?')->execute([$this->owner,self::id($id)]);
+    }
+
+    private function extras(array $data): array
+    {
+        $attachments=self::attachments($data['attachments'] ?? []);
+        $replyId=self::text($data['replyId'] ?? '',250);
+        return compact('attachments','replyId');
+    }
+
     private function enqueue(array $data): int
     {
         $account=$this->account((string)($data['account'] ?? ''));
@@ -243,6 +330,10 @@ final class MailApp
         $csv=$data['csv'] ?? '';
         $rate=$csv!=='' ? ($data['rate'] ?? null) : 30;
         if (!is_int($rate) || $rate<1 || $rate>60 || !is_string($csv)) throw new FileManagerException('Informe um limite entre 1 e 60 envios por minuto.',400);
+        $extras=$this->extras($data);
+        $draftId=empty($data['draftId']) ? null : self::id($data['draftId']);
+        $previous=$draftId===null ? null : $this->submitted($draftId);
+        if ($previous!==null) return $previous;
         $batch=bin2hex(random_bytes(16));
         $items=[];
         if ($csv!=='') {
@@ -258,15 +349,38 @@ final class MailApp
         }
         $this->db->beginTransaction();
         try {
+            if ($draftId!==null) {
+                $this->db->prepare('INSERT INTO mail_submissions (owner_id,id,queued) VALUES (?,?,?)')
+                    ->execute([$this->owner,$draftId,count($items)]);
+            }
+            if ($extras['attachments'] || $extras['replyId']!=='') {
+                $this->db->prepare('INSERT INTO mail_job_extras (owner_id,batch_id,payload) VALUES (?,?,?)')
+                    ->execute([$this->owner,$batch,json_encode($extras,JSON_THROW_ON_ERROR)]);
+            }
             $query=$this->db->prepare('INSERT INTO mail_jobs (owner_id,id,account_id,batch_id,send_after,rate,state,subject,recipients,html)
                 VALUES (?,?,?,?,?,?,\'pending\',?,?,?)');
             foreach ($items as [$to,$title,$body]) {
                 $query->execute([$this->owner,bin2hex(random_bytes(16)),$account['id'],$batch,$sendAt,$rate,$title,
                     json_encode($to,JSON_THROW_ON_ERROR),$body]);
             }
+            if ($draftId!==null) $this->deleteDraft($draftId);
             $this->db->commit();
-        } catch (Throwable $e) { $this->db->rollBack(); throw $e; }
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            if ($e instanceof PDOException && $e->getCode()==='23000' && $draftId!==null
+                && ($previous=$this->submitted($draftId))!==null) return $previous;
+            throw $e;
+        }
         return count($items);
+    }
+
+    private function cleanupExtras(int $owner, ?string $batch = null): void
+    {
+        $filter = $batch === null ? '' : ' AND batch_id=?';
+        $query=$this->db->prepare("DELETE FROM mail_job_extras WHERE owner_id=?$filter AND NOT EXISTS (
+            SELECT 1 FROM mail_jobs j WHERE j.owner_id=mail_job_extras.owner_id
+            AND j.batch_id=mail_job_extras.batch_id AND j.state IN ('pending','sending'))");
+        $query->execute($batch === null ? [$owner] : [$owner,$batch]);
     }
 
     public function work(int $limit=3): int
@@ -299,7 +413,11 @@ final class MailApp
                 try {
                     $account=$worker->account($row['account_id']);
                     $to=json_decode($row['recipients'],true,512,JSON_THROW_ON_ERROR);
-                    $message=MailFormat::mime($account['address'],$to,$row['subject'],$row['html'],$row['id']);
+                    $extra=$this->db->prepare('SELECT payload FROM mail_job_extras WHERE owner_id=? AND batch_id=?');
+                    $extra->execute([$row['owner_id'],$row['batch_id']]);
+                    $json=$extra->fetchColumn();
+                    $message=MailFormat::mime($account['address'],$to,$row['subject'],$row['html'],$row['id'],
+                        $json===false ? [] : json_decode($json,true,512,JSON_THROW_ON_ERROR));
                     $credentials=$worker->credentials($account);
                     MailConnection::send(MailConnection::profile($account['profile'],$credentials['connection'] ?? null),$account['address'],$credentials,$to,$message);
                     $result->execute(['sent',null,$row['owner_id'],$row['id']]);
@@ -307,6 +425,7 @@ final class MailApp
                     $message=$error instanceof FileManagerException ? $error->getMessage() : 'O envio não pôde ser confirmado.';
                     $result->execute(['failed',substr($message,0,240),$row['owner_id'],$row['id']]);
                 }
+                $this->cleanupExtras((int)$row['owner_id'],$row['batch_id']);
             }
             return $count;
         } finally { fclose($file); }
@@ -342,7 +461,10 @@ final class MailApp
         if ($read) {
             return match($operation) {
                 'status'=>$this->status(),
+                'drafts'=>['drafts'=>$this->drafts()],
+                'draft'=>['draft'=>$this->draft((string)($data['id'] ?? ''))],
                 'folders'=>['folders'=>$this->imap($account)->folders()],
+                'search'=>$this->imap($account)->search($folder,$data,max(0,min(999,(int)($data['page'] ?? 0)))),
                 'messages'=>$this->imap($account)->messages($folder,max(0,min(999,(int)($data['page'] ?? 0)))),
                 'read'=>$this->read($account,$folder,$uid),
                 'unread'=>['uid'=>max([0,...$this->imap($account)->uids('INBOX',true)])],
@@ -380,6 +502,12 @@ final class MailApp
                 $this->db->prepare("UPDATE mail_jobs SET state='canceled' WHERE owner_id=? AND account_id=? AND state='pending'")
                     ->execute([$this->owner,$id]);
                 $this->db->prepare('DELETE FROM mail_accounts WHERE owner_id=? AND id=?')->execute([$this->owner,$id]);
+                $this->cleanupExtras($this->owner);
+                break;
+            case 'bulk':
+                $ids=$data['uids'] ?? [];
+                if (!is_array($ids)) throw new FileManagerException('Seleção inválida.',400);
+                $this->imap($account)->bulk($folder,$ids,(string)($data['mode'] ?? ''),(string)($data['destination'] ?? ''));
                 break;
             case 'seen':
                 if (!$uid) throw new FileManagerException('Mensagem inválida.',400);
@@ -397,11 +525,14 @@ final class MailApp
             case 'deleteSnippet':
                 $this->db->prepare('DELETE FROM mail_snippets WHERE owner_id=? AND id=?')->execute([$this->owner,self::id($data['id'] ?? null)]);
                 break;
+            case 'saveDraft': $this->saveDraft($data); break;
+            case 'deleteDraft': $this->deleteDraft((string)($data['id'] ?? '')); break;
             case 'enqueue': return ['queued'=>$this->enqueue($data)];
             case 'work': return ['processed'=>$this->work(2)];
             case 'cancel':
                 $this->db->prepare("UPDATE mail_jobs SET state='canceled' WHERE owner_id=? AND id=? AND state='pending'")
                     ->execute([$this->owner,self::id($data['id'] ?? null)]);
+                $this->cleanupExtras($this->owner);
                 break;
             default: throw new FileManagerException('Operação de e-mail inválida.',400);
         }

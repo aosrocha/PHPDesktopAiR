@@ -24,3 +24,5 @@
 /config/mail.local.php
 /config/mail.key.php
 /config/mail-*.lock
+
+/config/contacts.local.php

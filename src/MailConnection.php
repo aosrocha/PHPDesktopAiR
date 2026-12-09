@@ -93,6 +93,7 @@ final class MailConnection
 final class MailImap
 {
     private int $tag = 0;
+    private array $specialFolders = [];
     private $socket;
 
     public function __construct(array $profile, string $email, array $credentials)
@@ -179,6 +180,7 @@ final class MailImap
     {
         [$lines, $literals] = $this->command('LIST "" "*"');
         $folders = ['INBOX'=>'Caixa de entrada'];
+        $this->specialFolders = [];
         foreach ($lines as $line) {
             if (!preg_match('/^\* LIST \(([^)]*)\) (?:"(?:[^"\\\\]|\\\\.)*"|NIL) (.+)$/iD', $line, $match)) continue;
             $literal = preg_match('/^\{\d+\}$/D', $match[2]) ? array_shift($literals) : null;
@@ -187,6 +189,12 @@ final class MailImap
             if (!is_string($name) || $name === '' || strlen($name)>500 || strcasecmp($name,'INBOX')===0) continue;
             $label = function_exists('iconv') ? @iconv('UTF-7-IMAP', 'UTF-8', $name) : false;
             $folders[$name] = $label ?: $name;
+            foreach (['Archive'=>'Arquivo','Trash'=>'Lixeira','Sent'=>'Enviados'] as $role=>$display) {
+                if (in_array('\\'.strtolower($role), explode(' ', strtolower($match[1])), true)) {
+                    $this->specialFolders[strtolower($role)] = $name;
+                    $folders[$name] = $display;
+                }
+            }
         }
         return $folders;
     }
@@ -204,9 +212,32 @@ final class MailImap
     {
         $this->select($folder);
         [$lines] = $this->command('UID SEARCH ' . ($unseen ? 'UNSEEN' : 'ALL'));
+        return self::searchIds($lines);
+    }
+
+    private static function searchIds(array $lines): array
+    {
         foreach ($lines as $line) {
-            if (preg_match('/^\* SEARCH(?: ([0-9 ]+))?$/D', $line, $match)) {
-                return isset($match[1]) ? array_reverse(array_map('intval', explode(' ', trim($match[1])))) : [];
+            if (preg_match('/^\* SEARCH(?: ([0-9 ]+))?$/iD',$line,$match)) {
+                $ids=isset($match[1]) ? array_filter(array_map('intval',explode(' ',trim($match[1])))) : [];
+                rsort($ids,SORT_NUMERIC);
+                return $ids;
+            }
+            if (preg_match('/^\* ESEARCH .*\bALL ([0-9,:]+)/i',$line,$match)) {
+                $ranges=[];
+                foreach (explode(',',$match[1]) as $range) {
+                    $pair=array_map('intval',explode(':',$range,2));
+                    $ranges[]=[max($pair),min($pair)];
+                }
+                rsort($ranges);
+                $ids=[];
+                foreach ($ranges as [$high,$low]) {
+                    for ($id=$high;$id>=$low && $id>0;$id--) {
+                        $ids[]=$id;
+                        if (count($ids)>=25001) return $ids;
+                    }
+                }
+                return $ids;
             }
         }
         return [];
@@ -218,7 +249,12 @@ final class MailImap
         $last = $count - $page * 25;
         if ($last < 1) return ['messages'=>[], 'more'=>false];
         $first = max(1, $last - 24);
-        [$lines, $literals] = $this->command("FETCH $first:$last (UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])");
+        return ['messages'=>$this->headersFor("FETCH $first:$last"),'more'=>$first>1];
+    }
+
+    private function headersFor(string $fetch): array
+    {
+        [$lines, $literals] = $this->command($fetch . ' (UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])');
         $list = [];
         $current = '';
         foreach ($lines as $line) {
@@ -233,7 +269,56 @@ final class MailImap
             }
         }
         usort($list, static fn(array $a,array $b): int => $b['uid'] <=> $a['uid']);
-        return ['messages'=>$list,'more'=>$first>1];
+        return $list;
+    }
+
+    public function search(string $folder, array $query, int $page): array
+    {
+        $criteria = [];
+        $utf8 = false;
+        foreach (['from'=>'FROM','subject'=>'SUBJECT','text'=>'TEXT'] as $key=>$item) {
+            $term = trim((string)($query[$key] ?? ''));
+            if ($term==='') continue;
+            if (strlen($term)>240) throw new FileManagerException('Termo de busca muito longo.',400);
+            $utf8 = $utf8 || preg_match('/[^\x20-\x7e]/', $term);
+            $criteria[] = $item . ' ' . self::quote($term);
+        }
+        foreach (['since'=>'SINCE','until'=>'BEFORE'] as $key=>$item) {
+            $value = (string)($query[$key] ?? '');
+            if ($value==='') continue;
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d',$value);
+            if (!$date || $date->format('Y-m-d')!==$value) throw new FileManagerException('Data de busca inválida.',400);
+            if ($key==='until') $date=$date->modify('+1 day');
+            $criteria[] = $item . ' ' . $date->format('d-M-Y');
+        }
+        if (!$criteria) throw new FileManagerException('Preencha pelo menos um filtro.',400);
+        $this->select($folder);
+        [$lines] = $this->command('UID SEARCH ' . ($utf8?'CHARSET UTF-8 ':'') . implode(' ', $criteria));
+        $ids = self::searchIds($lines);
+        $slice=array_slice($ids,$page*25,25);
+        return ['messages'=>$slice ? $this->headersFor('UID FETCH '.implode(',',$slice)) : [],'more'=>count($ids)>($page+1)*25];
+    }
+
+    public function bulk(string $folder, array $uids, string $operation, string $destination=''): void
+    {
+        if (!$uids || count($uids)>100) throw new FileManagerException('Selecione de 1 a 100 mensagens.',400);
+        foreach ($uids as $uid) {
+            if (!is_int($uid) || $uid<1 || $uid>4294967295) throw new FileManagerException('Mensagem inválida.',400);
+        }
+        $sequence=implode(',',array_unique($uids));
+        if (in_array($operation,['seen','unseen'],true)) {
+            $this->select($folder,true);
+            $this->command('UID STORE '.$sequence.($operation==='seen'?' +FLAGS.SILENT':' -FLAGS.SILENT').' (\\Seen)');
+            return;
+        }
+        $folders=$this->folders();
+        if ($operation==='archive') $destination=$this->specialFolders['archive'] ?? '';
+        if ($operation==='trash') $destination=$this->specialFolders['trash'] ?? '';
+        if (!in_array($operation,['move','archive','trash'],true) || !isset($folders[$destination]) || $destination===$folder) {
+            throw new FileManagerException('Escolha uma pasta de destino diferente da atual. O servidor pode não anunciar Arquivo ou Lixeira.',400);
+        }
+        $this->select($folder,true);
+        $this->command('UID MOVE '.$sequence.' '.self::quote($destination));
     }
 
     public function read(string $folder, int $uid): array

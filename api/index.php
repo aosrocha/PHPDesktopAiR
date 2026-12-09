@@ -32,6 +32,7 @@ require_once dirname(__DIR__) . '/src/MailConnection.php';
 require_once dirname(__DIR__) . '/src/MailDiscovery.php';
 require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
+require_once dirname(__DIR__) . '/src/Contacts.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -224,6 +225,16 @@ try {
                 break;
             }
             echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            break;
+        }
+
+        case 'contacts': {
+            needLogin();
+            $read = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
+            $data = $read ? $_GET : jsonPost();
+            session_write_close();
+            $contacts = new Contacts(Database::connect($DB), $userId);
+            echo json_encode(['ok'=>true] + $contacts->dispatch((string)($data['operation'] ?? ''),$data,$read), JSON_INVALID_UTF8_SUBSTITUTE);
             break;
         }
 

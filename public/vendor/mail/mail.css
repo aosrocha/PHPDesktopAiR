@@ -132,3 +132,15 @@ iframe.mail-body { padding: 0; min-height: 18rem; background: #fff; }
 @media (max-width: 560px) {
   .mail-format-group { border-inline-end: 0; padding-inline-end: 0; }
 }
+
+.mail-search,.mail-batch { padding:.35rem .55rem;border-bottom:1px solid var(--mail-divider);font-size:.75rem; }
+.mail-search summary { cursor:pointer; }
+.mail-search form { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem;margin-top:.35rem; }
+.mail-search label { display:grid;gap:.15rem; }
+.mail-batch:not([hidden]) { display:flex;flex-wrap:wrap;align-items:center;gap:.3rem; }
+.mail-batch select[hidden] { display:none; }
+.mail-message-row { display:grid;grid-template-columns:auto minmax(0,1fr);border-bottom:1px solid var(--mail-divider); }
+.mail-message-row > input { margin:0 .3rem 0 .55rem;align-self:center; }
+.mail-message-row > .mail-message { border-bottom:0; }
+.mail-dialog :is([data-attachments],[data-draft-list]) { list-style:none;padding:0;display:grid;gap:.3rem; }
+.mail-dialog :is([data-attachments],[data-draft-list]) li { display:flex;justify-content:space-between;gap:.35rem;overflow-wrap:anywhere; }

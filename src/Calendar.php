@@ -29,7 +29,9 @@ final class Calendar
 
     public function status(): array
     {
-        return $this->accounts->status();
+        $status=$this->accounts->status();
+        $status['shared']=(new Contacts($this->db,$this->owner))->incoming();
+        return $status;
     }
 
     public function authorize(string $provider, string $operation, string $account): ?string
@@ -49,6 +51,14 @@ final class Calendar
 
     public function listing(string $provider, array $range): array
     {
+        if (preg_match('/^shared:([1-9][0-9]{0,17})$/D',$provider,$match)) {
+            $owner=(int)$match[1];
+            $owners=array_map('intval',array_column((new Contacts($this->db,$this->owner))->incoming(),'id'));
+            if (!in_array($owner,$owners,true)) throw new FileManagerException('Agenda compartilhada indisponível.',403);
+            $events=(new self($this->db,$owner))->listing('local',$range);
+            return array_map(static fn(array $event): array => array_replace($event,
+                ['agenda'=>$provider,'editable'=>false,'reminder'=>-1]),$events);
+        }
         $from = self::datetime((string)($range['from'] ?? ''), false);
         $to = self::datetime((string)($range['to'] ?? ''), false);
         $first = self::datetime((string)($range['first'] ?? ''), true);
