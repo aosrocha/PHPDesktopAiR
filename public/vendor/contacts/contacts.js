@@ -273,7 +273,28 @@ const ContactsUI = (() => {
       actions.className='contacts-actions';
       const edit=button('Editar',()=>select(contact));
       edit.insertAdjacentHTML('afterbegin',uiIcon('ui-alterar-icone.png'));
-      actions.append(edit,button('Excluir',async()=>{
+      const addressesToSend=contact.emails || (contact.email?[{value:contact.email}]:[]);
+      actions.append(edit);
+      if(addressesToSend.length){
+        const send=button('Enviar e-mail',async()=>{
+          try{await MailAppUI.open({to:addressesToSend[0].value});}
+          catch(error){status.textContent=error.message;}
+        });
+        if(addressesToSend.length===1)actions.append(send);
+        else{
+          const label=document.createElement('label');
+          label.textContent='Endereço para envio';
+          const select=document.createElement('select');
+          select.append(...addressesToSend.map(({value})=>new Option(value,value)));
+          label.append(select);
+          send.onclick=async()=>{
+            try{await MailAppUI.open({to:select.value});}
+            catch(error){status.textContent=error.message;}
+          };
+          actions.append(label,send);
+        }
+      }
+      actions.append(button('Excluir',async()=>{
         if(!confirm('Excluir este contato?'))return;
         await run(async()=>{
           await post('delete',{id:contact.id});

@@ -245,11 +245,12 @@ const MailAppUI = (() => {
     editor.ondrop=event=>event.preventDefault();
   }
 
-  function open() {
+  function open(options) {
     const key='app:mail';
     if(fileWindows.has(key)){
-      showFileWindow(fileWindows.get(key));
-      return;
+      const windowState=fileWindows.get(key);
+      showFileWindow(windowState);
+      return options ? windowState.compose(options) : undefined;
     }
     const panel=document.createElement('section');
     panel.className='office-document pf-mail';
@@ -359,14 +360,22 @@ const MailAppUI = (() => {
             <label>De <select name="account" required></select></label>
             <label>Modelo <select name="template" aria-label="Modelo"></select></label>
           </div>
-          <label data-recipient>Para <input name="to" placeholder="destinatario@exemplo.com" required></label>
+          <div data-recipient>
+            <div class="mail-recipient"><label>Para <input name="to" autocomplete="off"></label><div data-suggestions hidden></div></div>
+            <div class="mail-recipient"><label>Cc <input name="cc" autocomplete="off"></label><div data-suggestions hidden></div></div>
+            <div class="mail-recipient"><label>Cco <input name="bcc" autocomplete="off"></label><div data-suggestions hidden></div></div>
+          </div>
           <label>Assunto <input name="subject" maxlength="180" required></label>
-          <label>Adicionar contato <select data-compose-contacts></select></label>
           <details class="mail-merge">
             <summary>Anexos</summary>
+            <small>Até 10 arquivos, somando 2 MB.</small>
             <label>Do computador <input type="file" multiple data-attach-files></label>
-            <label>Caminho no PHPFileMan <input type="text" data-attach-path placeholder="/minha-pasta/arquivo.pdf"></label>
-            <button class="btn" type="button" data-attach-pfm>Anexar do PHPFileMan</button>
+            <button class="btn" type="button" data-attach-pfm aria-expanded="false">Escolher no PHPFileMan</button>
+            <div class="mail-file-picker" data-attach-picker hidden>
+              <nav data-attach-breadcrumbs aria-label="Pastas do PHPFileMan"></nav>
+              <p data-attach-status role="status"></p>
+              <div data-attach-items></div>
+            </div>
             <ul data-attachments></ul>
           </details>
           <div class="mail-editor" contenteditable="true" role="textbox" aria-label="Corpo do e-mail" aria-multiline="true" data-editor></div>
@@ -433,7 +442,7 @@ const MailAppUI = (() => {
           </div>
         </form>
       </dialog>`;
-    registerFileWindow(key,{name:'E-mail'},panel);
+    const windowState=registerFileWindow(key,{name:'E-mail'},panel);
     const get=selector=>panel.querySelector(selector);
     if (matchMedia('(max-width: 560px)').matches) get('.mail-sources').open=false;
     const accountSelect=get('[data-accounts]');
@@ -493,15 +502,25 @@ const MailAppUI = (() => {
       const tools=document.createElement('div');
       tools.className='mail-reader-tools';
       const emails=value=>String(value || '').match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
-      const replyAddress=emails(entry.replyTo || entry.from)[0] || '';
+      const replyTo=emails(entry.replyTo);
+      const senders=replyTo.length?replyTo:emails(entry.from);
       const own=accounts.find(account=>account.id===source.account)?.address.toLowerCase();
-      const all=[...new Map([...emails(entry.replyTo || entry.from),...emails(entry.to),...emails(entry.cc)]
-        .filter(email=>email.toLowerCase()!==own).map(email=>[email.toLowerCase(),email])).values()];
+      const used=new Set([own]);
+      const distinct=addresses=>addresses.filter(address=>{
+        const key=address.toLowerCase();
+        if(used.has(key))return false;
+        used.add(key);
+        return true;
+      });
+      const to=distinct([...senders,...emails(entry.to)]);
+      const cc=distinct(emails(entry.cc));
       const subject=/^Re:/i.test(entry.subject)?entry.subject:'Re: '+entry.subject;
-      tools.append(button('Responder',()=>openCompose({account:source.account,to:replyAddress,subject,replyId:entry.messageId})),
-      button('Responder a todos',()=>openCompose({account:source.account,to:all.join(', '),subject,replyId:entry.messageId})),
+      const quote=quotedMessage(entry);
+      tools.append(button('Responder',()=>openCompose({account:source.account,to:senders[0] || '',subject,replyId:entry.messageId,html:quote})),
+      button('Responder a todos',()=>openCompose({account:source.account,to:to.join(', '),cc:cc.join(', '),subject,replyId:entry.messageId,html:quote})),
       button('Encaminhar',async()=>{
         const files=[];
+        if(compose.open){composeForm.elements.to.focus();return;}
         try {
           const received=entry.attachments || [];
           if(received.length>10||received.reduce((sum,file)=>sum+Number(file.bytes),0)>2*1024*1024)
@@ -510,8 +529,8 @@ const MailAppUI = (() => {
             const path=new URLSearchParams({action:'mail',operation:'attachment',account:source.account,folder:source.folder,uid,index});
             files.push(await downloadAttachment(path,file.name));
           }
-          await openCompose({account:source.account,subject:'Enc: '+entry.subject,attachments:files,
-            html:'<p><br></p><blockquote>'+esc([entry.from,entry.subject,entry.text || plainText(entry.html)].filter(Boolean).join('\n')).replaceAll('\n','<br>')+'</blockquote>'});
+          const subject=/^(?:Enc|Fwd):/i.test(entry.subject)?entry.subject:'Enc: '+entry.subject;
+          await openCompose({account:source.account,subject,attachments:files,html:quote});
         } catch(error){ toast(error.message,true); }
       }),button('Marcar como não lido',async()=>{
         try {
@@ -849,7 +868,6 @@ const MailAppUI = (() => {
     function csvMode(){
       const hasCsv=!!csv;
       get('[data-recipient]').hidden=hasCsv;
-      composeForm.elements.to.required=!hasCsv;
       composeForm.elements.rate.disabled=!hasCsv;
       get('[data-remove-csv]').hidden=!hasCsv;
     }
@@ -859,6 +877,12 @@ const MailAppUI = (() => {
       template.content.querySelectorAll('style,script').forEach(node=>node.remove());
       return template.content.textContent;
     };
+    function quotedMessage(entry){
+      const summary=[entry.from && 'De: '+entry.from,entry.to && 'Para: '+entry.to,
+        entry.cc && 'Cc: '+entry.cc,entry.timestamp && 'Data: '+when(entry.timestamp),'Assunto: '+entry.subject];
+      return '<p><br></p><blockquote>'+esc(summary.filter(Boolean).join('\n')+'\n\n'+
+        (entry.text || plainText(entry.html))).replace(/\r?\n/g,'<br>')+'</blockquote>';
+    }
     function refreshAttachments(){
       const list=get('[data-attachments]');
       list.replaceChildren(...attached.map((file,index)=>{
@@ -898,31 +922,73 @@ const MailAppUI = (() => {
     }
     function addAttachments(files){
       const next=[...attached,...files];
-      if(next.length>10||next.reduce((n,file)=>n+3*file.data.length/4,0)>2*1024*1024+3)throw new Error('Use até 10 anexos e 2 MB no total.');
+      if(next.length>10||next.reduce((n,file)=>n+(file.data.length*3/4)-(file.data.endsWith('==')?2:file.data.endsWith('=')?1:0),0)>2*1024*1024)throw new Error('Use até 10 anexos e 2 MB no total.');
       attached=next;
       refreshAttachments();scheduleDraft();
     }
+    let attachmentReads=0;
     get('[data-attach-files]').onchange=async event=>{
+      if(compose.dataset.busy){event.target.value='';return;}
+      const id=draftId;
+      attachmentReads++;
       try{
         const files=[...event.target.files];
         if(files.length+attached.length>10||files.reduce((sum,file)=>sum+file.size,0)>2*1024*1024)
           throw new Error('Use até 10 anexos e 2 MB no total.');
-        addAttachments(await Promise.all(files.map(file=>dataOf(file,file.name))));
+        const encoded=await Promise.all(files.map(file=>dataOf(file,file.name)));
+        if(compose.open && draftId===id)addAttachments(encoded);
       }
       catch(error){say(compose,error.message);}
-      finally{event.target.value='';}
+      finally{attachmentReads--;event.target.value='';}
     };
-    get('[data-attach-pfm]').onclick=async()=>{
-      const path=get('[data-attach-path]').value.trim();
-      if(!path.startsWith('/')||path.endsWith('/')){say(compose,'Informe o caminho virtual completo do arquivo.');return;}
+    const picker=get('[data-attach-picker]');
+    const pickerToggle=get('[data-attach-pfm]');
+    const pickerStatus=get('[data-attach-status]');
+    let pickerRequest=0;
+    function showPicker(open){
+      picker.hidden=!open;
+      pickerToggle.setAttribute('aria-expanded',String(open));
+      if(open)loadAttachmentFolder([]);
+      else pickerRequest++;
+    }
+    async function loadAttachmentFolder(trail){
+      const request=++pickerRequest;
+      const path=trail.at(-1)?.vpath || '/';
+      const items=get('[data-attach-items]');
+      items.replaceChildren();
+      get('[data-attach-breadcrumbs]').replaceChildren(button('Raiz virtual',()=>loadAttachmentFolder([])),
+        ...trail.map((item,index)=>button(item.name,()=>loadAttachmentFolder(trail.slice(0,index+1)))));
+      pickerStatus.textContent='Carregando…';
       try{
-        addAttachments([await downloadAttachment(new URLSearchParams({action:'download',path}),path.split('/').at(-1))]);
-        get('[data-attach-path]').value='';
-      }catch(error){say(compose,error.message);}
-    };
+        const listing=await fetchJson('?action=list&path='+encodeURIComponent(path));
+        if(request!==pickerRequest)return;
+        const controls=listing.items.filter(item=>item.readable!==false).map(item=>{
+          if(item.isDir)return button('📁 '+item.name,()=>loadAttachmentFolder([...trail,item]));
+          const control=button(item.name+' · Anexar',async()=>{
+            if(compose.dataset.busy)return;
+            if(attached.length>=10){pickerStatus.textContent='Use até 10 anexos.';return;}
+            const id=draftId;
+            control.disabled=true;
+            attachmentReads++;
+            try{
+              const file=await downloadAttachment(new URLSearchParams({action:'download',path:item.vpath}),item.name);
+              if(compose.open && draftId===id && !compose.dataset.busy){
+                addAttachments([file]);
+                if(request===pickerRequest)pickerStatus.textContent=item.name+' anexado.';
+              }
+            }catch(error){if(request===pickerRequest)pickerStatus.textContent=error.message;}
+            finally{attachmentReads--;control.disabled=false;}
+          });
+          return control;
+        });
+        items.replaceChildren(...controls);
+        pickerStatus.textContent=controls.length?'':'Nenhum arquivo ou pasta disponível.';
+      }catch(error){if(request===pickerRequest)pickerStatus.textContent=error.message;}
+    }
+    pickerToggle.onclick=()=>showPicker(picker.hidden);
     function draftData(){
       const fields=composeForm.elements;
-      return {id:draftId,account:fields.account.value,to:fields.to.value,subject:fields.subject.value,html:editor.innerHTML,
+      return {id:draftId,account:fields.account.value,to:fields.to.value,cc:fields.cc.value,bcc:fields.bcc.value,subject:fields.subject.value,html:editor.innerHTML,
         attachments:attached,csv,rate:fields.rate.valueAsNumber,schedule:fields.schedule.value,signature:fields.signature.value,replyId};
     }
     function saveDraft(){
@@ -973,18 +1039,47 @@ const MailAppUI = (() => {
         drafts.showModal();
       } catch(error){toast(error.message,true);}
     };
-    get('[data-compose-contacts]').onchange=event=>{
-      if(event.target.value){
-        const field=composeForm.elements.to;
-        field.value=[field.value,event.target.value].filter(Boolean).join(', ');
-        event.target.value='';
-        scheduleDraft();
-      }
-    };
-
+    let contactChoices=[];
+    const normalizeContact=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
+    const recipientFields=['to','cc','bcc'].map(name=>composeForm.elements[name]);
+    function suggestions(field){
+      const results=field.closest('.mail-recipient').querySelector('[data-suggestions]');
+      const parts=field.value.split(/[,;]/);
+      const query=normalizeContact(parts.pop().trim());
+      const addresses=new Set(recipientFields.flatMap(input=>input.value.split(/[,;\s]+/)).map(email=>email.toLowerCase()));
+      const matches=query?contactChoices.filter(item=>item.search.includes(query)&&!addresses.has(item.email.toLowerCase())).slice(0,8):[];
+      results.replaceChildren(...matches.map(item=>{
+        const option=button(item.label,()=>{
+          field.value=[...parts.map(value=>value.trim()).filter(Boolean),item.email].join(', ')+', ';
+          field.focus();
+          results.hidden=true;
+          scheduleDraft();
+        });
+        option.addEventListener('pointerdown',event=>event.preventDefault());
+        return option;
+      }));
+      results.hidden=!matches.length;
+    }
+    for(const field of recipientFields){
+      const group=field.closest('.mail-recipient');
+      const results=group.querySelector('[data-suggestions]');
+      field.addEventListener('input',()=>suggestions(field));
+      field.addEventListener('focus',()=>suggestions(field));
+      group.addEventListener('focusout',event=>{if(!group.contains(event.relatedTarget))results.hidden=true;});
+      group.addEventListener('keydown',event=>{
+        if(results.hidden)return;
+        if(event.key==='Escape'){
+          results.hidden=true;field.focus();results.hidden=true;event.preventDefault();
+        }else if(event.key==='ArrowDown' && event.target===field){
+          results.firstElementChild?.focus();event.preventDefault();
+        }
+      });
+    }
     async function openCompose(reply={}){
-      if(!accounts.length)return;
+      if(!accounts.length){toast('Conecte uma conta de e-mail para escrever uma mensagem.',true);return;}
+      if(compose.open){composeForm.elements.to.focus();toast('Conclua ou feche a mensagem em edição primeiro.');return;}
       try{await readSnippets();}catch(error){toast(error.message,true);return;}
+      if(compose.open)return;
       composeForm.reset();
       clearTimeout(draftTimer);
       draftTimer=null;
@@ -1002,14 +1097,24 @@ const MailAppUI = (() => {
       composeForm.elements.template.replaceChildren(new Option('Sem modelo',''),
         ...snippets.filter(item=>item.kind==='template').map(item=>new Option(item.label,item.id)));
       composeForm.elements.to.value=reply.to || '';
+      composeForm.elements.cc.value=reply.cc || '';
+      composeForm.elements.bcc.value=reply.bcc || '';
       composeForm.elements.subject.value=reply.subject || '';
       signatures();
       composeForm.elements.signature.value=reply.signature || '';
       composeForm.elements.schedule.value=reply.schedule || '';
       composeForm.elements.rate.value=reply.rate || '10';
-      const choices=get('[data-compose-contacts]');
-      choices.replaceChildren(new Option('Selecione um contato',''));
-      ContactsUI.list().then(data=>choices.append(...data.contacts.flatMap(item=>item.emails.map(email=>new Option(item.name+' · '+email.value,email.value))))).catch(()=>{});
+      showPicker(false);
+      const composing=draftId;
+      contactChoices=[];
+      for(const list of compose.querySelectorAll('[data-suggestions]')){list.hidden=true;list.replaceChildren();}
+      ContactsUI.list().then(({contacts})=>{
+        if(!compose.open || draftId!==composing)return;
+        contactChoices=contacts.flatMap(item=>item.emails.map(({value:email})=>({
+          email,label:item.name+' · '+email,search:normalizeContact([item.name,item.nickname,email].join(' '))
+        })));
+        if(recipientFields.includes(document.activeElement))suggestions(document.activeElement);
+      }).catch(()=>{});
       say(compose,'');
       compose.showModal();
       (reply.to?editor:composeForm.elements.to).focus();
@@ -1038,13 +1143,14 @@ const MailAppUI = (() => {
     get('[data-remove-csv]').onclick=()=>{composeForm.elements.csv.value='';csv='';csvMode();scheduleDraft();};
     composeForm.onsubmit=event=>{
       event.preventDefault();
+      if(attachmentReads){say(compose,'Aguarde a leitura dos anexos.');return;}
       submit(compose,async()=>{
         const fields=composeForm.elements;
         const signature=snippets.find(item=>item.id===fields.signature.value);
         clearTimeout(draftTimer);
         draftTimer=null;
         await pendingDraft.catch(()=>{});
-        const {queued}=await post('enqueue',{account:fields.account.value,to:fields.to.value,subject:fields.subject.value,
+        const {queued}=await post('enqueue',{account:fields.account.value,to:fields.to.value,cc:fields.cc.value,bcc:fields.bcc.value,subject:fields.subject.value,
           html:editor.innerHTML+(signature?'<br>'+signature.html:''),csv,rate:fields.rate.valueAsNumber,sendAt:timestamp(fields.schedule.value),
           attachments:attached,replyId,draftId});
         compose.close();
@@ -1143,7 +1249,9 @@ const MailAppUI = (() => {
         toast('Lembrete salvo.');
       });
     };
-    initialize();
+    const ready=initialize();
+    windowState.compose=async message=>{await ready;return openCompose(message);};
+    return options ? windowState.compose(options) : undefined;
   }
 
   return {open,start,stop};

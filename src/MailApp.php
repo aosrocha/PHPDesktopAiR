@@ -297,12 +297,14 @@ final class MailApp
         if ($this->submitted($id)!==null) return;
         $account=$this->account((string)($data['account'] ?? ''))['id'];
         $to=self::text($data['to'] ?? '',8000);
+        $cc=self::text($data['cc'] ?? '',8000);
+        $bcc=self::text($data['bcc'] ?? '',8000);
         $subject=self::text($data['subject'] ?? '',240);
         $html=self::html($data['html'] ?? '');
         $attachments=self::attachments($data['attachments'] ?? []);
         $csv=$data['csv'] ?? '';
         if (!is_string($csv) || strlen($csv)>500000) throw new FileManagerException('O CSV é grande demais.',400);
-        $payload=compact('account','to','subject','html','attachments','csv') + array_intersect_key($data,
+        $payload=compact('account','to','cc','bcc','subject','html','attachments','csv') + array_intersect_key($data,
             array_flip(['schedule','signature','rate','replyId']));
         $this->db->prepare('REPLACE INTO mail_drafts (owner_id,id,changed,payload) VALUES (?,?,?,?)')
             ->execute([$this->owner,$id,time(),json_encode($payload,JSON_THROW_ON_ERROR)]);
@@ -345,7 +347,22 @@ final class MailApp
                 $items[] = [[$row['email']], self::text(self::expand($subject,$row,false),240), $body];
             }
         } else {
-            $items[]=[self::recipientList($data['to'] ?? ''),$subject,$html];
+            $seen=[];
+            $recipients=[];
+            foreach (['to','cc','bcc'] as $field) {
+                $recipients[$field]=[];
+                $value=$data[$field] ?? '';
+                if (is_string($value) && trim($value)==='') continue;
+                foreach (self::recipientList($value) as $address) {
+                    $key=strtolower($address);
+                    if (isset($seen[$key])) continue;
+                    $seen[$key]=true;
+                    $recipients[$field][]=$address;
+                }
+            }
+            if (!$seen || count($seen)>30) throw new FileManagerException('Informe de 1 a 30 destinatários no total.',400);
+            $extras += ['cc'=>$recipients['cc'],'bcc'=>$recipients['bcc']];
+            $items[]=[$recipients['to'],$subject,$html];
         }
         $this->db->beginTransaction();
         try {
@@ -353,7 +370,7 @@ final class MailApp
                 $this->db->prepare('INSERT INTO mail_submissions (owner_id,id,queued) VALUES (?,?,?)')
                     ->execute([$this->owner,$draftId,count($items)]);
             }
-            if ($extras['attachments'] || $extras['replyId']!=='') {
+            if ($extras['attachments'] || $extras['replyId']!=='' || !empty($extras['cc']) || !empty($extras['bcc'])) {
                 $this->db->prepare('INSERT INTO mail_job_extras (owner_id,batch_id,payload) VALUES (?,?,?)')
                     ->execute([$this->owner,$batch,json_encode($extras,JSON_THROW_ON_ERROR)]);
             }
@@ -416,10 +433,11 @@ final class MailApp
                     $extra=$this->db->prepare('SELECT payload FROM mail_job_extras WHERE owner_id=? AND batch_id=?');
                     $extra->execute([$row['owner_id'],$row['batch_id']]);
                     $json=$extra->fetchColumn();
-                    $message=MailFormat::mime($account['address'],$to,$row['subject'],$row['html'],$row['id'],
-                        $json===false ? [] : json_decode($json,true,512,JSON_THROW_ON_ERROR));
+                    $extras=$json===false ? [] : json_decode($json,true,512,JSON_THROW_ON_ERROR);
+                    $message=MailFormat::mime($account['address'],$to,$row['subject'],$row['html'],$row['id'],$extras);
+                    $recipients=[...$to,...($extras['cc'] ?? []),...($extras['bcc'] ?? [])];
                     $credentials=$worker->credentials($account);
-                    MailConnection::send(MailConnection::profile($account['profile'],$credentials['connection'] ?? null),$account['address'],$credentials,$to,$message);
+                    MailConnection::send(MailConnection::profile($account['profile'],$credentials['connection'] ?? null),$account['address'],$credentials,$recipients,$message);
                     $result->execute(['sent',null,$row['owner_id'],$row['id']]);
                 } catch (Throwable $error) {
                     $message=$error instanceof FileManagerException ? $error->getMessage() : 'O envio não pôde ser confirmado.';

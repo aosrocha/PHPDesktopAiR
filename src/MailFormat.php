@@ -300,8 +300,9 @@ final class MailFormat
                 return $match[1] . 'cid:' . $cid . '"';
             },$html) ?? $html;
         $headers = ['Date: ' . gmdate('D, d M Y H:i:s +0000'), 'From: <' . $from . '>',
-            'To: ' . implode(",\r\n ", $to), 'Subject: ' . $encoded, 'Message-ID: <' . $id . '@' . substr(strrchr($from, '@'), 1) . '>',
+            'To: ' . ($to ? implode(",\r\n ", $to) : 'undisclosed-recipients:;'), 'Subject: ' . $encoded, 'Message-ID: <' . $id . '@' . substr(strrchr($from, '@'), 1) . '>',
             'MIME-Version: 1.0'];
+        if (!empty($extras['cc'])) $headers[] = 'Cc: ' . implode(",\r\n ", $extras['cc']);
         if (preg_match('/^<[!-~]{1,240}>$/D', $extras['replyId'] ?? '')) {
             $headers[] = 'In-Reply-To: ' . $extras['replyId'];
             $headers[] = 'References: ' . $extras['replyId'];
