@@ -236,3 +236,39 @@
 .calendar-event-conflict {
   position: absolute; inset-inline: 0; background: rgb(0 0 0 / 12%); pointer-events: none;
 }
+
+.pf-calendar [data-event-color="sky"] { --calendar-event-background: #dceeff; }
+.pf-calendar [data-event-color="mint"] { --calendar-event-background: #dff4e8; }
+.pf-calendar [data-event-color="sand"] { --calendar-event-background: #fff0c9; }
+.pf-calendar [data-event-color="rose"] { --calendar-event-background: #fce1e8; }
+.pf-calendar [data-event-color="lavender"] { --calendar-event-background: #ece4fa; }
+.pf-calendar [data-event-color="gray"] { --calendar-event-background: #e9edf1; }
+.calendar-entry[data-event-color], .calendar-color-picker label span {
+  color: #22303c; background: var(--calendar-event-background);
+}
+.calendar-entry[data-event-color]:hover {
+  background: color-mix(in srgb, var(--calendar-event-background) 94%, #22303c);
+}
+.calendar-day-view .calendar-daily-entry {
+  position: relative; border-inline-start: 0; padding-inline-start: 1rem;
+}
+.calendar-event-stripes {
+  display: flex; position: absolute; inset-block: 0; inset-inline-start: 0;
+  z-index: 1; pointer-events: none;
+}
+.calendar-event-stripes > span { width: 4px; background: var(--calendar-accent); }
+.calendar-day-view .calendar-timed-entry { position: absolute; }
+.calendar-timed-entry .calendar-timed-title { padding-inline-start: .15rem; }
+.calendar-color-picker {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem;
+  margin: 0; min-width: 0; padding: .35rem .45rem .45rem; border: 1px solid var(--border); border-radius: .4rem;
+}
+.calendar-color-picker legend { font-size: .84rem; }
+.calendar-color-picker label { position: relative; cursor: pointer; }
+.calendar-color-picker input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+.calendar-color-picker label span {
+  display: block; text-align: center; padding: .35rem .14rem;
+  border: 2px solid transparent; border-radius: .35rem;
+}
+.calendar-color-picker input:checked + span { border-color: #22303c; font-weight: 700; }
+.calendar-color-picker input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }

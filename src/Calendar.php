@@ -4,6 +4,7 @@ declare(strict_types=1);
 final class Calendar
 {
     private const PROVIDERS = ['google', 'microsoft'];
+    private const COLORS = ['sky', 'mint', 'sand', 'rose', 'lavender', 'gray'];
     private const UTC = 'UTC';
 
     public function __construct(private PDO $db, private int $owner)
@@ -12,6 +13,10 @@ final class Calendar
             user_id BIGINT NOT NULL, id CHAR(32) NOT NULL, title VARCHAR(240) NOT NULL,
             description TEXT NOT NULL, location VARCHAR(240) NOT NULL, start_at VARCHAR(25) NOT NULL,
             end_at VARCHAR(25) NOT NULL, all_day INTEGER NOT NULL, PRIMARY KEY(user_id, id)
+        )');
+        $db->exec('CREATE TABLE IF NOT EXISTS calendar_event_colors (
+            user_id BIGINT NOT NULL, provider VARCHAR(16) NOT NULL, event_key CHAR(64) NOT NULL,
+            color VARCHAR(12) NOT NULL, PRIMARY KEY (user_id, provider, event_key)
         )');
     }
 
@@ -76,12 +81,13 @@ final class Calendar
             $query = $this->db->prepare('SELECT id, title, description, location, start_at, end_at, all_day FROM calendar_events WHERE user_id = ? AND
                 ((all_day = 1 AND start_at < ? AND end_at > ?) OR (all_day = 0 AND start_at < ? AND end_at > ?))');
             $query->execute([$this->owner, $last, $first, $to, $from]);
-            return array_map(static function (array $event): array {
+            $events = array_map(static function (array $event): array {
                 return array_diff_key($event, array_flip(['start_at', 'end_at', 'all_day'])) + [
                     'start' => $event['start_at'], 'end' => $event['end_at'], 'allDay' => (bool)$event['all_day'],
                     'provider' => 'local', 'editable' => true,
                 ];
             }, $query->fetchAll(PDO::FETCH_ASSOC));
+            return $this->withColors($provider, $events);
         }
 
         $request = $this->remote($provider);
@@ -105,16 +111,45 @@ final class Calendar
             }
             if ($google) {
                 $params['pageToken'] = $result['nextPageToken'] ?? '';
-                if ($params['pageToken'] === '') return $events;
+                if ($params['pageToken'] === '') return $this->withColors($provider, $events);
             } else {
                 $next = $result['@odata.nextLink'] ?? '';
-                if ($next === '') return $events;
+                if ($next === '') return $this->withColors($provider, $events);
                 if (!str_starts_with($next, 'https://graph.microsoft.com/v1.0/me/calendarView?')) {
                     throw new FileManagerException('Paginação inesperada da agenda Outlook.', 502);
                 }
             }
         }
         throw new FileManagerException('Há muitos eventos no período. Abra uma semana para consultar.', 502);
+    }
+
+    private function withColors(string $provider, array $events): array
+    {
+        $colors = [];
+        $keys = array_map(static fn(array $event): string => hash('sha256', $event['id']), $events);
+        foreach (array_chunk(array_unique($keys), 250) as $batch) {
+            $parameters = implode(',', array_fill(0, count($batch), '?'));
+            $query = $this->db->prepare('SELECT event_key, color FROM calendar_event_colors
+                WHERE user_id = ? AND provider = ? AND event_key IN (' . $parameters . ')');
+            $query->execute([$this->owner, $provider, ...$batch]);
+            $colors += $query->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+        foreach ($events as $index => &$event) {
+            $event['color'] = $colors[$keys[$index]] ?? null;
+        }
+        return $events;
+    }
+
+    private function storeColor(string $provider, string $id, ?string $color, bool $delete): void
+    {
+        $key = hash('sha256', $id);
+        if ($delete) {
+            $query = $this->db->prepare('DELETE FROM calendar_event_colors WHERE user_id = ? AND provider = ? AND event_key = ?');
+            $query->execute([$this->owner, $provider, $key]);
+        } elseif ($color !== null) {
+            $query = $this->db->prepare('REPLACE INTO calendar_event_colors (user_id, provider, event_key, color) VALUES (?, ?, ?, ?)');
+            $query->execute([$this->owner, $provider, $key, $color]);
+        }
     }
 
     private static function normalize(string $provider, array $record): ?array
@@ -169,6 +204,10 @@ final class Calendar
             throw new FileManagerException('Operação de agenda inválida.', 400);
         }
         $delete = $operation === 'delete';
+        $color = $data['color'] ?? null;
+        if ($color !== null && !in_array($color, self::COLORS, true)) {
+            throw new FileManagerException('Cor de fundo inválida.', 400);
+        }
         if (!$delete) {
             $title = trim((string)($data['title'] ?? ''));
             $description = (string)($data['description'] ?? '');
@@ -185,13 +224,15 @@ final class Calendar
             if ($delete) {
                 $this->db->prepare('DELETE FROM calendar_events WHERE user_id = ? AND id = ?')->execute([$this->owner, $id]);
             } elseif ($id === '') {
+                $id = bin2hex(random_bytes(16));
                 $this->db->prepare('INSERT INTO calendar_events (title, description, location, start_at, end_at, all_day, user_id, id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, bin2hex(random_bytes(16))]);
+                    ->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
             } else {
                 $this->db->prepare('UPDATE calendar_events SET title = ?, description = ?, location = ?, start_at = ?, end_at = ?, all_day = ?
                     WHERE user_id = ? AND id = ?')->execute([$title, $description, $location, $start, $end, (int)$allDay, $this->owner, $id]);
             }
+            $this->storeColor($provider, $id, $color, $delete);
             return;
         }
 
@@ -206,6 +247,7 @@ final class Calendar
         }
         if ($delete) {
             $request($resource, 'DELETE');
+            $this->storeColor($provider, $id, null, true);
             return;
         }
         if ($google) {
@@ -219,6 +261,10 @@ final class Calendar
                 'location' => ['displayName' => $location], 'start' => $date($start), 'end' => $date($end),
                 'isAllDay' => $allDay];
         }
-        $request($resource, $id === '' ? 'POST' : 'PATCH', $payload);
+        $saved = $request($resource, $id === '' ? 'POST' : 'PATCH', $payload);
+        $savedId = $saved['id'] ?? $id;
+        if (is_string($savedId) && $savedId !== '') {
+            $this->storeColor($provider, $savedId, $color, false);
+        }
     }
 }

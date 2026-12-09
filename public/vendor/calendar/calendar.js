@@ -19,6 +19,9 @@ const CalendarApp = (() => {
     }
 
     const names = { local: 'Minha agenda', google: 'Google Agenda', microsoft: 'Outlook' };
+    const colors = {
+      sky: 'Azul', mint: 'Verde', sand: 'Amarelo', rose: 'Rosa', lavender: 'Lilás', gray: 'Cinza',
+    };
     const panel = document.createElement('section');
     panel.className = 'office-document pf-calendar';
     panel.hidden = true;
@@ -87,6 +90,14 @@ const CalendarApp = (() => {
           </div>
           <label>Local <input name="location" maxlength="240"></label>
           <label>Descrição <textarea name="description" rows="3" maxlength="12000"></textarea></label>
+          <fieldset class="calendar-color-picker" data-event-colors>
+            <legend>Cor de fundo</legend>
+            ${Object.entries(colors).map(([value, label]) => `
+              <label>
+                <input type="radio" name="color" value="${value}" ${value === 'sky' ? 'checked' : ''}>
+                <span data-event-color="${value}">${label}</span>
+              </label>`).join('')}
+          </fieldset>
           <p data-event-status role="status"></p>
           <div class="calendar-event-actions">
             <button type="button" class="btn" data-delete>${calendarIcon('delete')} Excluir</button>
@@ -350,7 +361,7 @@ const CalendarApp = (() => {
       label.onclick = () => edit(null, day, true);
       bindMenu(allDay, label, () => dayActions(day));
       const allDayEvents = document.createElement('div');
-      allDayEvents.append(...entries.filter(event => event.allDay).map(event => eventButton(event, day)));
+      allDayEvents.append(...groupDailyEvents(entries.filter(event => event.allDay)).map(group => dailyEventButton(group, day)));
       allDay.append(label, allDayEvents);
       const timeline = document.createElement('div');
       timeline.className = 'calendar-time-grid';
@@ -398,19 +409,59 @@ const CalendarApp = (() => {
         slots.push(slot);
       }
       const timed = entries.filter(event => !event.allDay);
-      timeline.append(...slots, buildTimedEvents(timed, day, next));
+      timeline.append(...slots, buildTimedEvents(groupDailyEvents(timed), day, next));
       grid.replaceChildren(allDay, timeline);
       highlightSlots();
     }
 
-    function buildTimedEvents(events, day, next) {
+    function groupDailyEvents(events) {
+      const groups = new Map();
+      const order = Object.keys(names);
+      for (const event of events) {
+        const key = JSON.stringify([event.title.trim().normalize(), event.start, event.end]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(event);
+      }
+      return [...groups.values()].map(group => group.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider)));
+    }
+
+    function dailyEventButton(group, day) {
+      const button = eventButton(group[0], day);
+      const sources = [...new Set(group.map(event => event.provider))];
+      const color = group.find(event => Object.hasOwn(colors, event.color))?.color;
+      if (color) button.dataset.eventColor = color;
+      button.classList.add('calendar-daily-entry');
+      button.title = `${group[0].title} · ${sources.map(source => names[source]).join(', ')}`;
+      const stripes = document.createElement('span');
+      stripes.className = 'calendar-event-stripes';
+      stripes.setAttribute('aria-hidden', 'true');
+      stripes.replaceChildren(...sources.map(source => {
+        const stripe = document.createElement('span');
+        stripe.className = `calendar-${source}`;
+        return stripe;
+      }));
+      button.prepend(stripes);
+      if (group.length > 1) {
+        const actions = () => group.map((event, index) => {
+          const duplicates = group.filter(other => other.provider === event.provider).length;
+          const label = duplicates > 1 ? `${names[event.provider]} · ${index + 1}` : names[event.provider];
+          return [event.editable ? 'edit' : 'details', label, () => edit(event, day)];
+        });
+        button.setAttribute('aria-label', button.title);
+        bindMenu(button, button, actions);
+        button.onclick = event => showMenu(event, button, actions());
+      }
+      return button;
+    }
+
+    function buildTimedEvents(groups, day, next) {
       const column = document.createElement('div');
       column.className = 'calendar-timed-events';
       const dayStart = day.getTime();
       const duration = next.getTime() - dayStart;
-      const items = events.map(event => ({
-        event, start: Math.max(dayStart, Date.parse(event.start)),
-        end: Math.min(next.getTime(), Date.parse(event.end)), conflicts: [],
+      const items = groups.map(group => ({
+        copies: group, start: Math.max(dayStart, Date.parse(group[0].start)),
+        end: Math.min(next.getTime(), Date.parse(group[0].end)), conflicts: [],
       })).filter(item => item.end > item.start)
         .sort((left, right) => left.start - right.start || right.end - left.end);
       const boundaries = [...new Set(items.flatMap(({ start, end }) => [start, end]))].sort((a, b) => a - b);
@@ -444,7 +495,7 @@ const CalendarApp = (() => {
 
       const percent = (value, total) => `${100 * value / total}%`;
       for (const item of items) {
-        const button = eventButton(item.event, day);
+        const button = dailyEventButton(item.copies, day);
         button.classList.add('calendar-timed-entry');
         const length = item.end - item.start;
         button.style.top = percent(item.start - dayStart, duration);
@@ -454,7 +505,7 @@ const CalendarApp = (() => {
         const title = document.createElement('span');
         title.className = 'calendar-timed-title';
         title.textContent = button.textContent;
-        button.replaceChildren(...item.conflicts.map(interval => {
+        button.replaceChildren(button.firstElementChild, ...item.conflicts.map(interval => {
           const shade = document.createElement('span');
           shade.className = 'calendar-event-conflict';
           shade.setAttribute('aria-hidden', 'true');
@@ -489,6 +540,7 @@ const CalendarApp = (() => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `calendar-entry calendar-${event.provider}`;
+      if (Object.hasOwn(colors, event.color)) button.dataset.eventColor = event.color;
       const eventStart = event.allDay ? null : new Date(event.start);
       button.textContent = eventStart && dateKey(eventStart) === dateKey(day)
         ? `${time.format(eventStart)}  ${event.title}` : event.title;
@@ -666,6 +718,8 @@ const CalendarApp = (() => {
         fields[name].disabled = locked;
         fields[name].readOnly = false;
       }
+      get('[data-event-colors]').disabled = locked;
+      fields.color.value = Object.hasOwn(colors, event?.color) ? event.color : 'sky';
       fields.title.value = event?.title || '';
       fields.description.value = event?.description || '';
       fields.location.value = event?.location || '';
@@ -713,9 +767,10 @@ const CalendarApp = (() => {
       windowState.saving = save.disabled = remove.disabled = true;
       get('[data-cancel]').disabled = true;
       const multiCreate = !multiple.hidden && data.operation === 'save';
+      const colorPicker = get('[data-event-colors]');
       const eventFields = ['title', 'allDay', 'start', 'end', 'location', 'description'].map(key => fields[key]);
       if (multiCreate) {
-        multiple.inert = true;
+        multiple.inert = colorPicker.inert = true;
         for (const field of eventFields) field.inert = true;
       }
       try {
@@ -743,7 +798,7 @@ const CalendarApp = (() => {
             multiple.open = true;
             if (saved.length) {
               for (const key of ['title', 'allDay', 'start', 'end', 'location', 'description']) fields[key].readOnly = true;
-              fields.allDay.disabled = true;
+              fields.allDay.disabled = colorPicker.disabled = true;
               await load();
             }
             return;
@@ -756,7 +811,7 @@ const CalendarApp = (() => {
       } catch (error) {
         (dialog.open ? get('[data-event-status]') : status).textContent = error.message;
       } finally {
-        multiple.inert = false;
+        multiple.inert = colorPicker.inert = false;
         for (const field of eventFields) field.inert = false;
         windowState.saving = save.disabled = remove.disabled = false;
         get('[data-cancel]').disabled = false;
@@ -777,7 +832,7 @@ const CalendarApp = (() => {
       const allDay = fields.allDay.checked;
       submit({ operation: 'save', provider: fields.provider.value,
         id: copying ? '' : editing?.id || '', title: fields.title.value,
-        description: fields.description.value, location: fields.location.value, allDay,
+        description: fields.description.value, location: fields.location.value, allDay, color: fields.color.value,
         start: allDay ? fields.start.value : utc(new Date(fields.start.value)),
         end: allDay ? dateKey(step(isoDay(fields.end.value), 1)) : utc(new Date(fields.end.value)),
       }, providers);
