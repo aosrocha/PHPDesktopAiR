@@ -709,3 +709,9 @@ Em **Painel de Controle → Usuários → Aplicativos**, o administrador pode li
 - Use as caixas de seleção para aplicar ações em lote. **Arquivar** e **Enviar à lixeira** usam as pastas anunciadas pelo servidor e requerem suporte a IMAP MOVE. Quando necessário, escolha a pasta explicitamente em **Mover para pasta**. A opção **Todas as contas** reúne as caixas de entrada e permite buscar em todas elas. A busca na conta individual usa a pasta selecionada.
 - Abra **Aplicativos → Contatos** para cadastrar, editar, pesquisar ou importar. O CSV aceita vírgula ou ponto e vírgula e os campos `email`, `nome`, `telefone` e `empresa`. O e-mail é obrigatório. O administrador pode habilitar diretórios LDAPS copiando `config/contacts.example.php` para `config/contacts.local.php` e configurando a base de pesquisa e a conta de leitura. Importe apenas os contatos autorizados para uso no aplicativo.
 - No Calendário, **Compartilhar minha agenda** concede leitura da agenda local a um usuário ativo do PHPFileMan identificado por um contato e confirmado pelo nome de usuário. O acesso pode ser removido no mesmo painel.
+
+### Senhas temporárias
+
+Contas novas precisam trocar a senha fornecida pelo administrador no primeiro acesso. Em **Painel de Controle → Usuários → Redefinir senha**, o administrador pode definir a senha temporária `123456!` e exigir a troca novamente. O reset encerra as sessões antigas e revoga as senhas de aplicativo WebDAV da conta. A autenticação em dois fatores, se configurada, continua obrigatória.
+
+O banco guarda um hash de senha unidirecional com salt aleatório renovado a cada gravação, além da data de alteração em UTC. Por ser uma senha temporária fixa, combine a troca imediatamente com o usuário.

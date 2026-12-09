@@ -130,7 +130,7 @@ function adminJson(): array
 
 function beginSignIn(Auth $auth, string $db, array $user): bool
 {
-    unset($_SESSION['mailOAuth'], $_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['microsoftFlow'], $_SESSION['oneDrive'], $_SESSION['totpAuth']);
+    unset($_SESSION['mailOAuth'], $_SESSION['googleFlow'], $_SESSION['googleDrive'], $_SESSION['microsoftFlow'], $_SESSION['oneDrive'], $_SESSION['totpAuth'], $_SESSION['passwordChange']);
     if (!(new TwoFactor(Database::connect($db)))->enabled((int)$user['id'])) {
         $auth->signIn($user);
         return false;
@@ -196,11 +196,12 @@ try {
         $userId = $auth->validateSession();
     }
     // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
-    if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth'])))
+    if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
+        || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
         'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
-        'loginSecondFactor', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
+        'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
@@ -256,7 +257,27 @@ try {
                 echo json_encode(['ok' => true, 'requiresSecondFactor' => true]);
                 break;
             }
-            echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin(),
+                'requiresPasswordChange' => $auth->pendingPasswordChange()]);
+            break;
+        }
+
+        case 'resetUserPassword': {
+            needAdmin();
+            $data = jsonPost();
+            $target = filter_var($data['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if (!$target) throw new FileManagerException('Selecione um usuário.',400);
+            confirmAccountPassword($auth,$userId,$data);
+            $auth->resetPassword($target);
+            if ($target === $userId) $auth->logout();
+            echo json_encode(['ok'=>true,'own'=>$target===$userId]);
+            break;
+        }
+
+        case 'completePasswordChange': {
+            $data = jsonPost();
+            $auth->completePasswordChange($data['password'] ?? null);
+            echo json_encode(['ok'=>true,'user'=>Auth::username(),'isAdmin'=>Auth::isAdmin()]);
             break;
         }
 
@@ -606,7 +627,8 @@ try {
                 throw new FileManagerException('Código inválido ou já utilizado.', 401);
             }
             $auth->signIn($identity);
-            echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin()]);
+            echo json_encode(['ok' => true, 'user' => Auth::username(), 'isAdmin' => Auth::isAdmin(),
+                'requiresPasswordChange' => $auth->pendingPasswordChange()]);
             break;
         }
 
@@ -729,6 +751,7 @@ try {
                 'microsoftNotice' => $microsoftNotice,
                 'mailNotice' => $mailNotice,
                 'requiresSecondFactor' => ($_SESSION['totpAuth']['expires'] ?? 0) >= time(),
+                'requiresPasswordChange' => $auth->pendingPasswordChange(),
             ]);
             break;
         }

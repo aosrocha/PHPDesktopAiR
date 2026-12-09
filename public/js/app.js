@@ -1435,6 +1435,7 @@ async function openUsersManager() {
         ` : `
           <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
           <button class="btn link" data-user-apps="${user.id}">Aplicativos</button>
+          <button class="btn link" data-reset-password="${user.id}">Redefinir senha</button>
           <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
           ${user.username === $('#whoami').textContent ? '' :
             `<button class="btn link danger" data-user-state="${user.id}">Marcar como excluído</button>`}
@@ -1483,6 +1484,10 @@ async function openUsersManager() {
       const user = users.find(item => item.id === Number(button.dataset.purgeUser));
       button.onclick = () => openPurgeDialog(user);
     }
+    for (const button of $('#modalBody').querySelectorAll('[data-reset-password]')) {
+      const user = users.find(item => item.id === Number(button.dataset.resetPassword));
+      button.onclick = () => openPasswordReset(user);
+    }
     for (const button of $('#modalBody').querySelectorAll('[data-user-apps]')) {
       const user = users.find(item => item.id === Number(button.dataset.userApps));
       button.onclick = () => openDesktopPermissions(user);
@@ -1499,6 +1504,29 @@ async function openUsersManager() {
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+function openPasswordReset(user) {
+  openModal('Redefinir senha de ' + user.username,
+    '<p>A senha temporária será <strong>123456!</strong>. A conta precisará trocar a senha para voltar a acessar o sistema.</p>' +
+    '<label for="adminResetPassword">Confirme sua senha de administrador</label>' +
+    '<input id="adminResetPassword" type="password" autocomplete="current-password" required>',
+    async () => {
+      const input = $('#adminResetPassword');
+      if (!input.reportValidity()) return true;
+      const submit = $('#modalOk');
+      submit.disabled = true;
+      try {
+        const result = await api('resetUserPassword', { method:'POST', data:{ id:user.id,password:input.value } });
+        if (result.own) {
+          location.reload();
+          return true;
+        }
+        toast('Senha temporária definida. A troca será exigida no próximo acesso.');
+      } finally {
+        submit.disabled = false;
+      }
+    }, 'Redefinir senha');
 }
 
 function openUserState(user) {
@@ -1700,24 +1728,35 @@ function renderMicrosoftLogin(enabled, status) {
   hint.textContent = enabled ? '' : microsoftSetupHint(status);
 }
 
-function showLoginFactor(active) {
-  $('#googleLoginOptions').classList.toggle('hidden', active);
-  $('#microsoftLoginOptions').classList.toggle('hidden', active);
-  $('#loginPasswordFields').classList.toggle('hidden', active);
+function showLoginFactor(active, change = false) {
+  const alternative = active || change;
+  $('#googleLoginOptions').classList.toggle('hidden', alternative);
+  $('#microsoftLoginOptions').classList.toggle('hidden', alternative);
+  $('#loginPasswordFields').classList.toggle('hidden', alternative);
   $('#loginFactorFields').classList.toggle('hidden', !active);
-  $('#loginFactorCancel').classList.toggle('hidden', !active);
-  $('#loginUser').disabled = active;
-  $('#loginPass').disabled = active;
+  $('#loginChangeFields').classList.toggle('hidden', !change);
+  $('#loginFactorCancel').classList.toggle('hidden', !alternative);
+  $('#loginUser').disabled = alternative;
+  $('#loginPass').disabled = alternative;
   $('#loginFactorCode').disabled = !active;
-  $('#loginSubmit').textContent = active ? 'Confirmar código' : 'Entrar';
+  $('#loginNewPassword').disabled = !change;
+  $('#loginConfirmPassword').disabled = !change;
+  $('#loginSubmit').textContent = change ? 'Salvar nova senha' : active ? 'Confirmar código' : 'Entrar';
   if (active) $('#loginFactorCode').focus();
+  if (change) $('#loginNewPassword').focus();
 }
 
-$('#loginFactorCancel').onclick = () => {
-  showLoginFactor(false);
-  $('#loginError').classList.add('hidden');
-  $('#loginFactorCode').value = '';
-  $('#loginPass').focus();
+$('#loginFactorCancel').onclick = async () => {
+  try {
+    await api('logout', { method:'POST' });
+    showLoginFactor(false);
+    $('#loginError').classList.add('hidden');
+    for (const id of ['loginFactorCode','loginPass','loginNewPassword','loginConfirmPassword']) document.getElementById(id).value = '';
+    $('#loginPass').focus();
+  } catch (error) {
+    $('#loginError').textContent = error.message;
+    $('#loginError').classList.remove('hidden');
+  }
 };
 
 $('#loginForm').addEventListener('submit', async (ev) => {
@@ -1728,15 +1767,22 @@ $('#loginForm').addEventListener('submit', async (ev) => {
   button.disabled = true;
   try {
     const code = $('#loginFactorCode');
-    const result = code.disabled
-      ? await api('login', { method: 'POST', data: { username: $('#loginUser').value, password: $('#loginPass').value } })
-      : await api('loginSecondFactor', { method: 'POST', data: { code: code.value.trim() } });
-    $('#loginPass').value = '';
-    if (result.requiresSecondFactor) {
-      showLoginFactor(true);
+    const replacement = $('#loginNewPassword');
+    const confirmation = $('#loginConfirmPassword');
+    let result;
+    if (!replacement.disabled) {
+      if (replacement.value !== confirmation.value) throw new Error('As duas senhas precisam coincidir.');
+      result = await api('completePasswordChange', { method:'POST', data:{ password:replacement.value } });
+    } else if (!code.disabled) {
+      result = await api('loginSecondFactor', { method:'POST', data:{ code:code.value.trim() } });
+    } else {
+      result = await api('login', { method:'POST', data:{ username:$('#loginUser').value,password:$('#loginPass').value } });
+    }
+    for (const input of [code,replacement,confirmation,$('#loginPass')]) input.value = '';
+    if (result.requiresSecondFactor || result.requiresPasswordChange) {
+      showLoginFactor(Boolean(result.requiresSecondFactor), Boolean(result.requiresPasswordChange));
       return;
     }
-    code.value = '';
     showLoginFactor(false);
     await bootApp();
   } catch (e) {
@@ -2430,7 +2476,7 @@ async function bootApp() {
       if (notice) toast(notice.text, notice.error);
     } else {
       showLogin();
-      showLoginFactor(me.requiresSecondFactor);
+      showLoginFactor(Boolean(me.requiresSecondFactor), Boolean(me.requiresPasswordChange));
       if (notice) {
         $('#loginError').textContent = notice.text;
         $('#loginError').classList.remove('hidden');

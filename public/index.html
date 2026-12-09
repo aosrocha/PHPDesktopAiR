@@ -25,6 +25,11 @@
     <label id="loginFactorFields" class="hidden">Código do autenticador ou de recuperação
       <input type="text" id="loginFactorCode" autocomplete="one-time-code" maxlength="24" disabled required>
     </label>
+    <div id="loginChangeFields" class="hidden">
+      <p>Defina uma senha pessoal para continuar.</p>
+      <label>Nova senha <input type="password" id="loginNewPassword" minlength="8" maxlength="72" autocomplete="new-password" required disabled></label>
+      <label>Confirme a nova senha <input type="password" id="loginConfirmPassword" maxlength="72" autocomplete="new-password" required disabled></label>
+    </div>
     <button type="submit" class="btn primary" id="loginSubmit">Entrar</button>
     <button type="button" class="btn hidden" id="loginFactorCancel">Voltar</button>
     <div id="googleLoginOptions">
@@ -218,6 +223,6 @@
 <script src="vendor/calendar/calendar.js?v=access"></script>
 <script src="vendor/contacts/contacts.js?v=access"></script>
 <script src="vendor/mail/mail.js?v=access"></script>
-<script src="js/app.js?v=access"></script>
+<script src="js/app.js?v=password-reset"></script>
 </body>
 </html>
