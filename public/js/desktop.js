@@ -24,7 +24,15 @@ function refreshAccountApps() {
     group.className = 'account-app-group';
     const summary = document.createElement('summary');
     summary.className = 'btn';
-    summary.textContent = section.dataset.appGroup;
+    const icon = document.createElement('img');
+    icon.src = 'icones/' + (section.dataset.appGroupIcon || 'ui-grupos.png');
+    icon.alt = '';
+    icon.className = 'desktop-menu-icon';
+    const arrow = document.createElement('span');
+    arrow.className = 'account-menu-arrow';
+    arrow.setAttribute('aria-hidden','true');
+    arrow.textContent = '›';
+    summary.append(icon,section.dataset.appGroup,arrow);
     const buttons = document.createElement('div');
     for (const launch of launches) {
       const button = document.createElement('button');
@@ -33,6 +41,12 @@ function refreshAccountApps() {
       button.textContent = [...launch.childNodes]
         .filter(node => node.nodeType !== Node.ELEMENT_NODE || node.getAttribute('aria-hidden') !== 'true')
         .map(node => node.textContent).join('').trim();
+      const tileIcon = launch.querySelector('.desktop-icon');
+      if (tileIcon) {
+        const appIcon = tileIcon.cloneNode(true);
+        appIcon.classList.add('desktop-menu-icon');
+        button.prepend(appIcon);
+      }
       button.onclick = () => {
         if (appAvailable(launch.dataset.desktopApp)) launch.click();
       };

@@ -6,7 +6,7 @@
 <title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
-<link rel="stylesheet" href="css/desktop.css?v=app-groups">
+<link rel="stylesheet" href="css/desktop.css?v=account-cascade">
 <link rel="stylesheet" href="css/admin.css?v=native">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
@@ -54,7 +54,7 @@
   <div class="desktop-home" id="desktopHome">
     <main class="desktop-main">
       <h1>Área de trabalho</h1>
-      <section aria-labelledby="desktopApps" data-app-group="Aplicativos nativos">
+      <section aria-labelledby="desktopApps" data-app-group="Aplicativos nativos" data-app-group-icon="ui-grupos.png">
         <h2 id="desktopApps">Aplicativos</h2>
         <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true">📁</span>Gerenciador de Arquivos</button>
@@ -64,7 +64,7 @@
           <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
         </div>
       </section>
-      <section id="desktopCreateGroup" aria-labelledby="desktopCreate" data-app-group="Criar arquivos">
+      <section id="desktopCreateGroup" aria-labelledby="desktopCreate" data-app-group="Criar arquivos" data-app-group-icon="ui-copiar.png">
         <h2 id="desktopCreate">Criar</h2>
         <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="office" data-new-office="docx"><span class="desktop-icon desktop-mail" aria-hidden="true">W</span>Documento</button>
@@ -159,11 +159,11 @@
       <summary class="btn" aria-label="Minha conta" title="Minha conta"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
       <div class="toolbar-menu-items">
         <details id="accountApps" class="account-apps">
-          <summary class="btn">Aplicativos</summary>
+          <summary class="btn"><img class="desktop-menu-icon" src="icones/ui-propriedades.png" alt=""> Aplicativos <span class="account-menu-arrow" aria-hidden="true">›</span></summary>
           <div data-account-app-groups></div>
         </details>
-        <button type="button" class="btn" id="accountControlPanel">Painel de Controle</button>
-        <button id="btnLogout" type="button" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
+        <button type="button" class="btn" id="accountControlPanel"><span class="desktop-menu-icon desktop-settings" aria-hidden="true">⚙</span> Painel de Controle</button>
+        <button id="btnLogout" type="button" class="btn danger"><span class="desktop-menu-icon" aria-hidden="true">⇥</span> Sair</button>
       </div>
     </details>
     <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
@@ -224,7 +224,7 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
-<script src="js/desktop.js?v=app-groups"></script>
+<script src="js/desktop.js?v=account-cascade"></script>
 <script src="js/file-windows.js?v=access"></script>
 <script src="js/office-editor.js?v=access"></script>
 <script src="js/csv-preview.js?v=access"></script>
@@ -232,6 +232,6 @@
 <script src="vendor/calendar/calendar.js?v=native-layout"></script>
 <script src="vendor/contacts/contacts.js?v=native-layout"></script>
 <script src="vendor/mail/mail.js?v=native-layout"></script>
-<script src="js/app.js?v=app-groups"></script>
+<script src="js/app.js?v=account-cascade"></script>
 </body>
 </html>
