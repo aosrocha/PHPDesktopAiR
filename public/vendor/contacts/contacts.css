@@ -83,3 +83,9 @@
   .contacts-channel { grid-template-columns:minmax(0,1fr); }
   .contacts-channel .btn { justify-self:start; }
 }
+.contacts-cep { display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.35rem 0; }
+.contacts-cep small { color:var(--muted); }
+.contacts-registered {
+  display:inline-block;margin:.3rem 0;padding:.15rem .5rem;border-radius:1rem;
+  background:var(--panel);border:1px solid var(--border);color:var(--text);font-size:.8rem;
+}

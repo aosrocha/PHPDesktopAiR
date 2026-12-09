@@ -49,7 +49,7 @@ final class Contacts
         }
         $addresses = [];
         foreach (['HOME','WORK'] as $type) {
-            foreach (['box','extra','street','city','state','postal','country'] as $field) {
+            foreach (['box','street','extra','neighborhood','city','state','postal','country'] as $field) {
                 $addresses[$type][$field] = self::text($data['addresses'][$type][$field] ?? '',240);
             }
         }
@@ -261,18 +261,26 @@ final class Contacts
         } finally { ldap_unbind($ldap); }
     }
 
+    private function matchingUsers(array $item, bool $excludeOwner = false): array
+    {
+        $emails = array_column($item['emails'] ?? [['value'=>$item['email']]], 'value');
+        $emails = array_values(array_filter(array_map('strtolower', $emails)));
+        if (!$emails) return [];
+
+        $placeholders = implode(',', array_fill(0, count($emails), '?'));
+        $recipientFilter = $excludeOwner ? ' AND u.id<>?' : '';
+        $q = $this->db->prepare("SELECT DISTINCT u.id,u.username FROM user_profiles p
+            JOIN users u ON u.id=p.user_id LEFT JOIN user_status s ON s.user_id=u.id
+            WHERE LOWER(p.email) IN ($placeholders) AND s.deleted_at IS NULL$recipientFilter");
+        $q->execute($excludeOwner ? [...$emails,$this->owner] : $emails);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     private function recipient(string $contact): array
     {
-        $item=$this->detail($contact);
-        $emails=array_column($item['emails'] ?? [['value'=>$item['email']]],'value');
-        $emails=array_values(array_filter(array_map('strtolower',$emails)));
-        if (!$emails) throw new FileManagerException('O contato precisa ter um e-mail para compartilhar a agenda.',400);
-        $placeholders=implode(',',array_fill(0,count($emails),'?'));
-        $q=$this->db->prepare("SELECT DISTINCT u.id,u.username FROM user_profiles p
-            JOIN users u ON u.id=p.user_id LEFT JOIN user_status s ON s.user_id=u.id
-            WHERE LOWER(p.email) IN ($placeholders) AND u.id<>? AND s.deleted_at IS NULL");
-        $q->execute([...$emails,$this->owner]);
-        $users=$q->fetchAll(PDO::FETCH_ASSOC);
+        $item = $this->detail($contact);
+        if ($item['email'] === '') throw new FileManagerException('O contato precisa ter um e-mail para compartilhar a agenda.',400);
+        $users = $this->matchingUsers($item, true);
         if (count($users)!==1) throw new FileManagerException('O contato precisa corresponder a um único usuário ativo do PHPFileMan.',400);
         return $users[0];
     }
@@ -289,7 +297,11 @@ final class Contacts
     {
         $id=(string)($data['id'] ?? '');
         if ($read) {
-            if ($op==='detail') return ['contact'=>$this->detail($id)];
+            if ($op==='detail') {
+                $contact = $this->detail($id);
+                $contact['registered_user'] = $this->matchingUsers($contact) !== [];
+                return ['contact'=>$contact];
+            }
             if ($op==='recipient') return ['recipient'=>$this->recipient($id)];
             if ($op==='shares') {
                 $q=$this->db->prepare('SELECT u.id,u.username FROM calendar_shares c JOIN users u ON u.id=c.recipient_id WHERE c.owner_id=?');

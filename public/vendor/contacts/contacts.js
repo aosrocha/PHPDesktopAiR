@@ -130,14 +130,71 @@ const ContactsUI = (() => {
     editor.addEventListener('cancel',event=>{if(form.dataset.saving)event.preventDefault();});
     let contacts=[], active=null, id='', photo='', selection=0, photoRequest=0;
     const fields=['name','nickname','url','company','title','birthday','note'];
-    const addressFields={box:'Caixa postal',extra:'Complemento',street:'Rua',city:'Cidade',
-      state:'Estado',postal:'CEP',country:'País'};
+    const addressFields={postal:'CEP',street:'Rua',extra:'Complemento',neighborhood:'Bairro',
+      city:'Cidade',state:'Estado',box:'Caixa postal',country:'País'};
     for(const [kind,title] of Object.entries({HOME:'Pessoal',WORK:'Profissional'})){
       const group=document.createElement('fieldset');
       group.innerHTML='<legend>'+title+'</legend>';
       for(const [key,label] of Object.entries(addressFields)){
         group.insertAdjacentHTML('beforeend','<label>'+label+'<input data-address="'+kind+'" data-key="'+key+'" maxlength="240"></label>');
       }
+      const field=key=>group.querySelector('[data-key="'+key+'"]');
+      const postal=field('postal');
+      postal.inputMode='numeric';
+      const feedback=document.createElement('small');
+      feedback.setAttribute('role','status');
+      let pending;
+      const lookup=button('Consultar CEP',async()=>{
+        const raw=postal.value.trim();
+        if(!/^\d{5}-?\d{3}$/.test(raw)){
+          feedback.textContent='Informe um CEP de 8 dígitos.';
+          return;
+        }
+        const controller=new AbortController();
+        const cep=raw.replace('-','');
+        pending=controller;
+        const mapping={street:'logradouro',neighborhood:'bairro',city:'localidade',state:'uf'};
+        const initial=Object.keys(mapping).map(key=>[key,field(key).value]);
+        lookup.disabled=true;
+        feedback.textContent='Consultando CEP…';
+        const timeout=setTimeout(()=>controller.abort(),8000);
+        try{
+          const response=await fetch('https://viacep.com.br/ws/'+cep+'/json/',{
+            signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit'
+          });
+          if(!response.ok)throw new Error();
+          const address=await response.json();
+          if(pending!==controller || !editor.open || postal.value.trim()!==raw)return;
+          if(address.erro===true || address.erro==='true'){
+            feedback.textContent='CEP não encontrado.';
+            return;
+          }
+          for(const [key,value] of initial){
+            const found=address[mapping[key]];
+            if(field(key).value===value && typeof found==='string' && found.trim())field(key).value=found;
+          }
+          postal.value=cep.slice(0,5)+'-'+cep.slice(5);
+          feedback.textContent='CEP encontrado. Você pode ajustar os campos antes de salvar.';
+        }catch(error){
+          if(pending===controller)feedback.textContent='Não foi possível consultar o ViaCEP. Você pode preencher o endereço manualmente.';
+        }finally{
+          clearTimeout(timeout);
+          if(pending===controller){pending=null;lookup.disabled=false;}
+        }
+      });
+      const controls=document.createElement('div');
+      controls.className='contacts-cep';
+      postal.closest('label').after(controls);
+      controls.append(lookup,feedback);
+      const reset=()=>{
+        const request=pending;
+        pending=null;
+        request?.abort();
+        lookup.disabled=false;
+        feedback.textContent='';
+      };
+      postal.addEventListener('input',reset);
+      editor.addEventListener('close',reset);
       get('[data-addresses]').append(group);
     }
     const channelGroups={email:get('[data-emails]'),tel:get('[data-phones]')};
@@ -200,6 +257,12 @@ const ContactsUI = (() => {
       const name=document.createElement('h2');
       name.textContent=contact.name;
       identity.append(name);
+      if(contact.registered_user){
+        const badge=document.createElement('span');
+        badge.className='contacts-registered';
+        badge.textContent='Usuário registrado';
+        identity.append(badge);
+      }
       for(const text of [contact.nickname,[contact.title,contact.company].filter(Boolean).join(' · ')]){
         if(!text)continue;
         const line=document.createElement('p');
