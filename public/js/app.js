@@ -1343,7 +1343,7 @@ async function openLocationsManager() {
              ${loc.disabled ? '' : `<button class="btn link danger" data-remove-location="${index}">Remover local</button>`}`
           : '<span class="muted small">locations.json</span>'}
       </div>`).join('');
-    openModal('Locais da raiz virtual', rows || '<p>Nenhum local cadastrado.</p>', () => {
+    openModal('Locais da raiz virtual', rows ? '<div class="admin-dialog-list">' + rows + '</div>' : '<p>Nenhum local cadastrado.</p>', () => {
       openLocationEditor(null, users);
       return true;
     }, 'Adicionar local');
@@ -1423,87 +1423,108 @@ function openLocationEditor(loc, users) {
   $('#locUserOnly').onchange = () => $('#locAllowedUsers').classList.toggle('hidden', !$('#locUserOnly').checked);
 }
 
-async function openUsersManager() {
+function openUsersManager() {
+  closeModal();
+  openControlPanel('users');
+}
+
+async function renderAdminUsers(host) {
+  host.textContent = 'Carregando usuários…';
   try {
     const { users, groups } = await api('listUsers');
-    const rows = users.map(user => `
-      <li><strong>${esc(user.username)}</strong>
-        <span class="muted">ID ${user.id} · ${user.isAdmin ? 'Administrador' : 'Usuário'}${user.deleted ? ' · excluído' : ''}</span>
-        ${user.deleted ? `
-          <button class="btn link" data-user-state="${user.id}">Reativar</button>
-          <button class="btn link danger" data-purge-user="${user.id}">Apagar pasta pessoal</button>
-        ` : `
-          <button class="btn link" data-profile-user="${user.id}">Editar cadastro</button>
-          <button class="btn link" data-user-apps="${user.id}">Aplicativos</button>
-          <button class="btn link" data-reset-password="${user.id}">Redefinir senha</button>
-          <button class="btn link" data-quota-user="${user.id}">Cota ${user.quotaKB === null ? 'ilimitada' : fmtSize(user.quotaKB * 1024)}</button>
-          ${user.username === $('#whoami').textContent ? '' :
-            `<button class="btn link danger" data-user-state="${user.id}">Marcar como excluído</button>`}
-        `}
-      </li>`).join('');
-    openModal('Usuários locais', `
-      <ul>${rows}</ul>
-      <h4>Cadastrar usuário</h4>
-      <label for="newUsername">Nome de usuário</label>
-      <input type="text" id="newUsername" maxlength="64" autocomplete="off" required>
-      <label for="newPassword">Senha</label>
-      <input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
-      <label for="newRole">Perfil</label>
-      <select id="newRole">
-        <option value="user">Usuário</option>
-        <option value="admin">Administrador</option>
-      </select>
-    `, async () => {
+    if (!host.isConnected) return;
+    const active = users.filter(user => !user.deleted);
+    const metrics = [
+      ['Usuários ativos',active.length,'active'],
+      ['Administradores',active.filter(user => user.isAdmin).length,'role'],
+      ['Contas excluídas',users.length-active.length,'inactive']
+    ];
+    host.innerHTML = '<div class="admin-metrics">' + metrics.map(([label,value,style]) =>
+      '<div class="admin-metric admin-' + style + '"><span>' + label + '</span><strong>' + value + '</strong></div>').join('') +
+      '</div><section class="admin-card"><header class="admin-card-head"><div><h2>Usuários locais</h2>' +
+      '<p data-admin-user-count aria-live="polite"></p></div><button type="button" class="btn primary" data-admin-create>＋ Novo usuário</button></header>' +
+      '<div class="admin-filters"><label>Buscar usuário<input type="search" data-admin-search placeholder="Nome, usuário ou e-mail"></label>' +
+      '<label>Status<select data-admin-status><option value="all">Todos</option><option value="active">Ativos</option><option value="deleted">Excluídos</option></select></label></div>' +
+      '<div class="admin-table-wrap" tabindex="0" aria-label="Tabela de usuários"><table class="admin-table" role="table"><thead role="rowgroup"><tr role="row">' +
+      '<th scope="col" role="columnheader">Usuário</th><th scope="col" role="columnheader">Perfil</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Cota</th><th scope="col" role="columnheader">Ações</th>' +
+      '</tr></thead><tbody role="rowgroup"></tbody></table></div></section>';
+
+    const search = host.querySelector('[data-admin-search]');
+    const status = host.querySelector('[data-admin-status]');
+    const tbody = host.querySelector('tbody');
+    const normalize = value => String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
+    function paintRows() {
+      const query = normalize(search.value.trim());
+      const rows = users.filter(user =>
+        (status.value === 'all' || user.deleted === (status.value === 'deleted')) &&
+        [user.username,user.full_name,user.email].some(value => normalize(value).includes(query)));
+      host.querySelector('[data-admin-user-count]').textContent = rows.length + (rows.length === 1 ? ' conta exibida' : ' contas exibidas');
+      tbody.innerHTML = rows.map(user => {
+        const role = user.isAdmin ? 'Administrador' : 'Usuário';
+        const identity = user.full_name || user.username;
+        const self = user.username === account.username;
+        const actions = user.deleted
+          ? [['Reativar','state'],['Apagar pasta pessoal','purge','danger']]
+          : [['Editar cadastro','profile'],['Aplicativos','apps'],['Redefinir senha','reset'],['Alterar cota','quota'],
+            ...(self ? [] : [['Marcar como excluído','state','danger']])];
+        return '<tr role="row"><td role="cell"><div class="admin-user"><span class="admin-avatar" aria-hidden="true">' +
+          esc(accountInitials(identity,user.username)) + '</span><div><strong>' + esc(identity) + '</strong><small>' +
+          esc(['ID ' + user.id,user.full_name ? user.username : '',user.email].filter(Boolean).join(' · ')) + '</small></div></div></td><td role="cell" data-column="Perfil">' + role +
+          '</td><td role="cell" data-column="Status"><span class="admin-status ' + (user.deleted?'is-deleted':'is-active') + '">' + (user.deleted?'Excluído':'Ativo') +
+          '</span></td><td role="cell" data-column="Cota">' + (user.quotaKB === null ? 'Ilimitada' : fmtSize(user.quotaKB*1024)) +
+          '</td><td role="cell"><details class="admin-row-menu"><summary class="btn" aria-label="Ações de ' + esc(user.username) + '">Ações</summary><div>' +
+          actions.map(([label,action,style]) => '<button type="button" class="btn ' + (style || 'link') +
+            '" data-admin-action="' + action + '" data-admin-user="' + user.id + '">' + label + '</button>').join('') +
+          '</div></details></td></tr>';
+      }).join('') || '<tr role="row"><td role="cell" colspan="5">Nenhuma conta encontrada.</td></tr>';
+    }
+    search.oninput = paintRows;
+    status.onchange = paintRows;
+    host.querySelector('[data-admin-create]').onclick = () => openCreateUser(groups);
+    tbody.onclick = event => {
+      const toggle = event.target.closest('summary');
+      if (toggle) {
+        for (const menu of tbody.querySelectorAll('details[open]')) {
+          if (menu !== toggle.parentElement) menu.open = false;
+        }
+        return;
+      }
+      const button = event.target.closest('[data-admin-action]');
+      if (!button) return;
+      button.closest('details').open = false;
+      const user = users.find(item => item.id === Number(button.dataset.adminUser));
+      const actions = { state:openUserState,purge:openPurgeDialog,apps:openDesktopPermissions,reset:openPasswordReset,
+        quota:openQuotaEditor,profile:current => openUserProfile(current,groups) };
+      actions[button.dataset.adminAction](user);
+    };
+    paintRows();
+  } catch (error) {
+    if (host.isConnected) host.textContent = error.message;
+  }
+}
+
+function openCreateUser(groups) {
+  openModal('Novo usuário',
+    '<label for="newUsername">Nome de usuário</label><input id="newUsername" type="text" maxlength="64" autocomplete="off" required>' +
+    '<label for="newPassword">Senha temporária</label><input id="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>' +
+    '<label for="newRole">Perfil</label><select id="newRole"><option value="user">Usuário</option><option value="admin">Administrador</option></select>',
+    async () => {
       const username = $('#newUsername');
       const password = $('#newPassword');
       if (!username.reportValidity() || !password.reportValidity()) return true;
-
       const submit = $('#modalOk');
       submit.disabled = true;
       try {
-        const { user } = await api('createUser', {
-          method: 'POST',
-          data: {
-            username: username.value.trim(),
-            password: password.value,
-            isAdmin: $('#newRole').value === 'admin',
-          },
-        });
+        const { user } = await api('createUser', { method:'POST', data:{
+          username:username.value.trim(),password:password.value,isAdmin:$('#newRole').value==='admin'
+        } });
         toast('Usuário cadastrado.');
-        if (username.isConnected) openUserProfile({ ...user, groupIds: [] }, groups);
+        if (username.isConnected) openUserProfile({ ...user, groupIds:[] },groups);
       } finally {
         submit.disabled = false;
       }
       return true;
-    }, 'Cadastrar');
-    for (const button of $('#modalBody').querySelectorAll('[data-user-state]')) {
-      const user = users.find(item => item.id === Number(button.dataset.userState));
-      button.onclick = () => openUserState(user);
-    }
-    for (const button of $('#modalBody').querySelectorAll('[data-purge-user]')) {
-      const user = users.find(item => item.id === Number(button.dataset.purgeUser));
-      button.onclick = () => openPurgeDialog(user);
-    }
-    for (const button of $('#modalBody').querySelectorAll('[data-reset-password]')) {
-      const user = users.find(item => item.id === Number(button.dataset.resetPassword));
-      button.onclick = () => openPasswordReset(user);
-    }
-    for (const button of $('#modalBody').querySelectorAll('[data-user-apps]')) {
-      const user = users.find(item => item.id === Number(button.dataset.userApps));
-      button.onclick = () => openDesktopPermissions(user);
-    }
-    for (const button of $('#modalBody').querySelectorAll('[data-profile-user]')) {
-      const user = users.find(item => item.id === Number(button.dataset.profileUser));
-      button.onclick = () => openUserProfile(user, groups);
-    }
-    for (const button of $('#modalBody').querySelectorAll('[data-quota-user]')) {
-      const user = users.find(item => item.id === Number(button.dataset.quotaUser));
-      button.onclick = () => openQuotaEditor(user);
-    }
-
-  } catch (e) {
-    toast(e.message, true);
-  }
+    },'Cadastrar');
 }
 
 function openPasswordReset(user) {
@@ -1616,7 +1637,7 @@ async function openGroupsManager() {
         <button class="btn link" data-group-locations="${group.id}">Locais</button>
       </li>`).join('');
     openModal('Grupos de acesso', `
-      ${rows ? `<ul>${rows}</ul>` : '<p>Nenhum grupo cadastrado.</p>'}
+      ${rows ? `<ul class="admin-dialog-list">${rows}</ul>` : '<p>Nenhum grupo cadastrado.</p>'}
       <label for="groupName">Nome do novo grupo</label>
       <input id="groupName" type="text" required maxlength="100">
     `, () => saveGroupName(null), 'Criar grupo');
@@ -2367,55 +2388,98 @@ $('#desktopHomeButton').onclick = () => {
 
 $('#btnDesktopAppearance').onclick = openDesktopAppearance;
 
-$('[data-open-settings]').onclick = () => {
+function openControlPanel(page = 'overview') {
   const key = 'app:settings';
   try {
-    if (fileWindows.has(key)) {
-      showFileWindow(fileWindows.get(key));
+    const existing = fileWindows.get(key);
+    if (existing) {
+      if (showFileWindow(existing)) existing.navigateAdmin(page);
       return;
     }
     const panel = document.createElement('section');
-    panel.className = 'office-document';
+    panel.className = 'office-document admin-window';
     panel.hidden = true;
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Painel de Controle');
-    panel.innerHTML = '<header class="office-titlebar"><strong>Painel de Controle</strong><span class="office-filename"></span>'+
-      '<button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>'+
-      '<button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>'+
-      '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>'+
-      '<main class="desktop-control"></main>';
-    const groups = [
-      ['Aparência', ['btnDesktopAppearance']],
-      ['Conta e segurança', ['btnProfile','btnAvatar','btnSecurity','btnGoogleAccount','btnMicrosoftAccount']],
-      ['Armazenamento e conexões', ['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']]
-    ];
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-label','Painel de Controle');
+    panel.innerHTML = '<header class="office-titlebar"><strong>Painel de Controle</strong><span class="office-filename"></span>' +
+      '<button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>' +
+      '<button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>' +
+      '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>' +
+      '<div class="admin-shell"><aside class="admin-nav"><header><strong>PHPFileMan</strong><span>Configurações</span></header>' +
+      '<nav aria-label="Seções do Painel de Controle"></nav></aside><main class="admin-main" tabindex="-1"></main></div>';
+    const pages = {
+      overview:{title:'Visão geral',icon:'▦'},
+      appearance:{title:'Aparência',icon:'◐',buttons:['btnDesktopAppearance']},
+      account:{title:'Conta e segurança',icon:'⚿',buttons:['btnProfile','btnAvatar','btnSecurity','btnGoogleAccount','btnMicrosoftAccount']},
+      storage:{title:'Armazenamento e conexões',icon:'▤',buttons:['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']}
+    };
     if (state.isAdmin) {
-      groups.push(['Administração', ['btnUsers','btnGroups','btnLocations','btnAdSettings','btnDavSettings','btnFtpSettings']]);
+      pages.users = {title:'Usuários',icon:'♙'};
+      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnLocations','btnAdSettings','btnDavSettings','btnFtpSettings']};
     }
-    for (const [title, ids] of groups) {
-      const section = document.createElement('section');
-      const heading = document.createElement('h2');
-      heading.textContent = title;
-      const buttons = document.createElement('div');
-      buttons.className = 'desktop-control-grid';
-      for (const id of ids) {
-        const source = document.getElementById(id);
-        if (source.classList.contains('hidden') || source.disabled) continue;
-        const shortcut = source.cloneNode(true);
-        shortcut.removeAttribute('id');
-        shortcut.type = 'button';
-        shortcut.onclick = () => source.click();
-        buttons.append(shortcut);
+    const nav = panel.querySelector('nav');
+    const main = panel.querySelector('main');
+    function shortcut(title, icon, action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'admin-shortcut';
+      const symbol = document.createElement('span');
+      symbol.className = 'admin-shortcut-icon';
+      symbol.setAttribute('aria-hidden','true');
+      symbol.textContent = icon;
+      const text = document.createElement('strong');
+      text.textContent = title;
+      button.append(symbol,text);
+      button.onclick = action;
+      return button;
+    }
+    function navigateAdmin(id) {
+      if (!Object.hasOwn(pages,id)) id = 'overview';
+      const pageInfo = pages[id];
+      for (const button of nav.querySelectorAll('button')) {
+        if (button.dataset.adminPage === id) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
       }
-      section.append(heading, buttons);
-      panel.querySelector('main').append(section);
+      const title = document.createElement('h1');
+      title.textContent = pageInfo.title;
+      const body = document.createElement('div');
+      main.replaceChildren(title,body);
+      main.scrollTop = 0;
+      if (id === 'users') {
+        renderAdminUsers(body);
+        return;
+      }
+      body.className = 'admin-shortcuts';
+      if (id === 'overview') {
+        for (const [target,item] of Object.entries(pages)) {
+          if (target !== 'overview') body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
+        }
+      } else {
+        for (const buttonId of pageInfo.buttons) {
+          const source = document.getElementById(buttonId);
+          if (source.classList.contains('hidden') || source.disabled) continue;
+          const card = shortcut(source.textContent.trim(),pageInfo.icon,() => source.click());
+          const image = source.querySelector('img');
+          if (image) card.firstElementChild.replaceChildren(image.cloneNode(true));
+          body.append(card);
+        }
+      }
     }
-    const windowState = registerFileWindow(key, { name: 'Painel de Controle' }, panel);
+    for (const [id,item] of Object.entries(pages)) {
+      const button = shortcut(item.title,item.icon,() => navigateAdmin(id));
+      button.dataset.adminPage = id;
+      nav.append(button);
+    }
+    const windowState = registerFileWindow(key, { name:'Painel de Controle' }, panel);
     windowState.fullscreenTarget = $('#appView');
+    windowState.navigateAdmin = navigateAdmin;
+    navigateAdmin(page);
   } catch (error) {
-    toast(error.message, true);
+    toast(error.message,true);
   }
-};
+}
+
+$('[data-open-settings]').onclick = () => openControlPanel();
 
 // drag & drop
 document.addEventListener('dragover', e => e.preventDefault());
