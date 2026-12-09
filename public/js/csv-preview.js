@@ -142,7 +142,7 @@ async function openCsvTable(item) {
   };
   previous.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
-  $('#csvOffice').hidden = !appAvailable('office');
+  $('#csvOffice').hidden = !applicationCanOpen(item.vpath,'office');
   $('#csvOffice').onclick = () => {
     const current = csvSeparators[Number(separator.value)][0];
     closeModal();

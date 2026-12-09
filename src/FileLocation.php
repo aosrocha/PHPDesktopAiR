@@ -31,6 +31,7 @@ class FileLocation
     public array $sharedWith;
     public bool $shared;
     public bool $groupScoped = false;
+    public ?array $classification = null;
     public ?array $selectedUsers;
     public ?int $userID;      // null/0 => pasta do sistema
     public ?int $limitKB;     // null/0 => livre
@@ -160,6 +161,25 @@ class FileLocation
         return ($this->limitKB === null || $this->limitKB <= 0) ? null : $this->limitKB * 1024;
     }
 
+    public function allowsApplication(?string $application): bool
+    {
+        return $application===null || $this->classification===null ||
+            in_array($application,$this->classification['apps'],true);
+    }
+
+    public function acceptsFile(string $name): bool
+    {
+        $extensions=$this->classification['extensions'] ?? [];
+        return !$extensions || in_array(strtolower(pathinfo($name,PATHINFO_EXTENSION)),$extensions,true);
+    }
+
+    public function requireFile(string $name): void
+    {
+        if (!$this->acceptsFile($name)) {
+            throw new FileManagerException('A extensão do arquivo não é permitida neste local.',415);
+        }
+    }
+
     public function toArray(): array
     {
         return [
@@ -174,6 +194,7 @@ class FileLocation
             'limitBytes'  => $this->limitBytes(),
             'ownerUserID' => $this->ownerUserID,
             'supported'   => $this->isSupported(),
+            'classification' => $this->classification,
         ];
     }
 }

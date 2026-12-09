@@ -1012,7 +1012,7 @@ const MailAppUI = (() => {
         ...trail.map((item,index)=>button(item.name,()=>loadAttachmentFolder(trail.slice(0,index+1)))));
       pickerStatus.textContent='Carregando…';
       try{
-        const listing=await fetchJson('?action=list&path='+encodeURIComponent(path));
+        const listing=await fetchJson('?action=list&app=mail&path='+encodeURIComponent(path));
         if(request!==pickerRequest)return;
         const controls=listing.items.filter(item=>item.readable!==false).map(item=>{
           if(item.isDir)return button('📁 '+item.name,()=>loadAttachmentFolder([...trail,item]));
@@ -1023,7 +1023,7 @@ const MailAppUI = (() => {
             control.disabled=true;
             attachmentReads++;
             try{
-              const file=await downloadAttachment(new URLSearchParams({action:'download',path:item.vpath}),item.name);
+              const file=await downloadAttachment(new URLSearchParams({action:'download',app:'mail',path:item.vpath}),item.name);
               if(compose.open && draftId===id && !compose.dataset.busy){
                 addAttachments([file]);
                 if(request===pickerRequest)pickerStatus.textContent=item.name+' anexado.';

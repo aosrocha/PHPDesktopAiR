@@ -61,6 +61,7 @@ const folderIcons = new Map([
   ['projects', ['122-prancheta.png', 'Projetos']],
   ['work', ['097-painel-de-controle.png', 'Trabalho']],
   ['archive', ['012-fecho-eclair.png', 'Arquivo']],
+  ['games', ['ui-propriedades.png', 'Jogos']],
 ]);
 const defaultFolderIcons = new Map([
   ['Documentos', 'documents'], ['Fotos', 'photos'], ['Músicas', 'music'], ['Vídeos', 'videos'],
@@ -86,7 +87,7 @@ function mountIconFilename(location) {
 
 function locationIcon(location) {
   return location.type === 'local'
-    ? folderIcon(location.name, null, location.receivedShare)
+    ? folderIcon(location.name, location.classification?.icon, location.receivedShare)
     : uiIcon(mountIconFilename(location));
 }
 
@@ -382,6 +383,11 @@ $('#btnPublishMedia').onclick = () => {
 const itemContextMenu = $('#itemContextMenu');
 let itemContextTrigger = null;
 
+function applicationCanOpen(path, app) {
+  const classification = state.locations.find(location => location.id === path.split('/')[1])?.classification;
+  return appAvailable(app) && (!classification || classification.apps.includes(app));
+}
+
 function contextActions(it, atRoot) {
   const actions = [];
   if (it.isDir) {
@@ -390,16 +396,16 @@ function contextActions(it, atRoot) {
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
     const app = associatedApp(it);
-    if (!app || appAvailable(app)) {
+    if (!app || applicationCanOpen(it.vpath,app)) {
       if (csvFile(it)) {
         actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
-        if (appAvailable('office')) actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
+        if (applicationCanOpen(it.vpath,'office')) actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
       } else if (officeFileType(it)) {
         actions.push(['view', 'Abrir documento', '112-lapis.png']);
-      } else if (appAvailable('media') && !canOpenCode(it) && (!it.remote || canRemotePreview(it))) {
+      } else if (applicationCanOpen(it.vpath,'media') && !canOpenCode(it) && (!it.remote || canRemotePreview(it))) {
         actions.push(['view', 'Visualizar', '120-procurar.png']);
       }
-      if (appAvailable('code') && canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
+      if (applicationCanOpen(it.vpath,'code') && canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
     }
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
@@ -407,7 +413,7 @@ function contextActions(it, atRoot) {
   if (fileClipboard && it.isDir && it.writable !== false && it.canReceive !== false && canTransferTo(fileClipboard.paths, it.vpath)) {
     actions.push(['pasteInto', 'Colar nesta pasta', 'ui-colar.png']);
   }
-  if (!atRoot && canEditImage(it)) actions.push(['editImage', 'Editar imagem', '112-lapis.png']);
+  if (!atRoot && canEditImage(it) && applicationCanOpen(it.vpath,'paint')) actions.push(['editImage', 'Editar imagem', '112-lapis.png']);
   if (it.canShare) actions.push(['share', 'Compartilhar', '103-compartilhar.png']);
   if (it.writable !== false && !atRoot) {
     if (it.isDir && !it.remote) actions.push(['icon', 'Alterar ícone', 'ui-alterar-icone.png']);
@@ -920,7 +926,7 @@ function renderListing(items) {
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
       <td><button type="button" class="item-name" aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu">
-        ${it.isDir ? (it.mount && it.mount.type !== 'local' ? locationIcon(it.mount) : folderIcon(it.name, it.icon, it.receivedShare)) : fileIcon(it.name)} ${esc(it.name)}
+        ${it.isDir ? (it.mount ? locationIcon({ ...it.mount, receivedShare:it.receivedShare }) : folderIcon(it.name, it.icon, it.receivedShare)) : fileIcon(it.name)} ${esc(it.name)}
       </button> ${roFlag ? '<span class="ro-flag">RO</span>' : it.mount?.access === 'RW' && it.remote ? '<span class="ro-flag">RW</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>`;
@@ -981,6 +987,7 @@ async function navigate(vpath) {
     closeItemContextMenu();
     state.path = vpath;
     currentListing = data;
+    $('#fileInput').accept = (data.loc?.classification?.extensions || []).map(ext => '.' + ext).join(',');
     currentFolderAcceptsTransfer = destinationWritable(data);
     const playlistButton = $('#btnPlaylist');
     playlistButton.classList.add('hidden');
@@ -997,7 +1004,7 @@ async function navigate(vpath) {
     $('#btnNewFolder').disabled = !canWriteFolder;
     $('#btnUpload').disabled = !canWriteFolder;
     const playlist = data.remote ? [] : folderPlaylist(data.items);
-    if (appAvailable('media') && playlist.length > 0) {
+    if (applicationCanOpen(vpath,'media') && playlist.length > 0) {
       playlistButton.classList.remove('hidden');
       playlistButton.onclick = () => openPlaylist(playlist);
     }
@@ -1229,7 +1236,7 @@ async function previewMedia(item) {
       <span class="office-brand">${fileIcon(item.name)}</span>
       <strong class="office-filename" title="${esc(item.name)}">${esc(item.name)}</strong>
       <a class="btn office-window-button" href="${download}" title="Baixar" aria-label="Baixar arquivo">${uiIcon('119-baixar.png')}</a>
-      ${mime.startsWith('image/') && canEditImage(item) ?
+      ${mime.startsWith('image/') && canEditImage(item) && applicationCanOpen(item.vpath,'paint') ?
         `<button type="button" class="btn office-window-button" data-media-edit title="Editar imagem" aria-label="Editar imagem">${uiIcon('112-lapis.png')}</button>` : ''}
       <button class="btn office-window-button" type="button" data-window-minimize title="Minimizar" aria-label="Minimizar">−</button>
       <button class="btn office-window-button office-expand" type="button" data-window-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
@@ -1272,7 +1279,7 @@ function canOpenCode(item) {
 
 async function viewFile(it) {
   const app = associatedApp(it);
-  if (app && !appAvailable(app)) return itemOp('download', it);
+  if (app && !applicationCanOpen(it.vpath,app)) return itemOp('download', it);
   if (csvFile(it)) {
     try { await openCsvTable(it); } catch (error) { toast(error.message, true); }
     return;
@@ -1286,12 +1293,12 @@ async function viewFile(it) {
     return;
   }
   try {
-    if (appAvailable('media') && await previewMedia(it)) return;
+    if (applicationCanOpen(it.vpath,'media') && await previewMedia(it)) return;
   } catch (e) {
     toast(e.message, true);
     return;
   }
-  if (!appAvailable('code')) return itemOp('download', it);
+  if (!applicationCanOpen(it.vpath,'code')) return itemOp('download', it);
   try {
     const f = await fetchJson(`?action=read&path=${encodeURIComponent(it.vpath)}`);
     if (f.isText) {
@@ -1329,43 +1336,143 @@ async function doUpload(files, path = state.path) {
 }
 
 // ---------- gestão de locais (admin) ----------
-async function openLocationsManager() {
+function openLocationsManager() {
+  closeModal();
+  openControlPanel('locations');
+}
+
+async function renderAdminLocations(host) {
+  host.textContent = 'Carregando locais…';
   try {
-    const { locations, users } = await api('locationSettings');
-    const rows = locations.map((loc, index) => `
-      <div class="loc-row">
-        <span class="grow"><b>${esc(loc.name)}</b>
-          <span class="muted">/${esc(loc.id)} · ${esc(loc.access)}${loc.disabled ? ' · removido' : loc.groupOnly ? ' · grupos' : loc.selectedUsers ? ' · usuários selecionados' : ''}</span><br>
-          <span class="muted small">${esc(loc.path || '')}</span>
-        </span>
-        ${loc.source === 'database'
-          ? `<button class="btn link" data-edit-location="${index}">${loc.disabled ? 'Editar e reativar' : 'Editar'}</button>
-             ${loc.disabled ? '' : `<button class="btn link danger" data-remove-location="${index}">Remover local</button>`}`
-          : '<span class="muted small">locations.json</span>'}
-      </div>`).join('');
-    openModal('Locais da raiz virtual', rows ? '<div class="admin-dialog-list">' + rows + '</div>' : '<p>Nenhum local cadastrado.</p>', () => {
-      openLocationEditor(null, users);
-      return true;
-    }, 'Adicionar local');
-    for (const button of $('#modalBody').querySelectorAll('[data-edit-location]')) {
-      button.onclick = () => openLocationEditor(locations[Number(button.dataset.editLocation)], users);
+    const { locations, users, types, typeApps } = await api('locationSettings');
+    if (!host.isConnected) return;
+    host.innerHTML = '<section class="admin-card"><header class="admin-card-head"><div><h2>Locais da raiz virtual</h2>' +
+      '<p data-location-count aria-live="polite"></p></div><button type="button" class="btn primary" data-new-location>＋ Novo local</button></header>' +
+      '<div class="admin-filters"><label>Buscar local<input type="search" data-location-search placeholder="Nome, ID ou caminho"></label>' +
+      '<label>Classificação<select data-location-filter><option value="">Todas</option><option value="general">Geral</option></select></label></div>' +
+      '<div class="location-admin-list" data-location-rows></div></section>' +
+      '<section class="admin-card location-types-card"><header class="admin-card-head"><h2>Tipos de local</h2>' +
+      '<button type="button" class="btn" data-new-location-type>＋ Novo tipo</button></header><div class="location-admin-list" data-location-types></div></section>';
+    const get = selector => host.querySelector(selector);
+    const filter = get('[data-location-filter]');
+    filter.append(...types.map(type => new Option(type.name,type.id)));
+    function paintLocations() {
+      const term = get('[data-location-search]').value.trim().toLocaleLowerCase('pt-BR');
+      const rows = locations.filter(loc => (!filter.value || (loc.classification?.id || 'general') === filter.value) &&
+        [loc.name,loc.id,loc.path].some(value => value?.toLocaleLowerCase('pt-BR').includes(term)));
+      get('[data-location-count]').textContent = rows.length === 1 ? '1 local exibido' : rows.length + ' locais exibidos';
+      get('[data-location-rows]').innerHTML = rows.map(loc =>
+        '<article class="location-admin-row"><div class="location-admin-identity">' + locationIcon(loc) +
+        '<div><strong>' + esc(loc.name) + '</strong><small>/' + esc(loc.id) + ' · ' + esc(loc.path) + '</small></div></div>' +
+        '<div class="location-admin-tags"><span class="admin-status ' + (loc.disabled ? 'is-deleted' : 'is-active') + '">' +
+        (loc.disabled ? 'Removido' : esc(loc.access)) + '</span><span class="admin-status">' +
+        esc(loc.classification?.name || 'Geral') + '</span></div><div class="location-admin-actions">' +
+        '<button type="button" class="btn" data-location-action="classify" data-id="' + esc(loc.id) + '">Classificar</button>' +
+        (loc.source === 'database' ? '<button type="button" class="btn" data-location-action="edit" data-id="' + esc(loc.id) + '">' +
+          (loc.disabled ? 'Editar e reativar' : 'Editar') + '</button>' +
+          (loc.disabled ? '' : '<button type="button" class="btn danger" data-location-action="remove" data-id="' +
+          esc(loc.id) + '">Remover</button>') : '<span class="small muted">locations.json</span>') +
+        '</div></article>').join('') || '<p>Nenhum local encontrado.</p>';
     }
-    for (const button of $('#modalBody').querySelectorAll('[data-remove-location]')) {
-      const loc = locations[Number(button.dataset.removeLocation)];
-      button.onclick = async () => {
-        if (!confirm(`Retirar "${loc.name}" da raiz virtual? Os arquivos serão preservados.`)) return;
-        try {
-          await api('removeLocation', { method: 'POST', data: { id: loc.id } });
+    get('[data-location-types]').innerHTML = '<div class="location-admin-row"><div class="location-admin-identity">' +
+      folderIcon('Geral','folder') + '<div><strong>Geral</strong><small>Todos os aplicativos e extensões</small></div></div></div>' +
+      types.map(type => {
+        const assigned = locations.filter(loc => loc.classification?.id === type.id).length;
+        const appLabels = type.apps.map(app => typeApps[app]).filter(Boolean).join(', ') || 'Nenhum aplicativo';
+        return '<article class="location-admin-row"><div class="location-admin-identity">' + folderIcon(type.name,type.icon) +
+          '<div><strong>' + esc(type.name) + '</strong><small>' + esc(appLabels) + '</small><small>' +
+          esc(type.extensions.join(', ') || 'Todas as extensões') + '</small></div></div>' +
+          '<div class="location-admin-tags"><span class="admin-status">' + assigned + (assigned === 1 ? ' local' : ' locais') +
+          '</span></div><div class="location-admin-actions"><button type="button" class="btn" data-type-action="edit" data-id="' +
+          esc(type.id) + '">Editar</button><button type="button" class="btn danger" data-type-action="remove" data-id="' +
+          esc(type.id) + '" ' + (assigned ? 'disabled' : '') + '>Excluir</button></div></article>';
+      }).join('');
+    get('[data-location-search]').oninput = paintLocations;
+    filter.onchange = paintLocations;
+    get('[data-new-location]').onclick = () => openLocationEditor(null,users);
+    get('[data-new-location-type]').onclick = () => openLocationTypeEditor(null,typeApps);
+    host.onclick = async event => {
+      const button = event.target.closest('[data-location-action],[data-type-action]');
+      if (!button) return;
+      const { id, locationAction, typeAction } = button.dataset;
+      try {
+        if (typeAction) {
+          const type = types.find(item => item.id === id);
+          if (typeAction === 'edit') return openLocationTypeEditor(type,typeApps);
+          if (!confirm('Excluir o tipo "' + type.name + '"?')) return;
+          await api('deleteLocationType',{method:'POST',data:{id}});
+          toast('Tipo excluído.');
+        } else {
+          const loc = locations.find(item => item.id === id);
+          if (locationAction === 'edit') return openLocationEditor(loc,users);
+          if (locationAction === 'classify') return openLocationClassification(loc,types);
+          if (!confirm('Retirar "' + loc.name + '" da raiz virtual? Os arquivos serão preservados.')) return;
+          await api('removeLocation',{method:'POST',data:{id}});
+          if (state.path.split('/')[1] === id) state.path = '/';
+          if (appAvailable('files')) await refreshAll();
           toast('Local retirado da raiz virtual.');
-          if (state.path.split('/')[1] === loc.id) state.path = '/';
-          await refreshAll();
-          if (button.isConnected) await openLocationsManager();
-        } catch (error) { toast(error.message, true); }
-      };
-    }
+        }
+        if (host.isConnected) renderAdminLocations(host);
+      } catch (error) {
+        toast(error.message,true);
+      }
+    };
+    paintLocations();
   } catch (error) {
-    toast(error.message, true);
+    if (host.isConnected) host.textContent = error.message;
   }
+}
+
+function openLocationClassification(loc, types) {
+  const options = '<option value="">Geral</option>' + types.map(type =>
+    '<option value="' + esc(type.id) + '">' + esc(type.name) + '</option>').join('');
+  openModal('Classificar ' + loc.name,
+    '<label for="locationType">Tipo de local</label><select id="locationType">' + options + '</select>',
+    async () => {
+      const type = $('#locationType').value || null;
+      await api('assignLocationType',{method:'POST',data:{id:loc.id,type}});
+      if (state.path.split('/')[1] === loc.id && type && !types.find(item => item.id === type)?.apps.includes('files')) state.path = '/';
+      if (appAvailable('files')) await refreshAll();
+      toast('Classificação atualizada.');
+      openLocationsManager();
+      return true;
+    },'Salvar classificação');
+  $('#locationType').value = loc.classification?.id || '';
+}
+
+function openLocationTypeEditor(type, typeApps) {
+  const icons = [...folderIcons].map(([id,[,label]]) =>
+    '<option value="' + esc(id) + '">' + esc(label) + '</option>').join('');
+  const enabled = type?.apps ?? ['files'];
+  const apps = Object.entries(typeApps).map(([id,label]) =>
+    '<label><input type="checkbox" data-location-app value="' + esc(id) + '"' +
+    (enabled.includes(id) ? ' checked' : '') + '> ' + esc(label) + '</label>').join('');
+  openModal(type ? 'Editar tipo de local' : 'Novo tipo de local',
+    '<label for="locationTypeName">Nome</label><input type="text" id="locationTypeName" required maxlength="120" value="' +
+    esc(type?.name || '') + '"><label for="locationTypeIcon">Ícone</label><div class="location-type-icon">' +
+    '<span data-location-icon-preview></span><select id="locationTypeIcon">' + icons + '</select></div>' +
+    '<label for="locationTypeExtensions">Extensões permitidas</label><input type="text" id="locationTypeExtensions" maxlength="1600" ' +
+    'placeholder="mp3, flac, ogg" value="' + esc(type?.extensions.join(', ') || '') + '">' +
+    '<p class="small muted">Separe por vírgulas. Deixe vazio para aceitar todas.</p>' +
+    '<fieldset class="location-app-options"><legend>Aplicativos com acesso</legend>' + apps + '</fieldset>',
+    async () => {
+      if (!$('#locationTypeName').reportValidity()) return true;
+      const data = { id:type?.id || '',name:$('#locationTypeName').value,icon:$('#locationTypeIcon').value,
+        extensions:$('#locationTypeExtensions').value,
+        apps:[...document.querySelectorAll('[data-location-app]:checked')].map(input => input.value) };
+      await api('saveLocationType',{method:'POST',data});
+      if (type && !data.apps.includes('files') && state.locations.some(loc => loc.classification?.id === type.id &&
+        state.path.split('/')[1] === loc.id)) state.path = '/';
+      if (appAvailable('files')) await refreshAll();
+      toast('Tipo de local salvo.');
+      openLocationsManager();
+      return true;
+    },'Salvar tipo');
+  const select = $('#locationTypeIcon');
+  select.value = type?.icon || 'folder';
+  const preview = $('#modalBody [data-location-icon-preview]');
+  select.onchange = () => { preview.innerHTML = folderIcon('',select.value); };
+  select.onchange();
 }
 
 function openLocationEditor(loc, users) {
@@ -2462,7 +2569,8 @@ function openControlPanel(page = 'overview') {
     };
     if (state.isAdmin) {
       pages.users = {title:'Usuários',icon:'♙'};
-      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnLocations','btnAdSettings','btnDavSettings','btnFtpSettings']};
+      pages.locations = {title:'Locais',icon:'▤'};
+      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnAdSettings','btnDavSettings','btnFtpSettings']};
     }
     const nav = panel.querySelector('nav');
     const main = panel.querySelector('main');
@@ -2494,6 +2602,10 @@ function openControlPanel(page = 'overview') {
       main.scrollTop = 0;
       if (id === 'users') {
         renderAdminUsers(body);
+        return;
+      }
+      if (id === 'locations') {
+        renderAdminLocations(body);
         return;
       }
       body.className = 'admin-shortcuts';

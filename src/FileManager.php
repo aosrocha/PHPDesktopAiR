@@ -16,6 +16,7 @@ require_once __DIR__ . '/FileLocation.php';
 require_once __DIR__ . '/AccessDirectory.php';
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/UserStatus.php';
+require_once __DIR__ . '/LocationTypes.php';
 
 class FileManagerException extends RuntimeException
 {
@@ -25,6 +26,35 @@ class FileManager
 {
     private ?PDO $pdo = null;
     private ?AccessDirectory $directory = null;
+    private ?LocationTypes $locationTypes = null;
+    private ?array $typeBindings = null;
+    private ?string $application = null;
+
+    public function useApplication(string $app): void
+    {
+        $this->application = $app;
+    }
+
+    public function locationTypes(): LocationTypes
+    {
+        return $this->locationTypes ??= new LocationTypes($this->db());
+    }
+
+    private function classify(FileLocation $location): FileLocation
+    {
+        $this->typeBindings ??= $this->locationTypes()->bindings();
+        $location->classification = $this->typeBindings[$location->id] ?? null;
+        return $location;
+    }
+
+    public function assignLocationType(string $id, mixed $type): void
+    {
+        $known = array_column($this->listLocationSettings(),'id');
+        if (!in_array($id,$known,true)) throw new FileManagerException('Local não encontrado.',404);
+        $this->locationTypes()->bind($id,$type);
+        $this->typeBindings = null;
+    }
+
 
     /** @var FileLocation[]|null cache de locais indexados por id */
     private ?array $locations = null;
@@ -498,7 +528,7 @@ class FileManager
             $loc = $this->locationFromRow($row);
             if (str_starts_with($loc->id, 'pessoal-')) continue;
             $options = json_decode($row['options_json'] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
-            $settings[] = $loc->toArray() + [
+            $settings[] = $this->classify($loc)->toArray() + [
                 'source' => 'database',
                 'groupOnly' => isset($scopes[$loc->id]),
                 'disabled' => !empty($options['disabled']),
@@ -510,7 +540,7 @@ class FileManager
             ];
         }
         foreach ($this->loadJsonLocations() as $loc) {
-            $settings[] = $loc->toArray() + ['source' => 'json', 'groupOnly' => false];
+            $settings[] = $this->classify($loc)->toArray() + ['source' => 'json', 'groupOnly' => false];
         }
         return $settings;
     }
@@ -663,6 +693,7 @@ class FileManager
                 'userID' => $source->userID,
                 'sharedWith' => [$recipient],
             ]);
+            $mounts[$id]->classification = $this->classify($source)->classification;
         }
         return $mounts;
     }
@@ -689,7 +720,8 @@ class FileManager
         if (isset($deleted[$userId])) return $out;
         $scopes = $this->accessDirectory()->locationScopes($userId);
         foreach ($this->getLocations() as $loc) {
-            if (!$loc->isSupported() || isset($deleted[$loc->userID])) continue;
+            $this->classify($loc);
+            if (!$loc->isSupported() || !$loc->allowsApplication($this->application) || isset($deleted[$loc->userID])) continue;
             if (isset($scopes[$loc->id])) {
                 if ($userId !== null && $scopes[$loc->id] && $loc->isSystemFolder()) {
                     $restricted = clone $loc;
@@ -715,7 +747,8 @@ class FileManager
                 $out[$loc->id] = $recipientLocation;
             }
         }
-        return $userId === null ? $out : $out + $this->receivedFolders($userId);
+        return $userId === null ? $out : $out + array_filter($this->receivedFolders($userId),
+            fn(FileLocation $location): bool => $location->allowsApplication($this->application));
     }
 
     // ------------------------------------------------------------------
@@ -777,6 +810,10 @@ class FileManager
                 throw new FileManagerException('Item indisponível no local compartilhado.', 404);
             }
         }
+        if ($userId === null) $this->classify($loc);
+        if (is_file($real) && !$loc->acceptsFile(basename($real))) {
+            throw new FileManagerException('Arquivo indisponível neste local.',404);
+        }
         return [$loc, $rel, $real];
     }
 
@@ -830,6 +867,7 @@ class FileManager
                 continue;
             }
             $isDir = is_dir($full);
+            if (!$isDir && !$loc->acceptsFile($entry)) continue;
             $items[] = [
                 'name'      => $entry,
                 'vpath'     => rtrim($vpath, '/') . '/' . $entry,
@@ -924,7 +962,7 @@ class FileManager
     private function validateIcon(?string $icon): void
     {
         if ($icon !== null && !in_array($icon, [
-            'folder', 'documents', 'photos', 'music', 'videos', 'projects', 'work', 'archive',
+            'folder', 'documents', 'photos', 'music', 'videos', 'projects', 'work', 'archive', 'games',
         ], true)) {
             throw new FileManagerException('Ícone de pasta inválido.', 400);
         }
@@ -1051,6 +1089,7 @@ class FileManager
         if ($rel === '') throw new FileManagerException('Não é possível renomear o local raiz.', 403);
         $this->assertNotMountedDirectory($real);
         $this->assertNoSharedFolders($real);
+        if (!is_dir($real)) $loc->requireFile($newName);
         $target = dirname($real) . '/' . $newName;
         if (file_exists($target)) throw new FileManagerException('Já existe item com esse nome.', 409);
         $directory = is_dir($real) && !is_link($real) ? realpath($real) : false;
@@ -1090,7 +1129,8 @@ class FileManager
         if (is_link($realF)) {
             throw new FileManagerException('O gerenciador não move links simbólicos.', 409);
         }
-        if (is_dir($source)) $this->assertPlainMoveTree($source);
+        if (is_dir($source)) $this->assertPlainMoveTree($source,$locF,$locT);
+        else $locT->requireFile($name);
         $destinationRoot = realpath($locT->path);
         if ($locT->limitBytes() !== null && $destinationRoot !== false
             && !$this->isInsideMount($realF, $destinationRoot)) {
@@ -1139,6 +1179,8 @@ class FileManager
         }
         $this->assertNotMountedDirectory($real);
         $this->assertNoSharedFolders($real);
+        [$location] = $this->resolveVirtualPath($path,$userId);
+        if (is_dir($real) && !empty($location->classification['extensions'])) $this->assertPlainMoveTree($real,$location);
         return $real;
     }
 
@@ -1161,6 +1203,7 @@ class FileManager
         }
         $real = $this->transferPath($directory, $userId, true);
         [$location] = $this->resolveVirtualPath($directory, $userId);
+        $location->requireFile($name);
         $stat = fstat($source);
         if ($stat === false || !rewind($source)) throw new FileManagerException('Não foi possível ler o arquivo temporário.', 503);
         $this->assertQuota($location, $stat['size']);
@@ -1197,9 +1240,11 @@ class FileManager
             if ($this->isInsideMount($directory, $source)) {
                 throw new FileManagerException('O destino está dentro da pasta de origem.', 400);
             }
-            $this->assertPlainMoveTree($source);
+            $this->assertPlainMoveTree($source,$sourceLocation,$destinationLocation);
         } elseif (!is_file($source)) {
             throw new FileManagerException('A origem precisa ser um arquivo ou uma pasta.', 400);
+        } else {
+            $destinationLocation->requireFile(basename($source));
         }
         if ($destinationLocation->limitBytes() !== null) {
             $size = is_dir($source) ? $this->dirSize($source) : filesize($source);
@@ -1238,13 +1283,16 @@ class FileManager
         }
     }
 
-    private function assertPlainMoveTree(string $source): void
+    private function assertPlainMoveTree(string $source, FileLocation ...$locations): void
     {
         $entries = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
             RecursiveIteratorIterator::SELF_FIRST
         );
         foreach ($entries as $entry) {
+            if (!$entry->isDir()) {
+                foreach ($locations as $location) $location->requireFile($entry->getFilename());
+            }
             $path = $entry->getPathname();
             $resolved = realpath($path);
             if ($entry->isLink() || $resolved === false || $this->iconPath($path) !== $this->iconPath($resolved)) {
@@ -1295,6 +1343,7 @@ class FileManager
         $name = basename(str_replace('\\', '/', (string)($file['name'] ?? 'arquivo')));
         if ($name === '') $name = 'arquivo';
         $this->assertValidName($name);
+        $loc->requireFile($name);
         $target = $realDir . '/' . $name;
         // evita sobrescrever silenciosamente
         if (file_exists($target) || is_link($target)) {
@@ -1622,6 +1671,7 @@ class FileManager
         [$loc, $rel, $real] = $this->resolveVirtualPath($vpath, $userId);
         $this->assertWritable($loc);
         if ($rel === '') throw new FileManagerException('Caminho inválido.', 400);
+        $loc->requireFile(basename($real));
         $exists = is_file($real);
         $extra = strlen($content) - ($exists ? (filesize($real) ?: 0) : 0);
         if ($extra > 0) $this->assertQuota($loc, $extra);
@@ -1663,7 +1713,7 @@ class FileManager
                 throw new FileManagerException('O caminho selecionado contém um link simbólico.', 403);
             }
             $entry = $location->id . ($relative === '' ? '' : '/' . $relative);
-            $sources[$entry] = $canonical;
+            $sources[$entry] = [$canonical,$location];
         }
 
         $temporary = tempnam(sys_get_temp_dir(), 'phpfileman-');
@@ -1676,8 +1726,8 @@ class FileManager
                 throw new FileManagerException('Não foi possível abrir o ZIP.', 500);
             }
             $entries = [];
-            foreach ($sources as $entry => $source) {
-                $this->addZipEntry($zip, $source, (string)$entry, $entries);
+            foreach ($sources as $entry => [$source,$location]) {
+                $this->addZipEntry($zip, $source, (string)$entry, $entries,$location);
             }
             if (!$zip->close()) {
                 throw new FileManagerException('Não foi possível finalizar o ZIP.', 500);
@@ -1693,7 +1743,7 @@ class FileManager
         }
     }
 
-    private function addZipEntry(ZipArchive $zip, string $source, string $entry, array &$entries): void
+    private function addZipEntry(ZipArchive $zip, string $source, string $entry, array &$entries, FileLocation $location): void
     {
         if (isset($entries[$entry]) || is_link($source)) {
             return;
@@ -1707,10 +1757,11 @@ class FileManager
             }
             $entries[$entry] = true;
             foreach (new FilesystemIterator($source) as $child) {
-                $this->addZipEntry($zip, $child->getPathname(), $entry . '/' . $child->getFilename(), $entries);
+                $this->addZipEntry($zip, $child->getPathname(), $entry . '/' . $child->getFilename(), $entries,$location);
             }
             return;
         }
+        if (!$location->acceptsFile(basename($source))) return;
         if (!is_file($source) || !is_readable($source) || !$zip->addFile($source, $entry)) {
             throw new FileManagerException('Não foi possível incluir um arquivo no ZIP.', 500);
         }

@@ -12,9 +12,11 @@ const officeTemplates = {
 };
 let officeDraft = 0;
 
-function chooseFileDestination(filename, format) {
+async function chooseFileDestination(filename, format, app = 'office') {
   const dialog = $('#officeDestinationDialog');
-  if (dialog.open) return Promise.resolve(null);
+  if (dialog.open) return null;
+  const {locations} = await fetchJson('?action=locations&app='+app);
+  if (dialog.open) return null;
   const form = dialog.querySelector('form');
   const name = form.elements.name;
   const submit = form.querySelector('[type=submit]');
@@ -25,7 +27,8 @@ function chooseFileDestination(filename, format) {
   let destination = null;
   label.textContent = 'Selecione uma pasta de destino.';
   submit.disabled = true;
-  const roots = state.locations.filter(location => location.access === 'RW' && !/^(?:ftp|sftp)-/.test(location.id));
+  const roots = locations.filter(location => location.access === 'RW' && !/^(?:ftp|sftp)-/.test(location.id) &&
+    (!location.classification?.extensions?.length || location.classification.extensions.includes(format.toLowerCase())));
   const root = document.createElement('details');
   root.open = true;
   const summary = document.createElement('summary');
@@ -57,7 +60,7 @@ function chooseFileDestination(filename, format) {
       loaded = true;
       children.textContent = 'Carregando…';
       try {
-        const listing = await fetchJson(`?action=list&path=${encodeURIComponent(path)}`);
+        const listing = await fetchJson(`?action=list&app=${app}&path=${encodeURIComponent(path)}`);
         choose.disabled = !destinationWritable(listing);
         const folders = transferFolders(listing);
         children.replaceChildren(...folders.map(item =>
@@ -137,7 +140,7 @@ async function openOfficeDocument(item, separator, creation) {
 
   const author = account.profile.full_name?.trim() || account.username || 'Minha conta';
   const download = new URL(API, document.baseURI);
-  download.search = new URLSearchParams({ action: 'download', path: item.vpath });
+  download.search = new URLSearchParams({ action: 'download', app: 'office', path: item.vpath });
   const url = csv ? URL.createObjectURL(csv) : download.href;
   const writable = (Boolean(hash) || Boolean(creation)) && !table;
   let hasLocation = Boolean(hash);

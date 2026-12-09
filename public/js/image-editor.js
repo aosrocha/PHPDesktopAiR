@@ -5,13 +5,13 @@ let paintDraft = 0;
 let paintOpenRequest = 0;
 
 function canEditImage(item) {
-  if (!appAvailable('paint') || !appAvailable('media')) return false;
+  if (!appAvailable('paint')) return false;
   return !item.isDir && item.readable !== false && item.canDownload !== false &&
     paintMimeTypes.has(fileExtension(item.name));
 }
 
 async function editImage(item) {
-  if (!appAvailable('paint') || (item && !appAvailable('media'))) return;
+  if (!appAvailable('paint')) return;
   const key = 'paint:' + (item?.vpath || `draft-${++paintDraft}`);
   const existing = fileWindows.get(key);
   if (existing) {
@@ -99,7 +99,7 @@ async function editImage(item) {
     let destination = null;
     if (saveAsRequested || !hash) {
       windowState.pendingSave = true;
-      try { destination = await chooseFileDestination(windowState.name, format); }
+      try { destination = await chooseFileDestination(windowState.name, format, 'paint'); }
       finally { windowState.pendingSave = false; }
       if (!destination) return false;
     }
@@ -165,7 +165,7 @@ async function editImage(item) {
       if (item) {
         const image = new paint.Image();
         // Image URLs are resolved against the iframe, so use the parent base.
-        image.src = new URL(`${API}?action=preview&path=${encodeURIComponent(item.vpath)}`, document.baseURI).href;
+        image.src = new URL(`${API}?action=preview&app=paint&path=${encodeURIComponent(item.vpath)}`, document.baseURI).href;
         await image.decode();
         if (!canContinue()) return;
         if (image.naturalWidth > 8192 || image.naturalHeight > 8192 ||

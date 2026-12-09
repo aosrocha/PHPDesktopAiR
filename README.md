@@ -738,6 +738,14 @@ Depois do login, a área de trabalho abre com atalhos para Gerenciador de Arquiv
 
 No E-mail, **Buscar mensagens** pesquisa por remetente, assunto, corpo e período na pasta atual ou nas caixas de entrada de todas as contas. A seleção em lote permite aplicar ações às mensagens da página. Use uma conta individual para mover mensagens para uma pasta. Arquivo e Lixeira dependem dos recursos e pastas anunciados pelo servidor IMAP.
 
+### Locais e classificações
+
+Em **Painel de Controle → Locais**, use **Novo tipo** para cadastrar um ícone, os aplicativos permitidos e extensões como mp3, flac, ogg. Use **Classificar** para aplicar o tipo a um ou mais locais, selecionando cada local na lista. A classificação pode ser aplicada a locais do banco e do arquivo locations.json sem reescrever esse arquivo.
+
+**Geral** mantém o comportamento anterior. Em um tipo personalizado, uma lista de extensões vazia aceita qualquer formato. Subpastas continuam navegáveis e arquivos com extensões fora da seleção ficam ocultos, inclusive no ZIP. Arquivos ocultos permanecem no disco. O servidor também valida envio, gravação, renomeação e transferência. Os aplicativos selecionados precisam das permissões de acesso do usuário e do local. Por exemplo, numa biblioteca de músicas, habilite **Gerenciador de Arquivos** para navegar e **Visualizador de imagens, PDF e mídia** para reproduzir.
+
+Música, Vídeos, Séries e Jogos aparecem como permissões reservadas para aplicativos futuros. As classificações se aplicam aos locais administrativos da raiz virtual.
+
 ### Personalização e acesso a aplicativos
 
 Em **Personalizar**, cada usuário pode escolher um fundo pronto ou enviar uma imagem PNG, JPEG ou WebP de até 1 MiB, ajustar o tamanho dos atalhos e ocultar a seção de criação. As preferências ficam no banco da instalação.

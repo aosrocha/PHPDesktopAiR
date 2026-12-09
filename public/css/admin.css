@@ -111,3 +111,20 @@
     content:attr(data-column);display:block;margin-bottom:.2rem;font-size:.71rem;color:var(--admin-muted);
   }
 }
+
+.location-types-card { margin-top: 1rem; }
+.location-admin-list { display: grid; gap: .45rem; padding: .75rem 1rem; }
+.location-admin-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center; gap: .7rem; padding: .75rem; border: 1px solid var(--admin-border); border-radius: .55rem;
+}
+.location-admin-identity { display: flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
+.location-admin-identity small { display: block; color: var(--admin-muted); margin-top: .18rem; }
+.location-admin-tags,.location-admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.location-admin-tags .admin-status:not(.is-active,.is-deleted) { background: #eef3f9; color: #354d64; }
+.location-type-icon { display: flex; align-items: center; gap: .5rem; }
+.location-app-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border: 1px solid #d8e2e9; border-radius: .45rem; }
+@media(max-width:720px) {
+  .location-admin-row { grid-template-columns: 1fr; gap: .45rem; }
+  .location-admin-actions > button { padding-inline: .55rem; }
+}

@@ -6,6 +6,7 @@ require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/TwoFactor.php';
 require_once __DIR__ . '/Contacts.php';
 require_once __DIR__ . '/DesktopSettings.php';
+require_once __DIR__ . '/LocationTypes.php';
 
 final class SqliteImport
 {
@@ -17,6 +18,8 @@ final class SqliteImport
         'remote_ftp_mounts' => 'id,owner_id,name,server_id,endpoint_hash,credentials',
         'dav_tokens' => 'id,user_id,label,token_hash,session_version,created_at',
         'user_status' => 'user_id,deleted_at,session_version',
+        'location_types' => 'id,name,icon,rules',
+        'location_type_bindings' => 'location_id,type_id',
         'locations' => 'id,name,type,path,access,shared,userID,limitKB,ownerUserID,created_at,options_json',
         'folder_recipients' => 'owner_id,location_id,relative_path,recipient_id,real_path',
         'folder_icons' => 'folder_path,icon',
@@ -80,6 +83,7 @@ final class SqliteImport
             Contacts::initialize($mysql);
             Auth::initializePasswordState($mysql);
             new DesktopSettings($mysql);
+            new LocationTypes($mysql);
             $mysql->beginTransaction();
             foreach (array_keys(self::TABLES) as $table) {
                 if ((int)$mysql->query("SELECT COUNT(*) FROM $table")->fetchColumn() !== 0) {

@@ -200,7 +200,7 @@ try {
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
         'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
-        'addLocation', 'removeLocation', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
+        'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
@@ -215,10 +215,23 @@ try {
     $application = DesktopSettings::applicationFor(is_string($action) ? $action : '');
     if ($application !== null) {
         needLogin();
+        $scopedApps = match ($action) {
+            'list','locations' => ['office','paint','mail'],
+            'download' => ['office','mail'],
+            'preview' => ['paint'],
+            default => [],
+        };
+        $requested = $_GET['app'] ?? '';
+        if (in_array($requested,$scopedApps,true)) $application = $requested;
         $desktopAccess = new DesktopSettings(Database::connect($DB));
         $desktopAccess->requireAccess($userId, $application);
-        if ($action === 'createMediaShare') $desktopAccess->requireAccess($userId, 'media');
+        if ($action === 'createMediaShare') {
+            $desktopAccess->requireAccess($userId, 'media');
+            $application = 'media';
+        }
+        $fm->useApplication($application);
     }
+    if ($publicShare) $fm->useApplication('media');
     switch ($action) {
         case 'desktopAppearance': {
             needLogin();
@@ -1656,7 +1669,18 @@ try {
         case 'locationSettings': {
             needAdmin();
             echo json_encode(['ok' => true, 'locations' => $fm->listLocationSettings(),
-                'users' => $auth->listUsers()]);
+                'users' => $auth->listUsers(), 'types' => $fm->locationTypes()->list(), 'typeApps' => LocationTypes::APPS]);
+            break;
+        }
+
+        case 'saveLocationType':
+        case 'deleteLocationType':
+        case 'assignLocationType': {
+            $input = adminJson();
+            if ($action === 'saveLocationType') $fm->locationTypes()->save($input);
+            elseif ($action === 'deleteLocationType') $fm->locationTypes()->remove($input['id'] ?? null);
+            else $fm->assignLocationType(is_string($input['id'] ?? null) ? $input['id'] : '',$input['type'] ?? null);
+            echo json_encode(['ok'=>true]);
             break;
         }
 
