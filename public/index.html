@@ -6,7 +6,7 @@
 <title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
-<link rel="stylesheet" href="css/desktop.css?v=taskbar">
+<link rel="stylesheet" href="css/desktop.css?v=app-groups">
 <link rel="stylesheet" href="css/admin.css?v=native">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
@@ -54,7 +54,7 @@
   <div class="desktop-home" id="desktopHome">
     <main class="desktop-main">
       <h1>Área de trabalho</h1>
-      <section aria-labelledby="desktopApps">
+      <section aria-labelledby="desktopApps" data-app-group="Aplicativos nativos">
         <h2 id="desktopApps">Aplicativos</h2>
         <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true">📁</span>Gerenciador de Arquivos</button>
@@ -64,7 +64,7 @@
           <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
         </div>
       </section>
-      <section id="desktopCreateGroup" aria-labelledby="desktopCreate">
+      <section id="desktopCreateGroup" aria-labelledby="desktopCreate" data-app-group="Criar arquivos">
         <h2 id="desktopCreate">Criar</h2>
         <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="office" data-new-office="docx"><span class="desktop-icon desktop-mail" aria-hidden="true">W</span>Documento</button>
@@ -143,30 +143,35 @@
           <button id="btnFtpSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Servidores FTP/SFTP permitidos</button>
         </div>
       </details>
+    <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+    <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
+    <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
+    <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
+    <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
+    <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
+    <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
+    <button id="btnRemoteFtp" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Minhas conexões FTP/SFTP</button>
+    <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
+    <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
   </div>
   <div class="desktop-dock" id="desktopDock">
-    <button type="button" class="btn" id="desktopHomeButton" aria-label="Área de trabalho" title="Área de trabalho">
-      <span class="desktop-home-icon" aria-hidden="true"></span>
-    </button>
+    <details id="accountMenu" class="toolbar-menu">
+      <summary class="btn" aria-label="Minha conta" title="Minha conta"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
+      <div class="toolbar-menu-items">
+        <details id="accountApps" class="account-apps">
+          <summary class="btn">Aplicativos</summary>
+          <div data-account-app-groups></div>
+        </details>
+        <button type="button" class="btn" id="accountControlPanel">Painel de Controle</button>
+        <button id="btnLogout" type="button" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
+      </div>
+    </details>
     <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
     <div class="desktop-tray">
-      <details id="accountMenu" class="toolbar-menu">
-        <summary class="btn" aria-label="Minha conta" title="Minha conta"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
-        <div class="toolbar-menu-items">
-          <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
-          <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
-          <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
-          <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
-          <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
-          <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
-          <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
-          <button id="btnRemoteFtp" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Minhas conexões FTP/SFTP</button>
-          <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
-          <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
-          <button id="btnLogout" class="btn danger"><img class="ui-icon" src="icones/087-sair.png" width="20" height="20" alt=""> Sair</button>
-        </div>
-      </details>
       <time id="desktopClock" class="desktop-clock"></time>
+      <button type="button" class="btn" id="desktopHomeButton" aria-label="Área de trabalho" title="Área de trabalho">
+        <span class="desktop-home-icon" aria-hidden="true"></span>
+      </button>
     </div>
   </div>
 
@@ -219,7 +224,7 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
-<script src="js/desktop.js?v=1"></script>
+<script src="js/desktop.js?v=app-groups"></script>
 <script src="js/file-windows.js?v=access"></script>
 <script src="js/office-editor.js?v=access"></script>
 <script src="js/csv-preview.js?v=access"></script>
@@ -227,6 +232,6 @@
 <script src="vendor/calendar/calendar.js?v=native-layout"></script>
 <script src="vendor/contacts/contacts.js?v=native-layout"></script>
 <script src="vendor/mail/mail.js?v=native-layout"></script>
-<script src="js/app.js?v=taskbar"></script>
+<script src="js/app.js?v=app-groups"></script>
 </body>
 </html>

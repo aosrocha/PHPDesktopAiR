@@ -43,7 +43,17 @@
   border-bottom: 1.5px solid currentColor;
 }
 .desktop-tray { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
-.desktop-tray .toolbar-menu .toolbar-menu-items { top: auto; bottom: calc(100% + .35rem); right: 0; left: auto; }
+#desktopDock #accountMenu { flex: 0 0 auto; }
+#desktopDock #accountMenu > .toolbar-menu-items {
+  top: auto; bottom: calc(100% + .35rem); right: auto; left: 0;
+  min-width: min(15rem, calc(100vw - 1rem)); max-height: min(70dvh, 30rem); overflow: auto;
+}
+.account-apps summary.btn, .account-app-group summary.btn {
+  width: 100%; text-align: start; cursor: pointer;
+}
+.account-app-group { margin: .3rem 0 0 .55rem; }
+.account-app-group .btn { width: 100%; text-align: start; }
+.account-app-group > div { display: grid; gap: .2rem; margin: .25rem 0 .35rem .45rem; }
 .desktop-clock { color: var(--text); font-size: .84rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .desktop-dock .office-taskbar { min-width: 0; border: 0; }
@@ -56,8 +66,8 @@
 #appView #modal { z-index: 58; }
 @media (max-width: 520px) {
   .desktop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .desktop-tray .account-name { display: none; }
-  .desktop-tray .toolbar-menu summary.btn { padding-inline: .4rem; }
+  #desktopDock .account-name { display: none; }
+  #desktopDock #accountMenu > summary.btn { padding-inline: .4rem; }
 }
 
 .desktop-home,.desktop-swatch {

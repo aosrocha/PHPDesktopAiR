@@ -12,11 +12,45 @@ function windowApplication(key) {
   return kind === 'app' ? name : kind === 'preview' ? 'media' : kind;
 }
 
+function refreshAccountApps() {
+  const host = document.querySelector('[data-account-app-groups]');
+  const groups = [];
+  for (const section of document.querySelectorAll('#desktopHome [data-app-group]')) {
+    const launches = [...section.querySelectorAll('button[data-desktop-app]')]
+      .filter(button => appAvailable(button.dataset.desktopApp));
+    if (!launches.length) continue;
+
+    const group = document.createElement('details');
+    group.className = 'account-app-group';
+    const summary = document.createElement('summary');
+    summary.className = 'btn';
+    summary.textContent = section.dataset.appGroup;
+    const buttons = document.createElement('div');
+    for (const launch of launches) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = [...launch.childNodes]
+        .filter(node => node.nodeType !== Node.ELEMENT_NODE || node.getAttribute('aria-hidden') !== 'true')
+        .map(node => node.textContent).join('').trim();
+      button.onclick = () => {
+        if (appAvailable(launch.dataset.desktopApp)) launch.click();
+      };
+      buttons.append(button);
+    }
+    group.append(summary,buttons);
+    groups.push(group);
+  }
+  host.replaceChildren(...groups);
+  document.getElementById('accountApps').hidden = !groups.length;
+}
+
 function setDesktopPermissions(blocked) {
   blockedDesktopApps = new Set(blocked || []);
   for (const tile of document.querySelectorAll('[data-desktop-app]')) {
     tile.hidden = !appAvailable(tile.dataset.desktopApp);
   }
+  refreshAccountApps();
   for (const windowState of fileWindows.values()) {
     const allowed = appAvailable(windowApplication(windowState.key));
     if (!allowed && activeFileWindow === windowState) hideFileWindow(windowState);

@@ -1970,7 +1970,8 @@ for (const menu of toolbarMenus) {
   menu.addEventListener('click', event => {
     if (!event.target.closest('.toolbar-menu-items button')) return;
     menu.open = false;
-    if ($('#modal').classList.contains('hidden')) menu.querySelector('summary').focus();
+    if ($('#modal').classList.contains('hidden') &&
+        (menu.id !== 'accountMenu' || menu.contains(document.activeElement))) menu.querySelector('summary').focus();
   });
 }
 document.addEventListener('pointerdown', event => {
@@ -2497,6 +2498,16 @@ function openControlPanel(page = 'overview') {
 }
 
 $('[data-open-settings]').onclick = () => openControlPanel();
+$('#accountControlPanel').onclick = () => openControlPanel();
+$('#accountApps').addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  const expanded = event.target.closest('details[open]');
+  if (!expanded || !$('#accountApps').contains(expanded)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  expanded.open = false;
+  expanded.querySelector('summary').focus();
+});
 
 // drag & drop
 document.addEventListener('dragover', e => e.preventDefault());
