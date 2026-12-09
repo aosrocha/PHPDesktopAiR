@@ -21,6 +21,8 @@ const CalendarApp = (() => {
     const services = { google: 'Google Agenda', microsoft: 'Outlook' };
     const names = { local: 'Minha agenda' };
     const agendas = new Map();
+    const paletteSize = 6;
+    const agendaColor = id => agendas.get(id)?.colorIndex ?? 0;
     const knownAgendas = new Set(['local']);
     const agendaId = event => event.agenda ?? event.provider;
     const agendaName = event => names[agendaId(event)] || services[event.provider] || names.local;
@@ -435,7 +437,7 @@ const CalendarApp = (() => {
 
     function dailyEventButton(group, day) {
       const button = eventButton(group[0], day);
-      const sources = [...new Set(group.map(event => event.provider))];
+      const sources = [...new Set(group.map(agendaId))];
       const color = group.find(event => Object.hasOwn(colors, event.color))?.color;
       if (color) button.dataset.eventColor = color;
       button.classList.add('calendar-daily-entry');
@@ -443,9 +445,10 @@ const CalendarApp = (() => {
       const stripes = document.createElement('span');
       stripes.className = 'calendar-event-stripes';
       stripes.setAttribute('aria-hidden', 'true');
+      stripes.style.setProperty('--stripe-width', `${Math.min(14, sources.length * 4)}px`);
       stripes.replaceChildren(...sources.map(source => {
         const stripe = document.createElement('span');
-        stripe.className = `calendar-${source}`;
+        stripe.dataset.agendaColor = agendaColor(source);
         return stripe;
       }));
       button.prepend(stripes);
@@ -547,7 +550,8 @@ const CalendarApp = (() => {
     function eventButton(event, day) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `calendar-entry calendar-${event.provider}`;
+      button.className = 'calendar-entry';
+      button.dataset.agendaColor = agendaColor(agendaId(event));
       if (Object.hasOwn(colors, event.color)) button.dataset.eventColor = event.color;
       const eventStart = event.allDay ? null : new Date(event.start);
       button.textContent = eventStart && dateKey(eventStart) === dateKey(day)
@@ -579,9 +583,10 @@ const CalendarApp = (() => {
       }
     }
 
-    function sourceCheckbox(id, provider, label, writable = true) {
+    function sourceCheckbox(id, label, writable = true) {
       const source = document.createElement('label');
-      source.className = `calendar-${provider} calendar-source-toggle`;
+      source.className = 'calendar-source-toggle';
+      source.dataset.agendaColor = agendaColor(id);
       const tick = document.createElement('input');
       tick.type = 'checkbox';
       tick.checked = visible.has(id);
@@ -627,39 +632,55 @@ const CalendarApp = (() => {
     function paintSources() {
       const local = document.createElement('div');
       local.className = 'calendar-source';
-      local.append(sourceCheckbox('local', 'local', names.local));
+      local.append(sourceCheckbox('local', names.local));
+      const expanded = new Map([...sourceList.querySelectorAll('[data-calendar-account]')]
+        .map(group => [group.dataset.calendarAccount, group.open]));
       sourceList.replaceChildren(local, ...Object.entries(services).map(([provider, service]) => {
         const section = document.createElement('section');
         section.className = 'calendar-source calendar-provider';
         const heading = document.createElement('h3');
         heading.textContent = service;
-        section.append(heading);
-        if (providers[provider]?.enabled) {
-          section.append(sourceAction(`Conectar conta ${service}`, provider, 'connect'));
+        if (!providers[provider]?.enabled) {
+          section.hidden = true;
+          return section;
         }
+        const header = document.createElement('header');
+        const connect = sourceAction('Conectar', provider, 'connect');
+        connect.setAttribute('aria-label', `Conectar conta ${service}`);
+        header.append(heading, connect);
+        section.append(header);
         if (providers[provider]?.error) {
           const message = document.createElement('small');
           message.textContent = providers[provider].error;
           section.append(message);
         }
-        for (const account of accounts.filter(entry => entry.provider === provider)) {
-          const group = document.createElement('div');
+        const providerAccounts = accounts.filter(entry => entry.provider === provider);
+        for (const [index, account] of providerAccounts.entries()) {
+          const group = document.createElement('details');
           group.className = 'calendar-account';
-          const label = document.createElement('strong');
+          group.dataset.calendarAccount = `${provider}:${account.id}`;
+          group.open = expanded.get(group.dataset.calendarAccount) ?? (index === 0);
+          const accountAgendas = [...agendas.values()].filter(agenda => agenda.account === account.id && agenda.provider === provider);
+          const summary = document.createElement('summary');
+          const label = document.createElement('span');
           label.textContent = account.label;
-          group.append(label);
-          for (const agenda of agendas.values()) {
-            if (agenda.account === account.id && agenda.provider === provider) {
-              group.append(sourceCheckbox(agenda.id, provider, agenda.name, agenda.writable));
-            }
-          }
+          const count = document.createElement('small');
+          count.textContent = accountAgendas.length;
+          count.setAttribute('aria-label', `${accountAgendas.length} ${accountAgendas.length === 1 ? 'agenda' : 'agendas'}`);
+          summary.append(label, count);
+          const content = document.createElement('div');
+          content.className = 'calendar-account-content';
+          for (const agenda of accountAgendas) content.append(sourceCheckbox(agenda.id, agenda.name, agenda.writable));
           if (account.notice) {
             const notice = document.createElement('small');
+            notice.className = 'calendar-account-notice';
             notice.textContent = account.notice;
-            group.append(notice);
+            content.append(notice);
           }
-          group.append(sourceAction('Desconectar', provider, 'disconnect', account.id));
-          group.lastElementChild.setAttribute('aria-label', `Desconectar ${account.label} (${service})`);
+          const disconnect = sourceAction('Desconectar', provider, 'disconnect', account.id);
+          disconnect.setAttribute('aria-label', `Desconectar ${account.label} (${service})`);
+          content.append(disconnect);
+          group.append(summary, content);
           section.append(group);
         }
         return section;
@@ -708,8 +729,10 @@ const CalendarApp = (() => {
         ({ providers, accounts } = catalog);
         for (const id of agendas.keys()) delete names[id];
         agendas.clear();
+        const colorOrder = catalog.calendars.map(agenda => agenda.id).sort();
+        const colorById = new Map(colorOrder.map((id, index) => [id, (index + 1) % paletteSize]));
         for (const agenda of catalog.calendars) {
-          agendas.set(agenda.id, agenda);
+          agendas.set(agenda.id, { ...agenda, colorIndex: colorById.get(agenda.id) });
           const account = accounts.find(entry => entry.id === agenda.account && entry.provider === agenda.provider);
           names[agenda.id] = `${agenda.name} · ${account?.label || services[agenda.provider]}`;
           if (!knownAgendas.has(agenda.id)) {
