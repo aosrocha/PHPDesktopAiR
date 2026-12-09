@@ -352,7 +352,8 @@ const CalendarApp = (() => {
       const allDayEvents = document.createElement('div');
       allDayEvents.append(...entries.filter(event => event.allDay).map(event => eventButton(event, day)));
       allDay.append(label, allDayEvents);
-      const timed = entries.filter(event => !event.allDay);
+      const timeline = document.createElement('div');
+      timeline.className = 'calendar-time-grid';
       const slots = [];
       let dragStart = null;
       let dragged = false;
@@ -393,18 +394,77 @@ const CalendarApp = (() => {
         slot.ondblclick = event => {
           if (!event.target.closest('.calendar-entry')) newSlotEvent(day, start);
         };
-        const slotEvents = document.createElement('div');
-        for (const event of timed) {
-          const eventStart = Math.max(day.getTime(), Date.parse(event.start));
-          if (eventStart >= start && eventStart < start + halfHour) {
-            slotEvents.append(eventButton(event, day));
-          }
-        }
-        slot.append(button, slotEvents);
+        slot.append(button, document.createElement('div'));
         slots.push(slot);
       }
-      grid.replaceChildren(allDay, ...slots);
+      const timed = entries.filter(event => !event.allDay);
+      timeline.append(...slots, buildTimedEvents(timed, day, next));
+      grid.replaceChildren(allDay, timeline);
       highlightSlots();
+    }
+
+    function buildTimedEvents(events, day, next) {
+      const column = document.createElement('div');
+      column.className = 'calendar-timed-events';
+      const dayStart = day.getTime();
+      const duration = next.getTime() - dayStart;
+      const items = events.map(event => ({
+        event, start: Math.max(dayStart, Date.parse(event.start)),
+        end: Math.min(next.getTime(), Date.parse(event.end)), conflicts: [],
+      })).filter(item => item.end > item.start)
+        .sort((left, right) => left.start - right.start || right.end - left.end);
+      const boundaries = [...new Set(items.flatMap(({ start, end }) => [start, end]))].sort((a, b) => a - b);
+      const active = new Map();
+      let group = { lanes: 0 };
+      let nextItem = 0;
+
+      for (let i = 0; i < boundaries.length - 1; i++) {
+        const time = boundaries[i];
+        for (const [lane, item] of active) {
+          if (item.end <= time) active.delete(lane);
+        }
+        if (!active.size) group = { lanes: 0 };
+        while (items[nextItem]?.start === time) {
+          const item = items[nextItem++];
+          let lane = 0;
+          while (active.has(lane)) lane++;
+          item.lane = lane;
+          item.group = group;
+          group.lanes = Math.max(group.lanes, lane + 1);
+          active.set(lane, item);
+        }
+        if (active.size < 2) continue;
+        const until = boundaries[i + 1];
+        for (const item of active.values()) {
+          const previous = item.conflicts.at(-1);
+          if (previous?.end === time) previous.end = until;
+          else item.conflicts.push({ start: time, end: until });
+        }
+      }
+
+      const percent = (value, total) => `${100 * value / total}%`;
+      for (const item of items) {
+        const button = eventButton(item.event, day);
+        button.classList.add('calendar-timed-entry');
+        const length = item.end - item.start;
+        button.style.top = percent(item.start - dayStart, duration);
+        button.style.height = percent(length, duration);
+        button.style.insetInlineStart = percent(item.lane, item.group.lanes);
+        button.style.width = percent(1, item.group.lanes);
+        const title = document.createElement('span');
+        title.className = 'calendar-timed-title';
+        title.textContent = button.textContent;
+        button.replaceChildren(...item.conflicts.map(interval => {
+          const shade = document.createElement('span');
+          shade.className = 'calendar-event-conflict';
+          shade.setAttribute('aria-hidden', 'true');
+          shade.style.top = percent(interval.start - item.start, length);
+          shade.style.height = percent(interval.end - interval.start, length);
+          return shade;
+        }), title);
+        column.append(button);
+      }
+      return column;
     }
 
     function eventsOn(day) {

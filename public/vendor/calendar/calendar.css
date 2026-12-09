@@ -221,3 +221,18 @@
 }
 .calendar-destinations fieldset label { min-height: 2rem; }
 .calendar-destinations fieldset > label { border-bottom: 1px solid var(--border); }
+
+.calendar-time-grid { position: relative; --calendar-slot-height: 2.6rem; --calendar-time-width: 5rem; }
+.calendar-time-grid .calendar-slot { height: var(--calendar-slot-height); grid-template-columns: var(--calendar-time-width) minmax(0, 1fr); }
+.calendar-timed-events { position: absolute; inset: 0 .2rem 0 var(--calendar-time-width); pointer-events: none; }
+.calendar-day-view .calendar-timed-entry {
+  position: absolute; display: block; overflow: hidden; padding: 0;
+  border-inline-end: 2px solid var(--panel); pointer-events: auto;
+}
+.calendar-timed-title {
+  position: relative; display: block; height: 100%; padding: .14rem .3rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.calendar-event-conflict {
+  position: absolute; inset-inline: 0; background: rgb(0 0 0 / 12%); pointer-events: none;
+}
