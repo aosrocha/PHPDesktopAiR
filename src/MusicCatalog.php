@@ -29,7 +29,7 @@ final class MusicCatalog
     {
         if (!$filenames || $db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return [];
         try {
-            $query = $db->prepare('SELECT a.filename,t.id,t.artist,t.title,t.album,t.genre,t.release_year AS year
+            $query = $db->prepare('SELECT a.filename,a.id AS asset_id,t.id,t.artist,t.title,t.album,t.genre,t.release_year AS year
                 FROM music_assets a JOIN music_tracks t ON t.id=a.track_id
                 WHERE a.app=? AND BINARY a.folder=BINARY ?');
             $query->execute([$app,$folder]);
@@ -37,7 +37,11 @@ final class MusicCatalog
             $tracks = [];
             while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
                 $name = $row['filename'];
-                if (isset($allowed[$name])) $tracks[$name] = $row;
+                if (isset($allowed[$name])) {
+                    $assetId = (string)$row['asset_id'];
+                    $row['code'] = preg_match('/^[1-9]\d{0,5}$/D',$assetId) ? str_pad($assetId,6,'0',STR_PAD_LEFT) : null;
+                    $tracks[$name] = $row;
+                }
             }
             return $tracks;
         } catch (PDOException $error) {
@@ -94,13 +98,17 @@ final class MusicCatalog
             $this->db->prepare('INSERT INTO music_assets (track_id,app,filename,folder,extension,uploaded_by) VALUES (?,?,?,?,?,?)')
                 ->execute([$track,'karaoke','',$folder,$extension,$user]);
             $id = $this->db->lastInsertId();
-            $file['name'] = $id.'-'.self::filenamePart($metadata['artist'],'Artista').'-'.
+            if (!preg_match('/^[1-9]\d{0,5}$/D',$id)) {
+                throw new FileManagerException('O catálogo atingiu o limite de códigos de seis algarismos.',409);
+            }
+            $code = str_pad($id,6,'0',STR_PAD_LEFT);
+            $file['name'] = $code.'-'.self::filenamePart($metadata['artist'],'Artista').'-'.
                 self::filenamePart($metadata['title'],'Faixa').'.'.$extension;
             $this->db->prepare('UPDATE music_assets SET filename=? WHERE id=?')->execute([$file['name'],$id]);
             $upload = $files->upload($folder,$file,$user,false);
             $target = rtrim($directory,'/\\').DIRECTORY_SEPARATOR.$upload['name'];
             $this->db->commit();
-            return ['id'=>$id,'trackId'=>$track,'name'=>$upload['name']];
+            return ['id'=>$id,'code'=>$code,'trackId'=>$track,'name'=>$upload['name']];
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             if ($target !== null && is_file($target) && !unlink($target)) {

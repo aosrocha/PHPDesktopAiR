@@ -777,8 +777,8 @@ A pasta de músicas configurada precisa ter permissão RW para o importador,
 e a aplicação precisa estar usando MySQL. O upload respeita as extensões da
 classificação, a cota e os limites do PHP.
 
-O arquivo recebe o nome `ID-Artista-Nome da música.extensão`. O ID é
-auto-incremental. Caracteres incompatíveis com nomes de arquivos são
+O arquivo recebe o nome `000001-Artista-Nome da música.extensão`. O ID é
+auto-incremental, com seis algarismos de 000001 a 999999. Caracteres incompatíveis com nomes de arquivos são
 substituídos sem alterar o cadastro. As tabelas `music_tracks` (metadados)
 e `music_assets` (arquivos vinculados) são criadas na primeira importação,
 e estão no esquema para instalações novas. O Karaokê exibe artista e título
@@ -791,6 +791,25 @@ ativar a consulta integrada de lançamentos no Discogs, copie
 arquivo de certificados em `ca_file`. Os resultados incluem a fonte e
 ficam disponíveis para conferência durante o cadastro. O catálogo guarda
 os dados preenchidos no formulário.
+
+### Fila, pontuação e controle da reprodução
+
+Digite os seis algarismos do código e pressione **Enter**. A primeira faixa
+começa automaticamente, e as seguintes saem da fila ao terminar. Use
+**Próxima** para pular ou **Parar** para reiniciar a faixa atual sem removê-la.
+Ao esvaziar a fila, o palco fica pronto para receber novos códigos durante
+a contagem de espera configurável (de 0 a 120 minutos). Um novo código inicia
+a reprodução sem esperar o fim da contagem.
+
+A pontuação de 00 a 99 é aleatória, opcional e tem cinco dificuldades.
+A dificuldade altera a probabilidade de notas altas. A espera e a
+pontuação ficam salvas neste navegador. A fila dura enquanto a janela
+do Karaokê estiver aberta. A lista mostra seis algarismos também para
+importações anteriores, preservando os nomes já gravados.
+
+Velocidade de 0,75× a 1,50× funciona em MIDI e MP4. O ajuste de tom, de
+−6 a +6 semitons, vale para MIDI e preserva o tom da percussão. Os atalhos
+estão em **Espera, pontuação e atalhos**, dentro do Karaokê.
 
 A Calculadora mostra as etapas no painel **Passo a passo**. As ferramentas
 de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
