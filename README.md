@@ -794,6 +794,23 @@ arquivo de certificados em `ca_file`. Os resultados incluem a fonte e
 ficam disponíveis para conferência durante o cadastro. O catálogo guarda
 os dados preenchidos no formulário.
 
+### Vídeos do YouTube
+
+Em **Karaokê → YouTube**, cole o link de um vídeo ou de uma playlist
+pública, consulte o link e marque os vídeos desejados. Confirme o
+artista e o título de cada música antes de adicionar à coletânea.
+Álbum, ano e gênero são opcionais. A consulta oferece atalhos para o
+Discogs e o IMMuB. Para consultar playlists e preencher a sugestão
+de título de vídeos, configure `youtube_api_key` em `config/music.local.php`
+com uma chave habilitada para a YouTube Data API v3. A consulta lista
+até 150 itens por playlist. Um link de vídeo avulso também pode ser
+cadastrado manualmente sem a chave.
+
+Os vídeos recebem IDs e entram na fila junto das faixas locais. A
+reprodução usa o player incorporado do YouTube, que decide a qualidade
+do streaming. O catálogo registra a referência ao vídeo. Para tocar
+um MP4 local, use **Importar música** com um arquivo autorizado.
+
 ### Fila, pontuação e controle da reprodução
 
 Digite os seis algarismos do código e pressione **Enter** em qualquer ponto

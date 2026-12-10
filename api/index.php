@@ -36,6 +36,7 @@ require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
+require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
 require_once dirname(__DIR__) . '/src/MusicLookup.php';
 require_once dirname(__DIR__) . '/src/CalculatorRates.php';
 
@@ -276,6 +277,7 @@ try {
             $library['playback'] = array_intersect_key($settings,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
             $library['catalog'] = (object)MusicCatalog::tracksForFolder(Database::connect($DB),'karaoke',
                 $library['songInfo']['path'] ?? '',$library['songs']);
+            $library['youtube'] = MusicCatalog::youtubeForFolder(Database::connect($DB),$library['songInfo']['path'] ?? '');
             echo json_encode(['ok'=>true] + $library,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             break;
         }
@@ -285,6 +287,23 @@ try {
             session_write_close();
             echo json_encode(['ok'=>true] + MusicLookup::discogs($metadata['artist'],$metadata['title']),
                 JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeYoutubePreview': {
+            $data=jsonPost();
+            session_write_close();
+            echo json_encode(['ok'=>true] + KaraokeYoutube::preview($data['url'] ?? null),
+                JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeYoutubeImport': {
+            $data=jsonPost();
+            $folder=$desktopAccess->karaokeSettings()['songs'];
+            if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
+            $catalog=new MusicCatalog(Database::connect($DB));
+            echo json_encode(['ok'=>true] + $catalog->importYoutube($fm,$userId,$folder,$data['items'] ?? null),JSON_THROW_ON_ERROR);
             break;
         }
 

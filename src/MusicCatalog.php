@@ -25,6 +25,52 @@ final class MusicCatalog
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
+    public static function youtubeForFolder(PDO $db,string $folder): array
+    {
+        if ($folder==='' || $db->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql') return [];
+        try {
+            $query=$db->prepare("SELECT a.filename,y.video_id AS videoId,t.artist,t.title
+                FROM music_youtube_assets y JOIN music_assets a ON a.id=y.asset_id
+                JOIN music_tracks t ON t.id=a.track_id WHERE a.app='karaoke' AND BINARY a.folder=BINARY ?");
+            $query->execute([$folder]);
+            return $query->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $error) {
+            if ($error->getCode()==='42S02') return [];
+            throw $error;
+        }
+    }
+
+    public function importYoutube(FileManager $files,int $user,string $folder,mixed $entries): array
+    {
+        if (!is_array($entries) || !array_is_list($entries) || !$entries || count($entries)>150) {
+            throw new FileManagerException('Selecione de 1 a 150 vídeos para importar.',400);
+        }
+        $files->transferPath($folder,$user,true);
+        $rows=[];
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || !KaraokeYoutube::isVideoId($entry['id'] ?? null)) {
+                throw new FileManagerException('A seleção contém um código de vídeo inválido.',400);
+            }
+            $rows[]=[$entry['id'],self::fields($entry)];
+        }
+        $this->db->exec("CREATE TABLE IF NOT EXISTS music_youtube_assets (
+            asset_id BIGINT UNSIGNED PRIMARY KEY, video_id CHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            FOREIGN KEY (asset_id) REFERENCES music_assets(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $this->db->beginTransaction();
+        try {
+            foreach ($rows as [$video,$metadata]) {
+                [$id,$track,$code,$name]=$this->reserve($metadata,$folder,$user,'youtube');
+                $this->db->prepare('INSERT INTO music_youtube_assets (asset_id,video_id) VALUES (?,?)')->execute([$id,$video]);
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+        return ['count'=>count($rows)];
+    }
+
     public static function tracksForFolder(PDO $db, string $app, string $folder, array $filenames): array
     {
         if (!$filenames || $db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return [];
@@ -84,6 +130,24 @@ final class MusicCatalog
         return trim($value," .-") ?: $fallback;
     }
 
+    private function reserve(array $metadata,string $folder,int $user,string $extension): array
+    {
+        $this->db->prepare('INSERT INTO music_tracks (artist,title,album,genre,release_year) VALUES (?,?,?,?,?)')
+            ->execute([$metadata['artist'],$metadata['title'],$metadata['album'],$metadata['genre'],$metadata['year']]);
+        $track = $this->db->lastInsertId();
+        $this->db->prepare('INSERT INTO music_assets (track_id,app,filename,folder,extension,uploaded_by) VALUES (?,?,?,?,?,?)')
+            ->execute([$track,'karaoke','',$folder,$extension,$user]);
+        $id = $this->db->lastInsertId();
+        if (!preg_match('/^[1-9]\d{0,5}$/D',$id)) {
+            throw new FileManagerException('O catálogo atingiu o limite de códigos de seis algarismos.',409);
+        }
+        $code = str_pad($id,6,'0',STR_PAD_LEFT);
+        $name = $code.'-'.self::filenamePart($metadata['artist'],'Artista').'-'.
+            self::filenamePart($metadata['title'],'Faixa').'.'.$extension;
+        $this->db->prepare('UPDATE music_assets SET filename=? WHERE id=?')->execute([$name,$id]);
+        return [$id,$track,$code,$name];
+    }
+
     public function importKaraoke(FileManager $files, int $user, string $folder, array $data, array $file): array
     {
         $metadata = self::fields($data);
@@ -92,19 +156,7 @@ final class MusicCatalog
         $this->db->beginTransaction();
         $target = null;
         try {
-            $this->db->prepare('INSERT INTO music_tracks (artist,title,album,genre,release_year) VALUES (?,?,?,?,?)')
-                ->execute([$metadata['artist'],$metadata['title'],$metadata['album'],$metadata['genre'],$metadata['year']]);
-            $track = $this->db->lastInsertId();
-            $this->db->prepare('INSERT INTO music_assets (track_id,app,filename,folder,extension,uploaded_by) VALUES (?,?,?,?,?,?)')
-                ->execute([$track,'karaoke','',$folder,$extension,$user]);
-            $id = $this->db->lastInsertId();
-            if (!preg_match('/^[1-9]\d{0,5}$/D',$id)) {
-                throw new FileManagerException('O catálogo atingiu o limite de códigos de seis algarismos.',409);
-            }
-            $code = str_pad($id,6,'0',STR_PAD_LEFT);
-            $file['name'] = $code.'-'.self::filenamePart($metadata['artist'],'Artista').'-'.
-                self::filenamePart($metadata['title'],'Faixa').'.'.$extension;
-            $this->db->prepare('UPDATE music_assets SET filename=? WHERE id=?')->execute([$file['name'],$id]);
+            [$id,$track,$code,$file['name']]=$this->reserve($metadata,$folder,$user,$extension);
             $upload = $files->upload($folder,$file,$user,false);
             $target = rtrim($directory,'/\\').DIRECTORY_SEPARATOR.$upload['name'];
             $this->db->commit();

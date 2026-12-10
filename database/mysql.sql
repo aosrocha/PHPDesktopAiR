@@ -153,6 +153,12 @@ CREATE TABLE IF NOT EXISTS music_assets (
             FOREIGN KEY (track_id) REFERENCES music_tracks(id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS music_youtube_assets (
+    asset_id BIGINT UNSIGNED PRIMARY KEY,
+    video_id CHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    FOREIGN KEY (asset_id) REFERENCES music_assets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS user_totp (
     user_id BIGINT UNSIGNED PRIMARY KEY,
     encrypted_secret VARCHAR(128) NOT NULL,

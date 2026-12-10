@@ -214,6 +214,7 @@ function openKaraoke() {
           <ol class="karaoke-queue-peek" data-queue-peek aria-label="Próximos códigos"></ol>
           <img alt="" hidden>
           <video playsinline preload="metadata" hidden></video>
+          <div class="karaoke-youtube" hidden></div>
           <div class="karaoke-lyrics"><div data-line><span>Selecione uma música</span></div><div data-next></div></div>
           <div class="karaoke-idle" data-idle hidden></div>
           <div class="karaoke-score" data-score role="status" aria-live="polite" hidden>
@@ -225,6 +226,7 @@ function openKaraoke() {
             <button type="button" class="btn" data-music aria-keyshortcuts="M">Músicas</button>
             <button type="button" class="btn" data-queue aria-keyshortcuts="F">Fila</button>
             <button type="button" class="btn" data-import>＋ Importar música</button>
+            <button type="button" class="btn" data-youtube-import>＋ YouTube</button>
             <form data-queue-form>
               <label>Código <input data-queue-code type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" placeholder="000001" required></label>
               <button type="submit" class="btn primary">Adicionar</button>
@@ -232,7 +234,7 @@ function openKaraoke() {
             <span class="small" data-level aria-live="polite"></span>
           </div>
           <span class="small muted" data-queue-status role="status"></span>
-          <strong data-title>Reprodução</strong><span class="small muted" data-track-status role="status"></span>
+          <strong data-title>Reprodução</strong><a data-youtube-link target="_blank" rel="noopener" hidden>Abrir no YouTube</a><span class="small muted" data-track-status role="status"></span>
           <input type="range" min="0" max="0" step=".05" value="0" aria-label="Posição da música" data-position disabled>
           <div class="karaoke-transport">
             <button type="button" class="btn primary" data-play disabled>▶ Tocar</button>
@@ -265,6 +267,10 @@ function openKaraoke() {
   const player=find('.karaoke-player'), video=find('video'), fullscreen=find('[data-stage-fullscreen]');
   const controls=find('.karaoke-controls'), controlsLine=find('.karaoke-controls-line');
   const videoMode=()=>!video.hidden;
+  const youtubeHost=find('.karaoke-youtube'), youtubeLink=find('[data-youtube-link]');
+  const youtubeMode=()=>!youtubeHost.hidden;
+  let youtubePlayer=null, youtubeTimer=0, youtubeInit=0, youtubePlaying=false;
+  let scoreRoll=0, scoreSound=null;
   const notesStatus=find('[data-track-status]'), libraryStatus=find('[data-library-status]');
   const codeField=find('[data-queue-code]'), queuePeek=find('[data-queue-peek]'), queueStatus=find('[data-queue-status]');
   const dialog=find('dialog'), dialogItems=find('[data-dialog-list]'), dialogTitle=find('#karaoke-list-title');
@@ -386,7 +392,57 @@ function openKaraoke() {
   }
   function dismissScore() {
     clearTimeout(scoreTimer);
+    clearInterval(scoreRoll);
+    scoreSound?.disconnect();
+    scoreSound=null;
     scorePanel.hidden=true;
+  }
+  function suspenseSound() {
+    if (!audio || audio.state!=='running') return;
+    const bus=audio.createGain(), now=audio.currentTime+.03;
+    bus.gain.value=.045*Number(volume.value);
+    bus.connect(audio.destination);
+    scoreSound=bus;
+    [110,130.81,116.54,146.83,123.47,155.56,130.81,164.81,196,261.63].forEach((frequency,index)=>{
+      const note=audio.createOscillator(), envelope=audio.createGain();
+      const at=now+(index<8 ? index*.18 : 1.52+(index-8)*.08);
+      note.type=index<8?'triangle':'sine';
+      note.frequency.value=frequency;
+      envelope.gain.setValueAtTime(0,at);
+      envelope.gain.linearRampToValueAtTime(1,at+.025);
+      envelope.gain.exponentialRampToValueAtTime(.001,at+.16);
+      note.connect(envelope).connect(bus);
+      note.onended=()=>{ note.disconnect(); envelope.disconnect(); };
+      note.start(at);
+      note.stop(at+.18);
+    });
+  }
+  function showScore() {
+    play.disabled=true;
+    const score=karaokeScore(difficulty), [style,symbol,caption]=karaokeScoreStyle(score);
+    const value=find('[data-score-value]');
+    scorePanel.dataset.mood='suspense';
+    find('[data-score-symbol]').textContent='…';
+    find('[data-score-caption]').textContent='Sorteando a nota…';
+    value.setAttribute('aria-hidden','true');
+    const roll=()=>{ value.textContent=String(Math.floor(Math.random()*100)).padStart(2,'0'); };
+    roll();
+    scorePanel.hidden=false;
+    scoreRoll=setInterval(roll,90);
+    suspenseSound();
+    scoreTimer=setTimeout(()=>{
+      clearInterval(scoreRoll);
+      scorePanel.dataset.mood=style;
+      find('[data-score-symbol]').textContent=symbol;
+      value.textContent=String(score).padStart(2,'0');
+      value.removeAttribute('aria-hidden');
+      find('[data-score-caption]').textContent=caption;
+      scoreTimer=setTimeout(()=>{
+        dismissScore();
+        play.disabled=false;
+        nextInQueue();
+      },3500);
+    },1550);
   }
   function nextInQueue() {
     if (closed || activeEntry) return;
@@ -397,7 +453,8 @@ function openKaraoke() {
   }
   function finishTrack(error = '') {
     const completed=activeEntry;
-    if (videoMode()) video.pause();
+    if (youtubeMode()) closeYoutube();
+    else if (videoMode()) video.pause();
     else pause();
     if (completed) {
       const index=queue.indexOf(completed);
@@ -411,21 +468,8 @@ function openKaraoke() {
       if (completed) nextInQueue();
       return;
     }
-    if (scoring) {
-      play.disabled=true;
-      const score=karaokeScore(difficulty);
-      const [style,symbol,caption]=karaokeScoreStyle(score);
-      scorePanel.dataset.mood=style;
-      find('[data-score-symbol]').textContent=symbol;
-      find('[data-score-value]').textContent=String(score).padStart(2,'0');
-      find('[data-score-caption]').textContent=caption;
-      scorePanel.hidden=false;
-      scoreTimer=setTimeout(()=>{
-        dismissScore();
-        play.disabled=false;
-        nextInQueue();
-      },5000);
-    } else nextInQueue();
+    if (scoring) showScore();
+    else nextInQueue();
   }
   function enqueueCode(code) {
     if (!/^\d{6}$/.test(code)) {
@@ -443,8 +487,9 @@ function openKaraoke() {
     codeField.value='';
     cancelWaiting();
     paintQueue();
-    if (!activeEntry && !playing && (!videoMode() || video.paused) && scorePanel.hidden) {
+    if (!activeEntry && !playing && !youtubePlaying && (!videoMode() || video.paused) && scorePanel.hidden) {
       const first=queue[0];
+      if (scoring) resumeAudio().catch(()=>{});
       if (/\.mp4$/i.test(first.name)) {
         nextInQueue();
         autoVideo=false;
@@ -471,10 +516,14 @@ function openKaraoke() {
     try {
       const data=await fetchJson('?action=karaokeLibrary');
       if (closed || id!==libraryRequest) return;
-      songs=data.songs.map(name=>({name,code:karaokeFileCode(name)})).filter(entry=>entry.code)
-        .sort((a,b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name,'pt-BR'));
-      images=data.images;
+      const local=data.songs.map(name=>({name,code:karaokeFileCode(name)})).filter(entry=>entry.code);
       catalog=data.catalog || {};
+      const linked=(data.youtube || []).filter(row=>/^[A-Za-z0-9_-]{11}$/.test(row.videoId) && /^\d{6}-/.test(row.filename)).map(row=>{
+        catalog[row.filename]=row;
+        return {name:row.filename,code:row.filename.slice(0,6),videoId:row.videoId};
+      });
+      songs=local.concat(linked).sort((a,b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name,'pt-BR'));
+      images=data.images;
       waitMinutes=data.playback?.waitMinutes ?? 5;
       controlsHideSeconds=data.playback?.controlsHideSeconds ?? 5;
       if (document.fullscreenElement===player) revealControls();
@@ -496,7 +545,7 @@ function openKaraoke() {
       const incompatible=info?.incompatibleMidi ?? info?.incompatibleMk1;
       if (incompatible) status.push(incompatible+' arquivo(s) MK1 ou ST3 sem MIDI compatível.');
       if (data.errors.images) status.push('Pasta de imagens indisponível.');
-      const ignored=data.songs.length-songs.length;
+      const ignored=data.songs.length-local.length;
       if (ignored) status.push(ignored+' arquivo(s) com nome fora do padrão.');
       libraryStatus.textContent=status.join(' ');
       slide=-2;
@@ -507,7 +556,7 @@ function openKaraoke() {
   }
   function renderPosition() {
     const elapsed=Math.min(clock(),song?.duration || 0);
-    if (videoMode()) return;
+    if (videoMode() || youtubeMode()) return;
     slider.value=elapsed;
     slider.setAttribute('aria-valuetext',format(elapsed));
     time.textContent=format(elapsed)+' / '+format(song?.duration || 0);
@@ -660,6 +709,7 @@ function openKaraoke() {
     const request=new AbortController();
     trackRequest=request;
     pause();
+    closeYoutube();
     video.pause();
     video.hidden=true;
     player.classList.remove('karaoke-video');
@@ -668,7 +718,12 @@ function openKaraoke() {
     position=0; song=null; lines=[]; shownLine=-2;
     slider.disabled=play.disabled=stop.disabled=true;
     title.textContent=trackLabel(name);
-    pitch.disabled=/\.mp4$/i.test(name);
+    pitch.disabled=Boolean(entry?.videoId) || /\.mp4$/i.test(name);
+    speed.disabled=Boolean(entry?.videoId);
+    if (entry?.videoId) {
+      await openYoutubePlayer(entry.videoId,request);
+      return;
+    }
     if (/\.mp4$/i.test(name)) {
       video.hidden=false;
       player.classList.add('karaoke-video');
@@ -707,6 +762,78 @@ function openKaraoke() {
     }
   }
 
+  function closeYoutube() {
+    clearInterval(youtubeTimer);
+    clearTimeout(youtubeInit);
+    youtubePlaying=false;
+    const playerToDestroy=youtubePlayer;
+    youtubePlayer=null;
+    youtubeHost.hidden=true;
+    youtubeLink.hidden=true;
+    youtubeLink.removeAttribute('href');
+    playerToDestroy?.destroy();
+    youtubeHost.replaceChildren();
+    player.classList.remove('karaoke-embedded');
+  }
+  function showYoutubeTime() {
+    if (!youtubePlayer?.getDuration) return;
+    const duration=youtubePlayer.getDuration(), elapsed=youtubePlayer.getCurrentTime();
+    if (!Number.isFinite(duration) || !Number.isFinite(elapsed) || duration<=0) return;
+    slider.max=duration;
+    slider.value=elapsed;
+    time.textContent=format(elapsed)+' / '+format(duration);
+  }
+  async function openYoutubePlayer(id,request) {
+    autoVideo=false;
+    stop.disabled=false;
+    photo.hidden=true;
+    youtubeHost.hidden=false;
+    youtubeLink.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);
+    youtubeLink.hidden=false;
+    player.classList.add('karaoke-embedded');
+    notesStatus.textContent='Carregando vídeo do YouTube…';
+    slider.value=0;
+    time.textContent='0:00 / 0:00';
+    const current=()=>!closed && !request.signal.aborted && trackRequest===request && youtubeMode();
+    try {
+      const YT=await loadKaraokeYoutubeAPI();
+      if (!current()) return;
+      const mount=document.createElement('div');
+      youtubeHost.append(mount);
+      youtubeInit=setTimeout(()=>{ if (current()) finishTrack('O player do YouTube não respondeu.'); },15000);
+      const failed=()=>{
+        if (current()) {
+          slider.disabled=play.disabled=stop.disabled=true;
+          finishTrack('O YouTube não permitiu reproduzir este vídeo.');
+        }
+      };
+      youtubePlayer=new YT.Player(mount,{
+        videoId:id, host:'https://www.youtube.com',
+        playerVars:{origin:location.origin,playsinline:1,autoplay:0},
+        events:{
+          onReady:event=>{
+            if (!current()) return;
+            clearTimeout(youtubeInit);
+            notesStatus.textContent='';
+            event.target.setVolume(Number(volume.value)*100);
+            slider.disabled=play.disabled=stop.disabled=false;
+            youtubeTimer=setInterval(showYoutubeTime,250);
+            if (!panel.hidden && document.visibilityState!=='hidden') event.target.playVideo();
+          },
+          onStateChange:event=>{
+            if (!current()) return;
+            if (event.data===YT.PlayerState.ENDED) { finishTrack(); return; }
+            youtubePlaying=event.data===YT.PlayerState.PLAYING;
+            play.textContent=youtubePlaying?'⏸ Pausar':'▶ Tocar';
+            showYoutubeTime();
+          },
+          onAutoplayBlocked:()=>{ if (current()) notesStatus.textContent='Pressione Tocar no player do YouTube para liberar a reprodução.'; },
+          onError:failed,
+        },
+      });
+    } catch (error) { if (current()) finishTrack(error.message); }
+  }
+
   photo.onerror=()=>{ photo.hidden=true; };
   find('[data-reload]').onclick=library;
   importButton.onclick=async ()=>{
@@ -714,6 +841,10 @@ function openKaraoke() {
     openKaraokeImport(async ()=>{
       if (!closed) await library();
     });
+  };
+  find('[data-youtube-import]').onclick=async ()=>{
+    if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
+    openKaraokeYoutubeImport(async ()=>{ if (!closed) await library(); });
   };
   function updateVideoPosition() {
     if (!videoMode() || !Number.isFinite(video.duration)) return;
@@ -788,14 +919,19 @@ function openKaraoke() {
   play.onclick=()=>{
     cancelWaiting();
     dismissScore();
-    if (videoMode()) {
+    if (scoring) resumeAudio().catch(()=>{});
+    if (youtubeMode()) {
+      if (youtubePlaying) youtubePlayer?.pauseVideo?.();
+      else youtubePlayer?.playVideo?.();
+    } else if (videoMode()) {
       if (video.paused) playVideo();
       else video.pause();
     } else if (playing) { pause(); renderPosition(); }
     else startPlayback();
   };
   stop.onclick=()=>{
-    if (videoMode()) { video.pause(); video.currentTime=0; updateVideoPosition(); }
+    if (youtubeMode()) { youtubePlayer?.pauseVideo?.(); youtubePlayer?.seekTo?.(0,true); showYoutubeTime(); }
+    else if (videoMode()) { video.pause(); video.currentTime=0; updateVideoPosition(); }
     else { pause(); position=0; renderPosition(); }
   };
   skip.onclick=()=>{
@@ -868,6 +1004,7 @@ function openKaraoke() {
   }
   slider.onchange=()=>{
     const value=Number(slider.value), resume=playing;
+    if (youtubeMode()) { youtubePlayer?.seekTo?.(value,true); return; }
     if (videoMode()) { video.currentTime=value; return; }
     pause(); position=value; renderPosition();
     if (resume && position<song.duration) startPlayback();
@@ -876,11 +1013,16 @@ function openKaraoke() {
     const level=Number(volume.value);
     if (gain) gain.gain.value=level;
     video.volume=level;
+    youtubePlayer?.setVolume?.(level*100);
   };
   const windowState=registerFileWindow(key,{name:'Karaokê'},panel);
   document.addEventListener('keydown',keyboard,true);
   windowState.onShow=()=>{ player.focus({preventScroll:true}); library(); };
-  windowState.onHide=()=>{ clearControlsTimer(); if (dialog.open) dialog.close(); };
+  windowState.onHide=()=>{
+    clearControlsTimer();
+    if (dialog.open) dialog.close();
+    youtubePlayer?.pauseVideo?.();
+  };
   if (!panel.hidden) player.focus({preventScroll:true});
   windowState.onClose=()=>{
     closed=true;
@@ -890,6 +1032,7 @@ function openKaraoke() {
     dismissScore();
     cancelWaiting();
     trackRequest?.abort();
+    closeYoutube();
     if (document.fullscreenElement===player) document.exitFullscreen().catch(()=>{});
     video.pause();
     video.hidden=true;
