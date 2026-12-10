@@ -837,6 +837,25 @@ executar esses arquivos. Se o YouTube exigir o runtime JavaScript,
 instale o Deno e informe `deno_path`, com a opção das variantes
 `deno_path_windows` e `deno_path_unix`.
 
+Se o yt-dlp relatar que não encontrou um runtime JavaScript, atualize
+o yt-dlp e instale Deno 2.3 ou mais recente. O PHPFileMan procura o Deno
+ao lado do yt-dlp quando o caminho não é informado. Também é possível
+usar o Deno no PATH do serviço do PHP ou informar o caminho absoluto em
+`deno_path_windows` / `deno_path_unix`. O caminho explícito prevalece.
+No Windows com LampRabit, por exemplo, configure os campos abaixo em
+`config/music.local.php`, mantendo os demais valores existentes.
+
+```php
+'yt_dlp_path_windows' => 'C:/ferramentas/yt-dlp.exe',
+'deno_path_windows' => 'C:/ferramentas/deno.exe',
+```
+
+Confira as versões com `yt-dlp.exe --version` e `deno.exe --version` ou
+com os nomes sem `.exe` no Linux. Se você instalou o yt-dlp via pip,
+atualize o pacote completo com `python -m pip install -U "yt-dlp[default]"`
+para incluir os componentes EJS. Um servidor Apache pode usar um PATH
+diferente do terminal. Reinicie o serviço se alterar seu ambiente.
+
 ### Fila, pontuação e controle da reprodução
 
 Digite os seis algarismos do código e pressione **Enter** em qualquer ponto
