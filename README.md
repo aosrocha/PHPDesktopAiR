@@ -806,14 +806,21 @@ com uma chave habilitada para a YouTube Data API v3. A consulta lista
 até 150 itens por playlist. Um link de vídeo avulso também pode ser
 cadastrado manualmente sem a chave.
 
-No mesmo formulário, escolha **Usar o player do YouTube** ou **Salvar um
-MP4 na biblioteca local**. O primeiro modo grava a referência ao vídeo e
-reproduz pelo player incorporado, que decide a qualidade do streaming.
-O segundo pede um MP4 autorizado que já esteja no seu dispositivo e
-salva um arquivo por vez na pasta do Karaokê com o prefixo de seis
-dígitos. Ambos mantêm os metadados revisados no catálogo. A lista e a
-fila indicam vídeo incorporado com o ícone do YouTube e mídia salva com
-um ícone de pasta.
+O formulário oferece três opções. **Usar o player do YouTube** grava o
+link e reproduz pelo player incorporado. **Enviar um MP4 do dispositivo**
+salva um arquivo autorizado que você já possui. **Baixar para a biblioteca
+com yt-dlp** salva um MP4 autorizado no servidor, um vídeo por vez.
+As duas opções locais preservam os metadados e usam o ícone de pasta.
+
+Para habilitar a terceira opção, instale o executável oficial do yt-dlp
+no servidor, habilite `proc_open` no PHP e informe o caminho do executável
+em `yt_dlp_path`, no arquivo `config/music.local.php`. No Windows, use
+um caminho como `C:/ferramentas/yt-dlp.exe`. O download ocorre somente
+depois de confirmar a autorização e respeita as permissões da pasta.
+O servidor procura um MP4 com áudio e vídeo próximo de 480p, limitado a
+720p, e usa apenas os formatos disponíveis na origem. O limite por vídeo
+é de 128 MiB e 180 segundos de transferência. Playlists podem ser
+consultadas em lote, e o download local é feito uma faixa por vez.
 
 ### Fila, pontuação e controle da reprodução
 

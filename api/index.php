@@ -37,6 +37,7 @@ require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
+require_once dirname(__DIR__) . '/src/KaraokeYoutubeDownload.php';
 require_once dirname(__DIR__) . '/src/MusicLookup.php';
 require_once dirname(__DIR__) . '/src/CalculatorRates.php';
 
@@ -293,8 +294,30 @@ try {
         case 'karaokeYoutubePreview': {
             $data=jsonPost();
             session_write_close();
-            echo json_encode(['ok'=>true] + KaraokeYoutube::preview($data['url'] ?? null),
+            echo json_encode(['ok'=>true,'downloadEnabled'=>KaraokeYoutubeDownload::available()] + KaraokeYoutube::preview($data['url'] ?? null),
                 JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeYoutubeDownload': {
+            $data=jsonPost();
+            if (($data['authorized'] ?? false)!==true) {
+                throw new FileManagerException('Confirme a autorização para baixar e armazenar este vídeo.',403);
+            }
+            $metadata=MusicCatalog::fields($data);
+            $folder=$desktopAccess->karaokeSettings()['songs'];
+            if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
+            $fm->transferPath($folder,$userId,true);
+            $catalog=new MusicCatalog(Database::connect($DB));
+            session_write_close();
+            $result=KaraokeYoutubeDownload::store((string)($data['id'] ?? ''),function (string $path) use ($DB,$catalog,$fm,$userId,$folder,$metadata,&$storageLock): array {
+                $storageLock=fopen($DB.'.storage.lock','c');
+                if ($storageLock===false || !flock($storageLock,LOCK_EX)) {
+                    throw new FileManagerException('Não foi possível bloquear o armazenamento.',503);
+                }
+                return $catalog->importDownloadedYoutube($fm,$userId,$folder,$metadata,$path);
+            });
+            echo json_encode(['ok'=>true]+$result,JSON_THROW_ON_ERROR);
             break;
         }
 

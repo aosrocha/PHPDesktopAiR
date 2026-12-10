@@ -150,9 +150,21 @@ final class MusicCatalog
 
     public function importKaraoke(FileManager $files, int $user, string $folder, array $data, array $file): array
     {
-        $metadata = self::fields($data);
-        $directory = $files->transferPath($folder,$user,true);
         $extension = KaraokeLibrary::validateImport($file);
+        return $this->storeLocal($files,$user,$folder,self::fields($data),$file,$extension);
+    }
+
+    public function importDownloadedYoutube(FileManager $files,int $user,string $folder,array $metadata,string $path): array
+    {
+        if (!is_file($path) || (new finfo(FILEINFO_MIME_TYPE))->file($path)!=='video/mp4') {
+            throw new FileManagerException('O download não forneceu um vídeo MP4 válido.',415);
+        }
+        return $this->storeLocal($files,$user,$folder,$metadata,['tmp_name'=>$path],'mp4');
+    }
+
+    private function storeLocal(FileManager $files,int $user,string $folder,array $metadata,array $file,string $extension): array
+    {
+        $directory = $files->transferPath($folder,$user,true);
         $this->db->beginTransaction();
         $target = null;
         try {
