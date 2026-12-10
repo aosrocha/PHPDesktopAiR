@@ -8,6 +8,7 @@ final class DesktopSettings
         'mail' => 'E-mail',
         'calendar' => 'Calendário',
         'contacts' => 'Contatos',
+        'calculator' => 'Calculadora',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
