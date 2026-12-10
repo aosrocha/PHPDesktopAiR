@@ -1,0 +1,26 @@
+.karaoke-layout { min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(10rem,16rem) minmax(0,1fr); gap: .85rem; padding: .8rem; align-items: start; }
+.karaoke-library,.karaoke-controls { display: grid; gap: .55rem; padding: .8rem; background: var(--panel); border: 1px solid var(--border); border-radius: .65rem; }
+.karaoke-library h2 { margin: 0; font-size: 1rem; }
+.karaoke-library select,.karaoke-library input,.karaoke-folder-actions select { min-width: 0; width: 100%; padding: .5rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: .45rem; font: inherit; }
+.karaoke-library option { padding: .25rem; }
+.karaoke-player { min-width: 0; display: grid; gap: .6rem; }
+.karaoke-stage { position: relative; isolation: isolate; display: grid; place-items: center; aspect-ratio: 16/9; min-height: 12rem; max-height: min(58vh,38rem); overflow: hidden; border-radius: .65rem; background: radial-gradient(ellipse at 28% 26%,#26477e,#111a2c 70%); }
+.karaoke-stage img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.karaoke-stage::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #110f21a8; }
+.karaoke-lyrics { padding: 1rem; width: 100%; text-align: center; overflow-wrap: anywhere; color: #fff; text-shadow: 0 .12em .2em #110f21; }
+.karaoke-lyrics [data-line] { font-size: clamp(1.15rem,4vw,2.7rem); font-weight: 750; line-height: 1.23; white-space: pre-wrap; }
+.karaoke-lyrics .sung { color: #ffde70; }
+.karaoke-lyrics [data-next] { color: #e1e7f7; font-size: clamp(.9rem,2vw,1.4rem); margin-top: .6rem; min-height: 1.4em; white-space: pre-wrap; }
+.karaoke-transport,.karaoke-folder-actions { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+.karaoke-transport label { display:flex; align-items:center; gap:.4rem; margin-inline-start:auto; }
+.karaoke-transport label input { width: clamp(4rem, 10vw, 8rem); }
+.karaoke-folders { display:grid; gap:.6rem; }
+.karaoke-folders fieldset { min-width:0; border:1px solid var(--border); border-radius:.55rem; padding:.6rem; }
+.karaoke-folders output { display:block; margin-block-end:.45rem; overflow-wrap:anywhere; }
+.karaoke-folder-actions select { flex:1 1 10rem; }
+.karaoke-folders small { display:block; margin-block-start:.35rem; overflow-wrap:anywhere; }
+@media (max-width: 680px) {
+  .karaoke-layout { grid-template-columns:minmax(0,1fr); }
+  .karaoke-library select { height: 6rem; }
+  .karaoke-transport label { margin-inline-start:0; }
+}

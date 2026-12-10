@@ -1,6 +1,6 @@
 'use strict';
 
-function calculateExpression(input, degrees = true) {
+function calculateExpression(input, degrees = true, x = null) {
   if (input.length > 240) throw new Error('A expressão é longa demais.');
   const source = input.toLowerCase().replace(/[×÷−π]/g, symbol =>
     ({'×':'*','÷':'/','−':'-','π':'pi'})[symbol]).replaceAll(',','.');
@@ -12,6 +12,8 @@ function calculateExpression(input, degrees = true) {
     return true;
   }
   const angle = value => degrees ? value * Math.PI / 180 : value;
+  const inverse = value => degrees ? value * 180 / Math.PI : value;
+  const binary = new Set(['gcd','lcm','ncr','npr']);
   const functions = {
     sin: value => Math.sin(angle(value)),
     cos: value => Math.cos(angle(value)),
@@ -20,6 +22,9 @@ function calculateExpression(input, degrees = true) {
       if (Math.abs(Math.cos(radians)) < 1e-15) throw new Error('Tangente indefinida neste ângulo.');
       return Math.tan(radians);
     },
+    asin: value => inverse(Math.asin(value)), acos: value => inverse(Math.acos(value)),
+    atan: value => inverse(Math.atan(value)), sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+    cbrt: Math.cbrt, floor: Math.floor, ceil: Math.ceil, round: Math.round, sign: Math.sign,
     sqrt: Math.sqrt, log: Math.log10, ln: Math.log, abs: Math.abs, exp: Math.exp
   };
   function checked(value) {
@@ -33,9 +38,17 @@ function calculateExpression(input, degrees = true) {
       return value;
     }
     const token = tokens[index++];
+    if (token === 'x' && x !== null) return x;
     if (token === 'pi') return Math.PI;
     if (token === 'e') return Math.E;
     if (token && /^[\d.]/.test(token)) return checked(Number(token));
+    if (binary.has(token) && take('(')) {
+      const a = sum();
+      if (!take(';')) throw new Error('Separe os dois argumentos por ponto e vírgula.');
+      const b = sum();
+      if (!take(')')) throw new Error('Feche os parênteses da função.');
+      return checked(calculatorIntegerFunction(token,a,b));
+    }
     if (Object.hasOwn(functions, token) && take('(')) {
       const argument = sum();
       if (!take(')')) throw new Error('Feche os parênteses da função.');
@@ -205,7 +218,7 @@ function openCalculator() {
       form.requestSubmit();
     }
   });
-  setupCalculatorTools(panel.querySelector('.calculator-tools'));
+  setupCalculatorTools(panel.querySelector('.calculator-tools'), () => form.elements.angle.value === 'deg', () => expression.value);
   const state = registerFileWindow(key,{name:'Calculadora'},panel);
   state.onShow = () => expression.focus({preventScroll:true});
   if (activeFileWindow === state) state.onShow();

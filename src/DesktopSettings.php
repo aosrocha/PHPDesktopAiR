@@ -9,6 +9,7 @@ final class DesktopSettings
         'calendar' => 'Calendário',
         'contacts' => 'Contatos',
         'calculator' => 'Calculadora',
+        'karaoke' => 'Karaokê',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
@@ -20,6 +21,7 @@ final class DesktopSettings
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
+        'karaoke' => ['karaokeLibrary','karaokeMedia'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -56,6 +58,16 @@ final class DesktopSettings
     {
         $query = $this->db->prepare('REPLACE INTO desktop_settings (user_id,setting,payload) VALUES (?,?,?)');
         $query->execute([$user,$key,json_encode($data,JSON_THROW_ON_ERROR)]);
+    }
+
+    public function karaokeSettings(): array
+    {
+        return $this->load(0,'karaoke') + ['songs'=>'','images'=>''];
+    }
+
+    public function saveKaraokeSettings(array $settings): void
+    {
+        $this->save(0,'karaoke',$settings);
     }
 
     public function blocked(int $user): array

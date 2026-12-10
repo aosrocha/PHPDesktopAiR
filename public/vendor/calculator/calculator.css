@@ -30,3 +30,6 @@
   .calculator-card:not(.calculator-tools) > :is(.calculator-options,.calculator-display,output,.calculator-equals) { grid-column: 1/-1; }
   .calculator-keys[data-scientific] { grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; }
 }
+.calculator-tools form > :is(canvas,.calculator-wide) { grid-column: 1/-1; }
+.calculator-tools canvas { width: 100%; height: auto; border: 1px solid var(--border); border-radius: .45rem; }
+.calculator-tools [hidden] { display: none; }

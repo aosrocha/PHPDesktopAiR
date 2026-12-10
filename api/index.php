@@ -34,6 +34,7 @@ require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
+require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/CalculatorRates.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -234,6 +235,62 @@ try {
     }
     if ($publicShare) $fm->useApplication('media');
     switch ($action) {
+        case 'karaokeSettings': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                $settings = $desktop->karaokeSettings();
+            } else {
+                $fm->useApplication('karaoke');
+                $settings = KaraokeLibrary::settings($fm,$userId,adminJson());
+                $desktop->saveKaraokeSettings($settings);
+            }
+            echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'karaokeFolders': {
+            needAdmin();
+            $fm->useApplication('karaoke');
+            $path = (string)($_GET['path'] ?? '');
+            $folders = [];
+            if ($path === '') {
+                foreach ($fm->getVisibleLocations($userId) as $location) {
+                    try {
+                        KaraokeLibrary::directory($fm,$userId,'/'.$location->id);
+                    } catch (FileManagerException) {
+                        continue;
+                    }
+                    $folders[] = ['name'=>$location->name,'path'=>'/'.$location->id];
+                }
+            } else {
+                KaraokeLibrary::directory($fm,$userId,$path);
+                foreach ($fm->listDir($path,$userId) as $item) {
+                    if ($item['isDir'] && $item['readable']) $folders[] = ['name'=>$item['name'],'path'=>$item['vpath']];
+                }
+            }
+            echo json_encode(['ok'=>true,'folders'=>$folders],JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeLibrary': {
+            echo json_encode(['ok'=>true] + KaraokeLibrary::listing($fm,$userId,$desktopAccess->karaokeSettings()),
+                JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeMedia': {
+            $kind = (string)($_GET['kind'] ?? '');
+            $path = KaraokeLibrary::media($fm,$userId,$desktopAccess->karaokeSettings(),$kind,(string)($_GET['name'] ?? ''));
+            session_write_close();
+            if ($kind === 'images') {
+                $fm->sendPreview($path,$userId,false,null);
+            } else {
+                $fm->sendDownload($path,$userId);
+            }
+            break;
+        }
+
         case 'calculatorQuote': {
             session_write_close();
             $quote = CalculatorRates::quote((string)($_GET['from'] ?? ''),(string)($_GET['to'] ?? ''));

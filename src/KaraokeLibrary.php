@@ -1,0 +1,102 @@
+<?php
+declare(strict_types=1);
+
+final class KaraokeLibrary
+{
+    private const EXTENSIONS = [
+        'songs' => ['mid','midi','kar'],
+        'images' => ['png','jpg','jpeg','webp','gif','avif'],
+    ];
+
+    public static function directory(FileManager $files, int $user, string $path): string
+    {
+        [$location, , $resolved] = $files->resolveVirtualPath($path, $user);
+        $root = realpath($location->path);
+        $folder = realpath($resolved);
+        if ($root === false || $folder === false || !is_dir($folder) || !is_readable($folder)) {
+            throw new FileManagerException('A pasta do Karaokê está indisponível.',404);
+        }
+        $root = self::comparable($root);
+        $candidate = self::comparable($folder);
+        if ($candidate !== $root && !str_starts_with($candidate,$root.'/')) {
+            throw new FileManagerException('Pasta fora do local virtual.',403);
+        }
+        return $folder;
+    }
+
+    public static function settings(FileManager $files, int $user, array $data): array
+    {
+        $settings = [];
+        foreach (self::EXTENSIONS as $key => $unused) {
+            $path = $data[$key] ?? '';
+            if (!is_string($path) || strlen($path)>2048 || preg_match('/[\x00-\x1f]/',$path)) {
+                throw new FileManagerException('Escolha uma pasta virtual válida.',400);
+            }
+            $path = trim($path);
+            if ($path !== '') {
+                $path = '/'.trim(str_replace('\\','/',$path),'/');
+                self::directory($files,$user,$path);
+            }
+            $settings[$key] = $path;
+        }
+        return $settings;
+    }
+
+    private static function comparable(string $path): string
+    {
+        $path = rtrim(str_replace('\\','/',$path),'/');
+        return PHP_OS_FAMILY === 'Windows' ? strtolower($path) : $path;
+    }
+
+    private static function validName(string $kind, string $name): bool
+    {
+        return isset(self::EXTENSIONS[$kind]) && $name !== ''
+            && !preg_match('~[\\x00-\\x1f/\\\\\\\\:]~',$name)
+            && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)),self::EXTENSIONS[$kind],true);
+    }
+
+    public static function media(FileManager $files, int $user, array $settings, string $kind, string $name): string
+    {
+        if (!self::validName($kind,$name) || empty($settings[$kind])) {
+            throw new FileManagerException('Mídia do Karaokê indisponível.',404);
+        }
+        $path = $settings[$kind];
+        $parent = self::directory($files,$user,$path);
+        $vpath = $path.'/'.$name;
+        $file = realpath($files->realPathFor($vpath,$user));
+        if ($file === false || !is_file($file) || !is_readable($file) ||
+            self::comparable(dirname($file)) !== self::comparable($parent)) {
+            throw new FileManagerException('Mídia do Karaokê indisponível.',404);
+        }
+        if ($kind === 'songs' && filesize($file)>8*1024*1024) {
+            throw new FileManagerException('O arquivo MIDI excede o limite de 8 MiB.',413);
+        }
+        return $vpath;
+    }
+
+    public static function listing(FileManager $files, int $user, array $settings): array
+    {
+        $result = ['errors'=>[]];
+        foreach (self::EXTENSIONS as $kind => $unused) {
+            $result[$kind] = [];
+            $path = $settings[$kind] ?? '';
+            if ($path === '') continue;
+            try {
+                $directory = self::directory($files,$user,$path);
+                foreach ($files->listDir($path,$user) as $item) {
+                    if ($item['isDir'] || !$item['readable'] || !self::validName($kind,$item['name'])) continue;
+                    $file = realpath($directory.DIRECTORY_SEPARATOR.$item['name']);
+                    if ($file === false || !is_file($file) ||
+                        self::comparable(dirname($file)) !== self::comparable($directory)) continue;
+                    if ($kind === 'songs' && $item['size']>8*1024*1024) continue;
+                    $result[$kind][] = $item['name'];
+                }
+                natcasesort($result[$kind]);
+                $result[$kind] = array_values($result[$kind]);
+            } catch (FileManagerException) {
+                $result['errors'][$kind] = true;
+            }
+        }
+        return $result + ['configured'=>!empty($settings['songs'])];
+    }
+}

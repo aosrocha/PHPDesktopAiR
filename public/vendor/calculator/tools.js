@@ -58,11 +58,11 @@ function calculatorStatistics(values) {
     sample:count > 1 ? Math.sqrt(squares/(count-1)) : null};
 }
 
-function setupCalculatorTools(host) {
+function setupCalculatorTools(host, degrees, expression) {
   host.innerHTML = '<h2>Ferramentas</h2><label>Ferramenta <select data-tool>' +
     '<option value="currency">Conversor de moedas</option><option value="units">Conversor de unidades</option>' +
     '<option value="electrical">Elétrica</option><option value="quadratic">Equação de 2º grau</option>' +
-    '<option value="stats">Estatística</option></select></label><form data-tool-form></form>';
+    '<option value="stats">Estatística e histograma</option><option value="graph">Gráfico de função</option><option value="dates">Cálculo de datas</option><option value="bits">Programador</option></select></label><form data-tool-form></form>';
   const selector = host.querySelector('[data-tool]');
   const form = host.querySelector('form');
   const currencies = ['BRL','USD','EUR','GBP','JPY','CAD','AUD','CHF','ARS','CLP','MXN'];
@@ -82,13 +82,48 @@ function setupCalculatorTools(host) {
       units:select('category','Grandeza')+field('value','Valor')+select('from','De')+select('to','Para'),
       electrical:select('target','Calcular')+field('first','Primeiro valor')+field('second','Segundo valor'),
       quadratic:'<p>ax² + bx + c = 0</p>'+field('a','a')+field('b','b')+field('c','c'),
+      graph:'<label class="calculator-wide">f(x) <input required name="fn" maxlength="240" placeholder="x^2-4"></label>'+
+        field('min','X mínimo')+field('max','X máximo')+
+        '<p class="small muted">Use x e multiplicação explícita, como 2*x. Funções extras: asin, acos, atan, sinh, cosh, tanh, cbrt, floor, ceil, round, sign, gcd, lcm, ncr e npr. Separe argumentos por ponto e vírgula.</p>',
+      dates:select('operation','Operação')+'<label>Data inicial <input type="date" required name="start"></label>'+
+        '<label>Data final <input type="date" name="end" required></label>'+field('offset','Dias a somar ou subtrair'),
+      bits:select('operation','Operação')+select('radix','Base de entrada')+select('width','Largura')+
+        '<label>A <input required name="first" maxlength="64" spellcheck="false"></label>'+
+        '<label>B <input required name="second" maxlength="64" spellcheck="false"></label>',
       stats:'<label>Valores <textarea required name="values" rows="4" maxlength="10000" placeholder="1; 2; 3,5"></textarea></label>'+
         '<p class="small muted">Separe os valores por ponto e vírgula, espaço ou quebra de linha. Use vírgula para decimais.</p>'
     };
     form.innerHTML = layouts[kind]+'<button class="btn primary" type="submit">'+
       (kind==='currency'?'Consultar e converter':kind==='units'?'Converter':'Calcular')+
-      '</button><output data-tool-result aria-live="polite"></output>';
-    if (kind==='currency') {
+      '</button><output data-tool-result aria-live="polite"></output><canvas role="img" width="680" height="370" hidden></canvas>';
+    const toggle = (name,visible) => {
+      const input=form.elements[name];
+      input.disabled=!visible;
+      input.labels[0].hidden=!visible;
+    };
+    if (kind==='graph') {
+      if (expression().includes('x')) form.elements.fn.value=expression();
+      form.elements.min.value='-10';
+      form.elements.max.value='10';
+    } else if (kind==='dates') {
+      choices('operation',[['difference','Diferença entre datas'],['add','Somar ou subtrair dias']]);
+      const update=()=>{
+        const difference=form.elements.operation.value==='difference';
+        toggle('end',difference); toggle('offset',!difference);
+      };
+      form.elements.operation.onchange=update; update();
+    } else if (kind==='bits') {
+      choices('radix',[[10,'Decimal'],[2,'Binário'],[8,'Octal'],[16,'Hexadecimal']]);
+      choices('width',[8,16,32,64].map(n=>[n,n+' bits']));
+      form.elements.width.value='32';
+      choices('operation',[['convert','Converter bases'],['not','NOT'],['and','AND'],['or','OR'],['xor','XOR'],['left','Deslocar à esquerda'],['right','Deslocar à direita']]);
+      const update=()=>{
+        const operation=form.elements.operation.value;
+        toggle('second',!['convert','not'].includes(operation));
+        form.elements.second.labels[0].firstChild.textContent=['left','right'].includes(operation)?'Bits a deslocar (decimal) ':'B ';
+      };
+      form.elements.operation.onchange=update; update();
+    } else if (kind==='currency') {
       choices('from',sameLabels(currencies)); choices('to',sameLabels(currencies));
       form.elements.from.value='USD';
     } else if (kind==='units') {
@@ -122,6 +157,13 @@ function setupCalculatorTools(host) {
     const format=calculatorFormat;
     result.classList.remove('error');
     result.textContent='';
+    const canvas=form.querySelector('canvas');
+    canvas.hidden=true;
+    const plot=(fn,min,max,label)=>{
+      if (max<=min || !Number.isFinite(max-min)) throw new Error('X máximo deve ser maior que X mínimo.');
+      const points=Array.from({length:401},(_,i)=>fn(min+(max-min)*i/400));
+      calculatorPlot(canvas,points,min,max,label);
+    };
     try {
       if (kind==='currency') {
         const amount=number('value'), from=value('from'), to=value('to');
@@ -139,17 +181,41 @@ function setupCalculatorTools(host) {
       } else if (kind==='electrical') {
         const target=value('target');
         result.textContent=format(calculateElectrical(target,number('first'),number('second')))+' '+electrical[target][3];
+      } else if (kind==='graph') {
+        const fn=value('fn');
+        plot(x=>{
+          try { return calculateExpression(fn,degrees(),x); } catch { return NaN; }
+        },number('min'),number('max'),'Gráfico de f(x) = '+fn);
+        result.textContent='f(x) = '+fn+' · '+(degrees()?'Graus':'Radianos');
+      } else if (kind==='dates') {
+        result.textContent=value('operation')==='difference'
+          ? calculatorDates(value('start'),value('end'))
+          : calculatorDates(value('start'),'',number('offset'));
+      } else if (kind==='bits') {
+        const bits=calculatorBits(value('first'),value('second'),Number(value('radix')),Number(value('width')),value('operation'));
+        result.textContent='BIN '+bits.toString(2).padStart(Number(value('width')),'0')+
+          '\nOCT '+bits.toString(8)+'\nDEC '+bits.toString(10)+'\nHEX '+bits.toString(16).toUpperCase();
       } else if (kind==='quadratic') {
-        const solution=solveCalculatorQuadratic(number('a'),number('b'),number('c'));
+        const a=number('a'), b=number('b'), c=number('c');
+        const solution=solveCalculatorQuadratic(a,b,c);
         result.textContent='Δ = '+format(solution.delta)+'\n'+(solution.roots ?
           solution.roots.map((root,index)=>'x'+(index+1)+' = '+format(root)).join('\n') :
           'x = '+format(solution.real)+' ± '+format(solution.imaginary)+'i');
+        const center=-b/(2*a);
+        const span=Math.max(5,...(solution.roots || []).map(root=>Math.abs(root-center)*1.25));
+        if (Number.isFinite(center+span) && center+span>center-span) plot(x=>(a*x+b)*x+c,center-span,center+span,'Gráfico da parábola');
       } else {
         const values=value('values').trim().split(/[;\s]+/).map(calculatorNumber);
         const stats=calculatorStatistics(values);
         result.textContent='N = '+stats.count+' · Soma = '+format(stats.total)+'\nMédia = '+format(stats.mean)+'\nMediana = '+format(stats.median)+
           '\nMínimo = '+format(stats.min)+' · Máximo = '+format(stats.max)+'\nDesvio padrão populacional = '+format(stats.population)+
           (stats.sample===null?'':'\nDesvio padrão amostral = '+format(stats.sample));
+        if (stats.max>stats.min && Number.isFinite(stats.max-stats.min)) {
+          const count=Math.min(20,Math.ceil(Math.sqrt(values.length)));
+          const bins=Array(count).fill(0);
+          for (const n of values) bins[Math.min(count-1,Math.floor((n-stats.min)/(stats.max-stats.min)*count))]++;
+          calculatorPlot(canvas,bins,stats.min,stats.max,'Histograma de frequências',true);
+        }
       }
     } catch (error) {
       result.classList.add('error');
@@ -158,6 +224,6 @@ function setupCalculatorTools(host) {
       submit.disabled=false;
     }
   };
-  form.oninput=()=>{ form.querySelector('output').textContent=''; };
+  form.oninput=()=>{ form.querySelector('output').textContent=''; form.querySelector('canvas').hidden=true; };
   render();
 }

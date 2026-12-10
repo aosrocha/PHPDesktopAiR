@@ -2587,7 +2587,7 @@ function openControlPanel(page = 'overview') {
     if (state.isAdmin) {
       pages.users = {title:'Usuários',icon:'♙'};
       pages.locations = {title:'Locais',icon:'▤'};
-      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnAdSettings','btnDavSettings','btnFtpSettings']};
+      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnAdSettings','btnDavSettings','btnFtpSettings','btnKaraokeSettings']};
     }
     const nav = panel.querySelector('nav');
     const main = panel.querySelector('main');

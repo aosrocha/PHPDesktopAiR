@@ -721,6 +721,28 @@ Dê dois cliques em uma mensagem na lista para ampliar a leitura ou use **Amplia
 
 Use a barra do editor para ajustar fontes, cores e alinhamento, criar listas e inserir tabelas, links e imagens. As mesmas ferramentas estão disponíveis na composição, nos modelos e nas assinaturas. Diagramas e logotipos em JPEG, PNG, GIF ou WebP são enviados embutidos na mensagem, com até 1 MB por imagem e 2 MB no total.
 
+## Calculadora científica e Karaokê
+
+Na Calculadora, **Gráfico de função** usa `x` e aceita limites de X. Escreva
+`2*x` para multiplicar. Equações de segundo grau também mostram a parábola, e
+a ferramenta de estatística desenha um histograma quando os valores variam.
+Use `gcd(12;18)`, `lcm(12;18)`, `ncr(5;2)` ou `npr(5;2)` no visor.
+**Cálculo de datas** conta dias corridos ou soma e subtrai dias. **Programador**
+aceita inteiros sem sinal de 8, 16, 32 ou 64 bits em bases 2, 8, 10 e 16
+e oferece AND, OR, XOR, NOT e deslocamentos lógicos.
+
+Em **Painel de Controle → Administração → Pastas do Karaokê**, selecione a
+pasta virtual local de músicas e, opcionalmente, outra para as imagens. Os
+arquivos ficam diretamente nas pastas selecionadas. Se um local tiver uma
+classificação restritiva, permita o aplicativo Karaokê e as extensões usadas.
+Os usuários precisam de permissão tanto para o aplicativo quanto para o local.
+
+Abra **Karaokê** na área de trabalho, selecione um arquivo `.kar`, `.mid` ou
+`.midi` e clique em **Tocar**. O navegador sintetiza o áudio MIDI e destaca a
+letra embutida. O player aceita MIDI tipo 0 e 1 com pulsos por semínima. As
+imagens JPG, PNG, WebP, GIF e AVIF alternam a cada 10 segundos. Sem imagens,
+o palco usa o fundo padrão. Sem letra, o arquivo toca como instrumental.
+
 ## Próximos passos
 
 ### E-mail e Contatos
