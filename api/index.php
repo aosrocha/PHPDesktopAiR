@@ -246,14 +246,15 @@ try {
                 $fm->selectKaraokeFolders();
                 $data = adminJson();
                 $settings = KaraokeLibrary::settings($fm,$userId,$data);
-                $playback = array_intersect_key($data,array_flip(['waitMinutes','difficulty','scoreEnabled']))
+                $playback = array_intersect_key($data,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']))
                     + $desktop->karaokeSettings();
                 if (!is_int($playback['waitMinutes']) || $playback['waitMinutes'] < 0 || $playback['waitMinutes'] > 120 ||
                     !is_int($playback['difficulty']) || $playback['difficulty'] < 1 || $playback['difficulty'] > 5 ||
-                    !is_bool($playback['scoreEnabled'])) {
+                    !is_bool($playback['scoreEnabled']) || !is_int($playback['controlsHideSeconds']) ||
+                    $playback['controlsHideSeconds'] < 0 || $playback['controlsHideSeconds'] > 120) {
                     throw new FileManagerException('Informe opções válidas de espera e pontuação.',400);
                 }
-                $settings += array_intersect_key($playback,array_flip(['waitMinutes','difficulty','scoreEnabled']));
+                $settings += array_intersect_key($playback,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
                 $desktop->saveKaraokeSettings($settings);
             }
             echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
@@ -272,7 +273,7 @@ try {
         case 'karaokeLibrary': {
             $settings = $desktopAccess->karaokeSettings();
             $library = KaraokeLibrary::listing($fm,$userId,$settings);
-            $library['playback'] = array_intersect_key($settings,array_flip(['waitMinutes','difficulty','scoreEnabled']));
+            $library['playback'] = array_intersect_key($settings,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
             $library['catalog'] = (object)MusicCatalog::tracksForFolder(Database::connect($DB),'karaoke',
                 $library['songInfo']['path'] ?? '',$library['songs']);
             echo json_encode(['ok'=>true] + $library,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);

@@ -64,7 +64,7 @@ final class DesktopSettings
 
     public function karaokeSettings(): array
     {
-        return $this->load(0,'karaoke') + ['songs'=>'','images'=>'','waitMinutes'=>5,'difficulty'=>3,'scoreEnabled'=>false];
+        return $this->load(0,'karaoke') + ['songs'=>'','images'=>'','waitMinutes'=>5,'difficulty'=>3,'scoreEnabled'=>false,'controlsHideSeconds'=>5];
     }
 
     public function saveKaraokeSettings(array $settings): void

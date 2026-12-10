@@ -744,7 +744,9 @@ Abra **Karaokê** na área de trabalho, selecione a música e clique em
 destaca a letra sincronizada. As imagens JPG, PNG, WebP, GIF e AVIF
 alternam a cada 10 segundos. MP4 usa a imagem, a letra e o áudio
 embutidos no vídeo. O botão **Tela cheia** do player amplia o palco
-com controles translúcidos no rodapé.
+com controles translúcidos no rodapé. Eles recolhem para uma linha após
+o tempo configurado nas **Opções do Karaokê**. Mova o mouse ou use um
+atalho para mostrar a barra novamente. Um tempo de 0 mantém a barra visível.
 
 MK1 e ST3 podem ser tocados quando são MIDI padrão ou um ZIP sem
 criptografia contendo uma faixa KAR, MID ou MIDI. A leitura de ZIP
@@ -798,7 +800,8 @@ Digite os seis algarismos do código e pressione **Enter** em qualquer ponto
 da janela do Karaokê. A biblioteca mostra apenas arquivos no padrão
 `000001-Artista-Nome da música.extensão`. Use **M** ou o botão **Músicas**
 para abrir a lista ordenada pelo ID. Use **F** ou o botão **Fila** para
-abrir a fila completa. Os próximos quatro códigos aparecem em amarelo
+abrir a fila completa. Pressione a mesma tecla novamente para fechar a
+janela correspondente. Os próximos quatro códigos aparecem em amarelo
 no canto superior direito do palco, inclusive em tela cheia.
 
 Em **Painel de Controle → Administração → Opções do Karaokê**, configure

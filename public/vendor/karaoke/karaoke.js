@@ -10,11 +10,14 @@ async function openKaraokeSettings() {
     </div>
     <fieldset class="karaoke-preferences"><legend>Reprodução</legend>
       <label>Espera após a fila (minutos) <input data-karaoke-wait type="number" min="0" max="120" step="1" required></label>
+      <label>Recolher controles em tela cheia (segundos) <input data-karaoke-controls-delay type="number" min="0" max="120" step="1" required></label>
+      <small>Use 0 para manter os controles visíveis.</small>
       <label>Dificuldade inicial <select data-karaoke-difficulty></select></label>
       <label><input type="checkbox" data-karaoke-scoring> Mostrar pontuação aleatória</label>
     </fieldset>`, async ()=>{
-    if (!wait.reportValidity()) return true;
+    if (!wait.reportValidity() || !controlsDelay.reportValidity()) return true;
     settings.waitMinutes=Number(wait.value);
+    settings.controlsHideSeconds=Number(controlsDelay.value);
     settings.difficulty=Number(difficulty.value);
     settings.scoreEnabled=scoring.checked;
     try {
@@ -26,9 +29,11 @@ async function openKaraokeSettings() {
     }
   },'Salvar');
   const wait=document.querySelector('[data-karaoke-wait]');
+  const controlsDelay=document.querySelector('[data-karaoke-controls-delay]');
   const difficulty=document.querySelector('[data-karaoke-difficulty]');
   const scoring=document.querySelector('[data-karaoke-scoring]');
   wait.value=settings.waitMinutes ?? 5;
+  controlsDelay.value=settings.controlsHideSeconds ?? 5;
   difficulty.replaceChildren(...karaokeDifficultyLabels.map((label,i)=>new Option(label,i+1)));
   difficulty.value=settings.difficulty ?? 3;
   scoring.checked=settings.scoreEnabled ?? false;
@@ -243,6 +248,7 @@ function openKaraoke() {
             <label>Volume <input type="range" min="0" max="1" step=".01" value=".65" aria-label="Volume" data-volume></label>
           </div>
         </div>
+        <button type="button" class="karaoke-controls-line" aria-label="Mostrar controles" hidden></button>
         <dialog class="karaoke-dialog" aria-labelledby="karaoke-list-title">
           <header><h2 id="karaoke-list-title"></h2><button type="button" class="btn" data-dialog-close>Fechar</button></header>
           <p class="small muted" data-library-status role="status"></p>
@@ -257,6 +263,7 @@ function openKaraoke() {
   const slider=find('[data-position]'), title=find('[data-title]'), time=find('[data-time]'), volume=find('[data-volume]');
   const lyric=find('[data-line]'), next=find('[data-next]'), photo=find('img');
   const player=find('.karaoke-player'), video=find('video'), fullscreen=find('[data-stage-fullscreen]');
+  const controls=find('.karaoke-controls'), controlsLine=find('.karaoke-controls-line');
   const videoMode=()=>!video.hidden;
   const notesStatus=find('[data-track-status]'), libraryStatus=find('[data-library-status]');
   const codeField=find('[data-queue-code]'), queuePeek=find('[data-queue-peek]'), queueStatus=find('[data-queue-status]');
@@ -268,6 +275,7 @@ function openKaraoke() {
     return new Option(shift===0?'Original':(shift>0?'+':'')+shift+' st',shift);
   }));
   pitch.value='0';
+  let controlsHideSeconds=5, controlsTimer=0;
   let waitMinutes=5, scoring=false, difficulty=3, difficultyChanged=false, dialogView='';
   const announceLevel=()=>{ find('[data-level]').textContent='Dificuldade · '+karaokeDifficultyLabels[difficulty-1]; };
   announceLevel();
@@ -340,6 +348,7 @@ function openKaraoke() {
     dialogItems.replaceChildren(content);
   }
   function openList(view) {
+    if (dialog.open && dialogView===view) { dialog.close(); return; }
     dialogView=view;
     showDialogCode();
     if (!dialog.open) dialog.showModal();
@@ -467,6 +476,8 @@ function openKaraoke() {
       images=data.images;
       catalog=data.catalog || {};
       waitMinutes=data.playback?.waitMinutes ?? 5;
+      controlsHideSeconds=data.playback?.controlsHideSeconds ?? 5;
+      if (document.fullscreenElement===player) revealControls();
       scoring=data.playback?.scoreEnabled ?? false;
       if (!difficultyChanged) difficulty=data.playback?.difficulty ?? 3;
       announceLevel();
@@ -732,10 +743,31 @@ function openKaraoke() {
     slider.disabled=play.disabled=stop.disabled=true;
     finishTrack('Não foi possível abrir o MP4. Confira o acesso e a compatibilidade do vídeo.');
   };
+  function clearControlsTimer() {
+    clearTimeout(controlsTimer);
+    controlsTimer=0;
+  }
+  function revealControls(restoreFocus = false) {
+    clearControlsTimer();
+    controlsLine.hidden=true;
+    controls.hidden=false;
+    if (restoreFocus) fullscreen.focus({preventScroll:true});
+    if (document.fullscreenElement!==player || controlsHideSeconds===0) return;
+    controlsTimer=setTimeout(()=>{
+      if (document.fullscreenElement!==player || closed) return;
+      if (controls.contains(document.activeElement)) player.focus({preventScroll:true});
+      controls.hidden=true;
+      controlsLine.hidden=false;
+    },controlsHideSeconds*1000);
+  }
+  controlsLine.onclick=()=>revealControls(true);
+  player.addEventListener('pointermove',()=>{ if (document.fullscreenElement===player) revealControls(); });
+  player.addEventListener('pointerdown',()=>{ if (document.fullscreenElement===player && controlsLine.hidden) revealControls(); });
   const updateFullscreen=()=>{
     const active=document.fullscreenElement===player;
     fullscreen.setAttribute('aria-pressed',String(active));
     fullscreen.textContent=active?'⛶ Sair da tela cheia':'⛶ Tela cheia';
+    revealControls();
   };
   player.addEventListener('fullscreenchange',updateFullscreen);
   fullscreen.onclick=async ()=>{
@@ -792,12 +824,13 @@ function openKaraoke() {
         !document.querySelector('#modal').classList.contains('hidden')) return;
     const key=event.key.toLowerCase();
     if (event.altKey) {
-      if (key==='k') { event.preventDefault(); codeField.focus({preventScroll:true}); }
+      if (key==='k') { event.preventDefault(); revealControls(); codeField.focus({preventScroll:true}); }
       return;
     }
     if (/^\d$/.test(key) || (key==='backspace' && codeField.value) || (key==='enter' && codeField.value)) {
       event.preventDefault();
       event.stopPropagation();
+      revealControls();
       if (event.repeat) return;
       if (key==='enter') {
         if (enqueueCode(codeField.value) && dialog.open) dialog.close();
@@ -824,6 +857,7 @@ function openKaraoke() {
     if (Object.hasOwn(shortcuts,key)) {
       event.preventDefault();
       event.stopPropagation();
+      revealControls();
       if (!event.repeat || key.startsWith('arrow')) shortcuts[key]();
     }
   }
@@ -846,10 +880,11 @@ function openKaraoke() {
   const windowState=registerFileWindow(key,{name:'Karaokê'},panel);
   document.addEventListener('keydown',keyboard,true);
   windowState.onShow=()=>{ player.focus({preventScroll:true}); library(); };
-  windowState.onHide=()=>{ if (dialog.open) dialog.close(); };
+  windowState.onHide=()=>{ clearControlsTimer(); if (dialog.open) dialog.close(); };
   if (!panel.hidden) player.focus({preventScroll:true});
   windowState.onClose=()=>{
     closed=true;
+    clearControlsTimer();
     document.removeEventListener('keydown',keyboard,true);
     if (dialog.open) dialog.close();
     dismissScore();
