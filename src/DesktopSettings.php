@@ -23,7 +23,7 @@ final class DesktopSettings
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
-        'karaoke' => ['karaokeLibrary','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload'],
+        'karaoke' => ['karaokeLibrary','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -64,7 +64,7 @@ final class DesktopSettings
 
     public function karaokeSettings(): array
     {
-        return $this->load(0,'karaoke') + ['songs'=>'','images'=>'','waitMinutes'=>5,'difficulty'=>3,'scoreEnabled'=>false,'controlsHideSeconds'=>5];
+        return $this->load(0,'karaoke') + ['songs'=>'','images'=>'','waitMinutes'=>5,'difficulty'=>3,'scoreEnabled'=>false,'controlsHideSeconds'=>5,'downloadSite'=>''];
     }
 
     public function saveKaraokeSettings(array $settings): void

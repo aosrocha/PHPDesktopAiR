@@ -122,3 +122,9 @@
 .karaoke-source-youtube { background:#de1825; border-radius:.22rem; }
 .karaoke-source-youtube::before { content:''; position:absolute; top:50%; left:50%; transform:translate(-37%,-50%); border-block:.21rem solid transparent; border-left:.34rem solid #fff; }
 [data-karaoke-youtube-form] [hidden] { display:none; }
+.karaoke-source-actions { display:inline-flex; align-items:center; gap:.25rem; }
+.karaoke-source-actions .btn { display:inline-grid; place-items:center; min-width:1.65rem; padding:.1rem .25rem; text-decoration:none; }
+.karaoke-admin-form { display:grid; gap:.75rem; }
+.karaoke-admin-form .karaoke-preferences label { display:block; margin:.35rem 0; }
+.karaoke-admin-form .karaoke-preferences input[type=text] { display:block; width:min(100%,38rem); }
+.admin-back { margin-bottom:.45rem; }

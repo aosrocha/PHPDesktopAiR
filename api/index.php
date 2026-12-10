@@ -205,7 +205,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'karaokeImport', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'karaokeImport', 'karaokeYoutubeReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -257,6 +257,7 @@ try {
                     throw new FileManagerException('Informe opções válidas de espera e pontuação.',400);
                 }
                 $settings += array_intersect_key($playback,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
+                $settings['downloadSite'] = KaraokeLibrary::downloadSite($data['downloadSite'] ?? $desktop->karaokeSettings()['downloadSite']);
                 $desktop->saveKaraokeSettings($settings);
             }
             echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
@@ -278,6 +279,7 @@ try {
             $library['playback'] = array_intersect_key($settings,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
             $library['catalog'] = (object)MusicCatalog::tracksForFolder(Database::connect($DB),'karaoke',
                 $library['songInfo']['path'] ?? '',$library['songs']);
+            $library['downloadSite'] = $settings['downloadSite'];
             $library['youtube'] = MusicCatalog::youtubeForFolder(Database::connect($DB),$library['songInfo']['path'] ?? '');
             echo json_encode(['ok'=>true] + $library,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             break;
@@ -327,6 +329,20 @@ try {
             if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
             $catalog=new MusicCatalog(Database::connect($DB));
             echo json_encode(['ok'=>true] + $catalog->importYoutube($fm,$userId,$folder,$data['items'] ?? null),JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'karaokeYoutubeReplace': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload' ||
+                !str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''),'multipart/form-data;')) {
+                throw new FileManagerException('Envie um arquivo pelo formulário de substituição.',415);
+            }
+            $folder=$desktopAccess->karaokeSettings()['songs'];
+            if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
+            $catalog=new MusicCatalog(Database::connect($DB));
+            $saved=$catalog->replaceYoutube($fm,$userId,$folder,$_POST['source'] ?? null,$_FILES['file'] ?? []);
+            echo json_encode(['ok'=>true]+$saved,JSON_THROW_ON_ERROR);
             break;
         }
 

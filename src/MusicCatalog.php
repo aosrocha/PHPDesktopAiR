@@ -40,6 +40,37 @@ final class MusicCatalog
         }
     }
 
+    public function replaceYoutube(FileManager $files,int $user,string $folder,mixed $source,array $file): array
+    {
+        if (!is_string($source) || !preg_match('/^[0-9]{6}-.+\.youtube$/D',$source)) {
+            throw new FileManagerException('Selecione uma faixa do YouTube.',400);
+        }
+        $extension=KaraokeLibrary::validateImport($file);
+        $directory=$files->transferPath($folder,$user,true);
+        $this->db->beginTransaction();
+        $target=null;
+        try {
+            $query=$this->db->prepare("SELECT a.id FROM music_assets a JOIN music_youtube_assets y ON y.asset_id=a.id
+                WHERE a.app='karaoke' AND BINARY a.folder=BINARY ? AND BINARY a.filename=BINARY ? FOR UPDATE");
+            $query->execute([$folder,$source]);
+            $id=$query->fetchColumn();
+            if ($id===false) throw new FileManagerException('A faixa do YouTube já foi substituída ou está indisponível.',404);
+            $file['name']=substr($source,0,-strlen('.youtube')).'.'.$extension;
+            $upload=$files->upload($folder,$file,$user,false);
+            $target=rtrim($directory,'/\\').DIRECTORY_SEPARATOR.$upload['name'];
+            $this->db->prepare('UPDATE music_assets SET filename=?,extension=? WHERE id=?')->execute([$upload['name'],$extension,$id]);
+            $this->db->prepare('DELETE FROM music_youtube_assets WHERE asset_id=?')->execute([$id]);
+            $this->db->commit();
+            return ['name'=>$upload['name']];
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($target!==null && is_file($target) && !unlink($target)) {
+                error_log('PHPFileMan: não foi possível remover o arquivo após falha na substituição da faixa.');
+            }
+            throw $error;
+        }
+    }
+
     public function importYoutube(FileManager $files,int $user,string $folder,mixed $entries): array
     {
         if (!is_array($entries) || !array_is_list($entries) || !$entries || count($entries)>150) {

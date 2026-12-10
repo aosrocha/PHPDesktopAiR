@@ -731,7 +731,7 @@ Use `gcd(12;18)`, `lcm(12;18)`, `ncr(5;2)` ou `npr(5;2)` no visor.
 aceita inteiros sem sinal de 8, 16, 32 ou 64 bits em bases 2, 8, 10 e 16
 e oferece AND, OR, XOR, NOT e deslocamentos lógicos.
 
-Em **Painel de Controle → Administração → Opções do Karaokê**, selecione a
+Em **Painel de Controle → Configuração de aplicativos → Opções do Karaokê**, selecione a
 pasta virtual local de músicas e, opcionalmente, outra para as imagens. Os
 arquivos ficam diretamente nas pastas selecionadas. Na classificação do
 local, permita o aplicativo Karaokê e as extensões `kar, mid, midi, mk1, st3, mp4` usadas.
@@ -822,6 +822,21 @@ O servidor procura um MP4 com áudio e vídeo próximo de 480p, limitado a
 é de 128 MiB e 180 segundos de transferência. Playlists podem ser
 consultadas em lote, e o download local é feito uma faixa por vez.
 
+Em **Painel de Controle → Configuração de aplicativos → Opções do
+Karaokê**, informe o **Site de download** com o marcador `{%video%}` onde
+o endereço do vídeo deve entrar. A lista de músicas abre esse site em
+nova aba. Use o botão de substituição para enviar um arquivo autorizado
+e converter a faixa vinculada em local. O código, os metadados e a posição
+na fila são preservados.
+
+Para compartilhar uma configuração de yt-dlp entre plataformas, use
+`yt_dlp_path_windows` (por exemplo, `C:/ferramentas/yt-dlp.exe`) e
+`yt_dlp_path_unix` (por exemplo, `/usr/local/bin/yt-dlp`). O
+`yt_dlp_path` continua sendo o padrão comum. O processo PHP precisa
+executar esses arquivos. Se o YouTube exigir o runtime JavaScript,
+instale o Deno e informe `deno_path`, com a opção das variantes
+`deno_path_windows` e `deno_path_unix`.
+
 ### Fila, pontuação e controle da reprodução
 
 Digite os seis algarismos do código e pressione **Enter** em qualquer ponto
@@ -832,7 +847,7 @@ abrir a fila completa. Pressione a mesma tecla novamente para fechar a
 janela correspondente. Os próximos quatro códigos aparecem em amarelo
 no canto superior direito do palco, inclusive em tela cheia.
 
-Em **Painel de Controle → Administração → Opções do Karaokê**, configure
+Em **Painel de Controle → Configuração de aplicativos → Opções do Karaokê**, configure
 a espera da fila vazia, a dificuldade inicial e a pontuação aleatória.
 A sessão pode ajustar a dificuldade com **,** ou **<** para diminuir e
 **.** ou **>** para aumentar. A fila dura enquanto a janela do Karaokê

@@ -1,8 +1,13 @@
 'use strict';
 
-async function openKaraokeSettings() {
-  const {settings}=await api('karaokeSettings');
-  openModal('Opções do Karaokê',`
+async function renderKaraokeSettings(host) {
+  host.textContent='Carregando opções…';
+  let settings;
+  try { ({settings}=await api('karaokeSettings')); }
+  catch (error) { host.textContent=error.message; return; }
+  if (!host.isConnected) return;
+  host.className='admin-card admin-group-editor';
+  host.innerHTML=`<form class="karaoke-admin-form">
     <p>Escolha um local ou uma subpasta. Para aparecer na lista, o local e o aplicativo Karaokê precisam estar permitidos no mesmo grupo em Painel de Controle → Grupos.</p>
     <div class="karaoke-folders">
       <fieldset data-karaoke-folder="songs"><legend>Pasta de músicas</legend></fieldset>
@@ -14,30 +19,42 @@ async function openKaraokeSettings() {
       <small>Use 0 para manter os controles visíveis.</small>
       <label>Dificuldade inicial <select data-karaoke-difficulty></select></label>
       <label><input type="checkbox" data-karaoke-scoring> Mostrar pontuação aleatória</label>
-    </fieldset>`, async ()=>{
-    if (!wait.reportValidity() || !controlsDelay.reportValidity()) return true;
+    </fieldset>
+    <fieldset class="karaoke-preferences"><legend>Biblioteca local</legend>
+      <label>Site de download <input data-karaoke-download-site type="text" maxlength="2048" placeholder="https://exemplo.com/?url={%video%}"></label>
+      <small>Use {%video%} onde deve entrar o link do YouTube. Deixe vazio para ocultar o atalho.</small>
+    </fieldset>
+    <div class="admin-group-actions"><button type="submit" class="btn primary">Salvar</button></div>
+    </form>`;
+  const form=host.querySelector('form'), submit=form.querySelector('[type=submit]');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if (submit.disabled || !form.reportValidity()) return;
+    submit.disabled=true;
     settings.waitMinutes=Number(wait.value);
     settings.controlsHideSeconds=Number(controlsDelay.value);
     settings.difficulty=Number(difficulty.value);
     settings.scoreEnabled=scoring.checked;
+    settings.downloadSite=downloadSite.value.trim();
     try {
       await api('karaokeSettings',{method:'POST',data:settings});
       toast('Opções do Karaokê salvas.');
     } catch (error) {
       toast(error.message,true);
-      return true;
-    }
-  },'Salvar');
-  const wait=document.querySelector('[data-karaoke-wait]');
-  const controlsDelay=document.querySelector('[data-karaoke-controls-delay]');
-  const difficulty=document.querySelector('[data-karaoke-difficulty]');
-  const scoring=document.querySelector('[data-karaoke-scoring]');
+    } finally { submit.disabled=false; }
+  };
+  const wait=form.querySelector('[data-karaoke-wait]');
+  const controlsDelay=form.querySelector('[data-karaoke-controls-delay]');
+  const difficulty=form.querySelector('[data-karaoke-difficulty]');
+  const scoring=form.querySelector('[data-karaoke-scoring]');
+  const downloadSite=form.querySelector('[data-karaoke-download-site]');
+  downloadSite.value=settings.downloadSite || '';
   wait.value=settings.waitMinutes ?? 5;
   controlsDelay.value=settings.controlsHideSeconds ?? 5;
   difficulty.replaceChildren(...karaokeDifficultyLabels.map((label,i)=>new Option(label,i+1)));
   difficulty.value=settings.difficulty ?? 3;
   scoring.checked=settings.scoreEnabled ?? false;
-  for (const group of document.querySelectorAll('[data-karaoke-folder]')) {
+  for (const group of form.querySelectorAll('[data-karaoke-folder]')) {
     const kind=group.dataset.karaokeFolder;
     group.insertAdjacentHTML('beforeend',`
       <output aria-live="polite"></output><div class="karaoke-folder-actions">
@@ -192,6 +209,33 @@ function karaokeScoreStyle(score) {
   return ['rain','☂','Uma noite de chuva no palco'];
 }
 
+function karaokeDownloadLink(template,videoId) {
+  if (!template?.includes('{%video%}') || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  try {
+    const url=new URL(template.replaceAll('{%video%}',encodeURIComponent('https://www.youtube.com/watch?v='+videoId)));
+    return ['http:','https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+function openKaraokeReplacement(source,onReplaced) {
+  openModal('Substituir link por arquivo local',`
+    <form data-karaoke-replacement>
+      <p>O código e os dados da música serão preservados.</p>
+      <label>Arquivo local <input type="file" name="file" accept=".kar,.mid,.midi,.mk1,.st3,.mp4" required></label>
+    </form>`,async ()=>{
+    if (!form.reportValidity() || submit.disabled) return true;
+    submit.disabled=true;
+    try {
+      const data=new FormData(form);
+      data.append('source',source);
+      const {name}=await api('karaokeYoutubeReplace',{method:'POST',formData:data});
+      toast('Faixa substituída pelo arquivo local.');
+      onReplaced(name);
+    } finally { submit.disabled=false; }
+  },'Substituir');
+  const form=document.querySelector('[data-karaoke-replacement]'), submit=document.querySelector('#modalOk');
+}
+
 function karaokeSourceIcon(entry) {
   const icon=document.createElement('span');
   const youtube=Boolean(entry.videoId);
@@ -320,6 +364,7 @@ function openKaraoke() {
     const whole=Math.floor(seconds);
     return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
   };
+  let downloadSite='';
   const trackLabel=name=>Object.hasOwn(catalog,name)?catalog[name].artist+' — '+catalog[name].title:name;
   function paintDialog() {
     if (!dialog.open) return;
@@ -333,7 +378,44 @@ function openKaraoke() {
       const item=document.createElement('li'), code=document.createElement('strong'), label=document.createElement('span');
       code.textContent=entry.code;
       label.textContent=trackLabel(entry.name);
-      item.append(code,karaokeSourceIcon(entry),label);
+      const source=document.createElement('span');
+      source.className='karaoke-source-actions';
+      source.append(karaokeSourceIcon(entry));
+      if (!isQueue && entry.videoId) {
+        const url=karaokeDownloadLink(downloadSite,entry.videoId);
+        if (url) {
+          const link=document.createElement('a');
+          link.className='btn';
+          link.href=url;
+          link.target='_blank';
+          link.rel='noopener noreferrer';
+          link.title='Abrir site de download';
+          link.setAttribute('aria-label',link.title+' para '+entry.code);
+          link.textContent='↗';
+          source.append(link);
+        }
+        const replace=document.createElement('button');
+        replace.type='button';
+        replace.className='btn';
+        replace.title='Substituir por arquivo local';
+        replace.setAttribute('aria-label',replace.title+' para '+entry.code);
+        replace.textContent='⇧';
+        replace.onclick=async ()=>{
+          dialog.close();
+          if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
+          openKaraokeReplacement(entry.name,async name=>{
+            if (closed) return;
+            for (const pending of queue) {
+              if (pending===activeEntry || pending.name!==entry.name) continue;
+              pending.name=name;
+              delete pending.videoId;
+            }
+            await library();
+          });
+        };
+        source.append(replace);
+      }
+      item.append(code,source,label);
       if (isQueue && entry===activeEntry) {
         item.setAttribute('aria-current','true');
         const current=document.createElement('small');
@@ -534,6 +616,7 @@ function openKaraoke() {
       });
       songs=local.concat(linked).sort((a,b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name,'pt-BR'));
       images=data.images;
+      downloadSite=data.downloadSite || '';
       waitMinutes=data.playback?.waitMinutes ?? 5;
       controlsHideSeconds=data.playback?.controlsHideSeconds ?? 5;
       if (document.fullscreenElement===player) revealControls();
@@ -1056,7 +1139,4 @@ function openKaraoke() {
 
 document.querySelector('[data-open-karaoke]').onclick=()=>{
   try { openKaraoke(); } catch (error) { toast(error.message,true); }
-};
-document.querySelector('#btnKaraokeSettings').onclick=()=>{
-  openKaraokeSettings().catch(error=>toast(error.message,true));
 };

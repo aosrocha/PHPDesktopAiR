@@ -2639,7 +2639,9 @@ function openControlPanel(page = 'overview') {
       pages.users = {title:'Usuários',icon:'♙'};
       pages.locations = {title:'Locais',icon:'▤'};
       pages.groups = {title:'Grupos',icon:'♟'};
-      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings','btnKaraokeSettings']};
+      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
+      pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
+      pages.karaokeSettings = {title:'Opções do Karaokê',icon:'♫',parent:'appSettings'};
     }
     const nav = panel.querySelector('nav');
     const main = panel.querySelector('main');
@@ -2661,7 +2663,7 @@ function openControlPanel(page = 'overview') {
       if (!Object.hasOwn(pages,id)) id = 'overview';
       const pageInfo = pages[id];
       for (const button of nav.querySelectorAll('button')) {
-        if (button.dataset.adminPage === id) button.setAttribute('aria-current','page');
+        if (button.dataset.adminPage === (pageInfo.parent || id)) button.setAttribute('aria-current','page');
         else button.removeAttribute('aria-current');
       }
       const title = document.createElement('h1');
@@ -2669,6 +2671,21 @@ function openControlPanel(page = 'overview') {
       const body = document.createElement('div');
       main.replaceChildren(title,body);
       main.scrollTop = 0;
+      if (id === 'appSettings') {
+        body.className='admin-shortcuts';
+        body.append(shortcut(pages.karaokeSettings.title,pages.karaokeSettings.icon,()=>navigateAdmin('karaokeSettings')));
+        return;
+      }
+      if (id === 'karaokeSettings') {
+        const back=document.createElement('button');
+        back.type='button';
+        back.className='btn admin-back';
+        back.textContent='← Voltar';
+        back.onclick=()=>navigateAdmin('appSettings');
+        main.insertBefore(back,title);
+        renderKaraokeSettings(body);
+        return;
+      }
       if (id === 'groups') {
         renderAdminGroups(body);
         return;
@@ -2684,7 +2701,7 @@ function openControlPanel(page = 'overview') {
       body.className = 'admin-shortcuts';
       if (id === 'overview') {
         for (const [target,item] of Object.entries(pages)) {
-          if (target !== 'overview') body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
+          if (target !== 'overview' && !item.parent) body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
         }
       } else {
         for (const buttonId of pageInfo.buttons) {
@@ -2698,6 +2715,7 @@ function openControlPanel(page = 'overview') {
       }
     }
     for (const [id,item] of Object.entries(pages)) {
+      if (item.parent) continue;
       const button = shortcut(item.title,item.icon,() => navigateAdmin(id));
       button.dataset.adminPage = id;
       nav.append(button);

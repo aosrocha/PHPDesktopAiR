@@ -54,6 +54,24 @@ final class KaraokeLibrary
         return ['folders'=>$folders,'unavailable'=>$unavailable];
     }
 
+    public static function downloadSite(mixed $value): string
+    {
+        if (!is_string($value) || strlen($value)>2048) {
+            throw new FileManagerException('Informe um endereço válido para o site de download.',400);
+        }
+        $value=trim($value);
+        if ($value==='') return '';
+        $probe=str_replace('{%video%}','pfm-video-placeholder',$value);
+        $url=parse_url($probe);
+        if ($probe===$value || $url===false || preg_match('/[\x00-\x20\x7f]/',$value) ||
+            str_contains($value,chr(92)) || !in_array(strtolower($url['scheme'] ?? ''),['http','https'],true) ||
+            empty($url['host']) || str_contains($url['host'],'pfm-video-placeholder') ||
+            isset($url['user']) || isset($url['pass']) || !filter_var($probe,FILTER_VALIDATE_URL)) {
+            throw new FileManagerException('Use um endereço HTTP ou HTTPS com {%video%} no caminho ou nos parâmetros.',400);
+        }
+        return $value;
+    }
+
     public static function settings(FileManager $files, int $user, array $data): array
     {
         $settings = [];
