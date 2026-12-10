@@ -241,7 +241,7 @@ try {
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
                 $settings = $desktop->karaokeSettings();
             } else {
-                $fm->useApplication('karaoke');
+                $fm->selectKaraokeFolders();
                 $settings = KaraokeLibrary::settings($fm,$userId,adminJson());
                 $desktop->saveKaraokeSettings($settings);
             }
@@ -251,7 +251,7 @@ try {
 
         case 'karaokeFolders': {
             needAdmin();
-            $fm->useApplication('karaoke');
+            $fm->selectKaraokeFolders();
             $path = (string)($_GET['path'] ?? '');
             $folders = [];
             if ($path === '') {
@@ -949,6 +949,32 @@ try {
             $fm->saveFolderRecipients($data['path'], $userId, array_unique($recipients),
                 $groups === null ? null : array_unique($groups));
             echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'accessRules': {
+            needAdmin();
+            $read = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET';
+            $data = $read ? $_GET : jsonPost();
+            $id = filter_var($data['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            $subject = $data['subject'] ?? '';
+            if (!$id || !in_array($subject,['group','user'],true) ||
+                ($subject==='group' && !in_array($id,array_column($fm->accessDirectory()->groups(),'id'),true)) ||
+                ($subject==='user' && $auth->activeIdentity($id)===null)) {
+                throw new FileManagerException('Grupo ou usuário ativo não encontrado.',404);
+            }
+            $db = Database::connect($DB);
+            $desktop = new DesktopSettings($db);
+            $rules = new AccessRules($db);
+            $locations = $fm->permissionLocations();
+            if (!$read) {
+                if (!is_array($data['rules'] ?? null)) throw new FileManagerException('Permissões inválidas.',400);
+                $rules->save($subject,$id,$data['rules'],array_column($locations,'id'));
+            }
+            $configured = $rules->configured($subject,$id);
+            if ($subject==='user') $configured['app'] += array_fill_keys($desktop->legacyBlocked($id),'deny');
+            echo json_encode(['ok'=>true,'apps'=>DesktopSettings::APPS,'locations'=>$locations,
+                'rules'=>$configured,'blocked'=>$desktop->blocked($userId)],JSON_THROW_ON_ERROR);
             break;
         }
 

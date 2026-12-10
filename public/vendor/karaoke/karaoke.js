@@ -3,7 +3,7 @@
 async function openKaraokeSettings() {
   const {settings}=await api('karaokeSettings');
   openModal('Pastas do Karaokê',`
-    <p>Selecione os locais virtuais usados pelo aplicativo. Cada pessoa precisa ter acesso às pastas que vai usar.</p>
+    <p>Escolha um local ou uma subpasta. Para aparecer na lista, o local e o aplicativo Karaokê precisam estar permitidos no mesmo grupo em Painel de Controle → Grupos.</p>
     <div class="karaoke-folders">
       <fieldset data-karaoke-folder="songs"><legend>Músicas MIDI e KAR</legend></fieldset>
       <fieldset data-karaoke-folder="images"><legend>Imagens de fundo (opcional)</legend></fieldset>
@@ -40,7 +40,7 @@ async function openKaraokeSettings() {
         path=next;
         select.replaceChildren(new Option(folders.length?'Abrir pasta…':'Sem subpastas',''));
         for (const folder of folders) select.add(new Option(folder.name,folder.path));
-        current.textContent=path || 'Raiz virtual';
+        current.textContent=path || (folders.length ? 'Raiz virtual' : 'Nenhum local autorizado para o Karaokê.');
         use.disabled=!path;
         up.disabled=!path;
         select.disabled=!folders.length;

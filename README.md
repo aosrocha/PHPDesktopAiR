@@ -743,6 +743,29 @@ letra embutida. O player aceita MIDI tipo 0 e 1 com pulsos por semínima. As
 imagens JPG, PNG, WebP, GIF e AVIF alternam a cada 10 segundos. Sem imagens,
 o palco usa o fundo padrão. Sem letra, o arquivo toca como instrumental.
 
+### Permissões e pastas do Karaokê
+
+Em **Painel de Controle → Grupos**, edite as permissões do grupo. Em
+**Usuários → Ações → Permissões**, configure exceções individuais para
+aplicativos e locais administrados. **Bloquear** prevalece sobre
+**Permitir**, mesmo quando as regras vêm de usuários e grupos diferentes.
+Com as duas caixas vazias, o acesso é herdado. Sem regras efetivas, os
+aplicativos continuam disponíveis, os locais gerais conservam seu acesso
+padrão e os locais restritos exigem permissão. A configuração RO/RW segue
+o modo definido no cadastro do local.
+
+Para disponibilizar um local em **Pastas do Karaokê**, marque **Permitir**
+para o aplicativo e para o local no mesmo grupo. O administrador pode
+navegar nas subpastas dos locais liberados. A biblioteca usa as duas
+pastas configuradas e verifica, ao listar e reproduzir, se o usuário
+pertence a um grupo que habilita o Karaokê e o local, aplicando bloqueios
+individuais e herdados.
+
+A Calculadora mostra as etapas no painel **Passo a passo**. As ferramentas
+de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
+O solver cúbico aproxima as raízes reais. O botão **Fatorar** abre a
+decomposição em números primos.
+
 ## Próximos passos
 
 ### E-mail e Contatos

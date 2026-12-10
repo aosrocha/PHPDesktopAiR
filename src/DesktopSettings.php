@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/AccessRules.php';
+
 final class DesktopSettings
 {
     public const APPS = [
@@ -70,9 +72,15 @@ final class DesktopSettings
         $this->save(0,'karaoke',$settings);
     }
 
-    public function blocked(int $user): array
+    public function legacyBlocked(int $user): array
     {
         return array_values(array_intersect($this->load($user,'blocked'),array_keys(self::APPS)));
+    }
+
+    public function blocked(int $user): array
+    {
+        $decisions = (new AccessRules($this->db))->effective($user,'app');
+        return array_values(array_unique(array_merge($this->legacyBlocked($user),array_keys($decisions,'deny',true))));
     }
 
     public function requireAccess(int $user, string $app): void

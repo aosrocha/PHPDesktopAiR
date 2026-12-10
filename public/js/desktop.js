@@ -143,23 +143,18 @@ async function openDesktopAppearance() {
 
 async function openDesktopPermissions(user) {
   try {
-    const { apps, blocked, own } = await fetchJson('?action=desktopPermissions&id=' + encodeURIComponent(user.id));
-    const checkboxes = Object.entries(apps).map(([key,label]) =>
-      '<label><input type="checkbox" name="desktopPermission" value="' + esc(key) + '"' +
-      (!blocked.includes(key) ? ' checked' : '') + '> ' + esc(label) + '</label>').join('');
-    openModal('Aplicativos de ' + user.username, checkboxes, async () => {
-      const submit = $('#modalOk');
-      submit.disabled = true;
+    const data=await fetchJson('?action=accessRules&subject=user&id='+user.id);
+    openModal('Permissões de '+user.username,'<div data-user-matrix>'+permissionGrid(data)+'</div>',async ()=>{
+      const submit=$('#modalOk');
+      submit.disabled=true;
       try {
-        const denied = [...$('#modalBody').querySelectorAll('input[name="desktopPermission"]:not(:checked)')]
-          .map(field => field.value);
-        const result = await api('desktopPermissions', { method:'POST', data:{ id:user.id,blocked:denied } });
-        if (own) setDesktopPermissions(result.blocked);
-        toast('Acessos atualizados.');
-      } finally {
-        submit.disabled = false;
-      }
-    }, 'Salvar acessos');
+        const {blocked}=await api('accessRules',{method:'POST',data:{subject:'user',id:user.id,rules:collect()}});
+        setDesktopPermissions(blocked);
+        if (appAvailable('files')) await refreshAll();
+        toast('Permissões atualizadas.');
+      } finally { submit.disabled=false; }
+    },'Salvar permissões');
+    const collect=bindPermissionGrid($('[data-user-matrix]'));
   } catch (error) {
     toast(error.message,true);
   }

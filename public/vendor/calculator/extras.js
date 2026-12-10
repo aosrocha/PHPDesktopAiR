@@ -1,14 +1,21 @@
 'use strict';
 
-function calculatorIntegerFunction(name, a, b) {
+function calculatorIntegerFunction(name, a, b, steps = []) {
   if (![a,b].every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error('Use dois inteiros não negativos.');
   if (name === 'gcd' || name === 'lcm') {
     let x = a, y = b;
-    while (y) [x,y] = [y,x%y];
+    while (y) {
+      steps.push(x+' = '+Math.floor(x/y)+' × '+y+' + '+x%y);
+      [x,y] = [y,x%y];
+    }
+    steps.push('O último divisor antes do resto zero dá MDC = '+x+'.');
+    if (name==='lcm') steps.push(x?'MMC = ('+a+' ÷ '+x+') × '+b+'.':'MMC = 0, pois os dois valores são zero.');
     return name === 'gcd' ? x : x ? a/x*b : 0;
   }
   if (b > a || a > 170) throw new Error('Use 0 ≤ r ≤ n ≤ 170.');
   const count = name === 'ncr' ? Math.min(b,a-b) : b;
+  steps.push(name === 'ncr' ? 'Combine sem ordem pela fórmula n! ÷ (r! × (n−r)!).' : 'Conte arranjos ordenados pela fórmula n! ÷ (n−r)!.');
+  steps.push(name==='ncr' ? a+'! ÷ ('+b+'! × '+(a-b)+'!)' : a+'! ÷ '+(a-b)+'!');
   let result = 1;
   for (let i=1; i<=count; i++) result *= (a-i+1)/(name === 'ncr' ? i : 1);
   return result <= Number.MAX_SAFE_INTEGER ? Math.round(result) : result;

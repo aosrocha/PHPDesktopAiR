@@ -130,3 +130,24 @@
 }
 #modalBody #locationTypeExtensions { display: block; min-height: 4.3rem; resize: vertical; font-family: inherit; }
 .folder-icon-symbol { display: grid; place-items: center; font-size: .7rem; line-height: 1; }
+.admin-group-editor { margin-top:.9rem; padding:1rem; }
+.admin-group-editor h2 { margin:0 0 .65rem; font-size:1.1rem; }
+.admin-group-editor form > label { display:grid; gap:.35rem; max-width:28rem; }
+.admin-group-editor form > label input { padding:.45rem; border:1px solid var(--border); border-radius:.4rem; }
+.admin-group-actions { display:flex; gap:.5rem; padding-top:.75rem; }
+.admin-rules { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:.75rem; }
+.admin-rule-table { border:1px solid var(--border); border-radius:.5rem; min-width:0; }
+.admin-rule-table h3 { margin:0; padding:.6rem; font-size:.95rem; }
+.admin-rule-table .admin-table th,.admin-rule-table .admin-table td { padding:.4rem; }
+.admin-rule-table th:nth-child(n+2),.admin-rule-table td { text-align:center; }
+.admin-rule-table label { display:inline-grid; padding:.25rem; place-items:center; cursor:pointer; }
+
+.admin-rule-table .admin-table { min-width:0; }
+@media(max-width:650px) {
+  .admin-rule-table .admin-table { display:table; }
+  .admin-rule-table .admin-table thead { position:static; width:auto; height:auto; clip:auto; clip-path:none; overflow:visible; }
+  .admin-rule-table .admin-table tbody { display:table-row-group; }
+  .admin-rule-table .admin-table tbody tr { display:table-row; }
+}
+
+#appView:has(.admin-window:not([hidden])) #modal .modal-box:has([data-user-matrix]) { width:min(53rem,92vw); }

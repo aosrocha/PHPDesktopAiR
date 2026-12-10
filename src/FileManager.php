@@ -29,6 +29,22 @@ class FileManager
     private ?LocationTypes $locationTypes = null;
     private ?array $typeBindings = null;
     private ?string $application = null;
+    private bool $selectingKaraokeFolders = false;
+
+    public function selectKaraokeFolders(): void
+    {
+        $this->useApplication('karaoke');
+        $this->selectingKaraokeFolders = true;
+    }
+
+    public function permissionLocations(): array
+    {
+        $items = [];
+        foreach ($this->getLocations() as $loc) {
+            if ($loc->isSupported() && !str_starts_with($loc->id,'pessoal-')) $items[] = ['id'=>$loc->id,'name'=>$loc->name,'access'=>$loc->access];
+        }
+        return $items;
+    }
 
     public function useApplication(string $app): void
     {
@@ -719,11 +735,20 @@ class FileManager
         $deleted = UserStatus::deletedIds($this->db());
         if (isset($deleted[$userId])) return $out;
         $scopes = $this->accessDirectory()->locationScopes($userId);
+        $rules = new AccessRules($this->db());
+        $decisions = $userId === null || $this->selectingKaraokeFolders ? [] : $rules->effective($userId,'location');
+        $karaoke = $this->application === 'karaoke' ? $rules->karaokeRoots($this->selectingKaraokeFolders ? null : $userId) : null;
         foreach ($this->getLocations() as $loc) {
             $this->classify($loc);
             if (!$loc->isSupported() || !$loc->allowsApplication($this->application) || isset($deleted[$loc->userID])) continue;
-            if (isset($scopes[$loc->id])) {
-                if ($userId !== null && $scopes[$loc->id] && $loc->isSystemFolder()) {
+            $decision = $decisions[$loc->id] ?? null;
+            if ($decision === 'deny') continue;
+            if ($karaoke !== null && !isset($karaoke[$loc->id])) continue;
+            if ($this->selectingKaraokeFolders || isset($scopes[$loc->id]) || $karaoke !== null ||
+                ($decision === 'allow' && $loc->isSystemFolder())) {
+                if (!$loc->isSystemFolder()) continue;
+                $hasGrant = $decision === 'allow' || !empty($scopes[$loc->id]);
+                if ($this->selectingKaraokeFolders || ($userId !== null && $hasGrant)) {
                     $restricted = clone $loc;
                     $restricted->groupScoped = true;
                     $out[$loc->id] = $restricted;
@@ -747,7 +772,7 @@ class FileManager
                 $out[$loc->id] = $recipientLocation;
             }
         }
-        return $userId === null ? $out : $out + array_filter($this->receivedFolders($userId),
+        return $userId === null || $karaoke !== null ? $out : $out + array_filter($this->receivedFolders($userId),
             fn(FileLocation $location): bool => $location->allowsApplication($this->application));
     }
 

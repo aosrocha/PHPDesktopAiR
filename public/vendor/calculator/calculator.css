@@ -33,3 +33,16 @@
 .calculator-tools form > :is(canvas,.calculator-wide) { grid-column: 1/-1; }
 .calculator-tools canvas { width: 100%; height: auto; border: 1px solid var(--border); border-radius: .45rem; }
 .calculator-tools [hidden] { display: none; }
+.calculator-main { grid-template-columns:minmax(12rem,1fr) minmax(0,1.4fr) minmax(0,1.2fr); }
+.calculator-card.calculator-steps { grid-template-columns: minmax(0,1fr); }
+.calculator-steps h2,.calculator-steps p,.calculator-steps ol { margin:0; font-size:.9rem; }
+.calculator-steps ol { padding-inline-start:1.35rem; overflow-wrap:anywhere; }
+.calculator-steps li + li { margin-top:.4rem; }
+@media (max-width: 960px) {
+  .calculator-main { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .calculator-steps { grid-column: 1/-1; grid-row:2; }
+}
+@media (max-width: 620px) {
+  .calculator-main { grid-template-columns:minmax(0,1fr); }
+  .calculator-steps { grid-column:auto; grid-row:3; }
+}

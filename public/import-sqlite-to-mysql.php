@@ -68,7 +68,8 @@ $labels = [
     'access_groups' => 'Grupos',
     'access_group_users' => 'Usuários por grupo',
     'group_locations' => 'Locais restritos a grupos',
-    'access_group_locations' => 'Permissões de grupos',
+    'access_group_locations' => 'Permissões de grupos anteriores',
+    'access_rules' => 'Permissões de usuários e grupos',
     'folder_group_recipients' => 'Pastas compartilhadas com grupos',
     'media_shares' => 'Links públicos de mídia',
 ];
@@ -92,7 +93,7 @@ $labels = [
       <p role="status">Importação concluída.</p>
       <ul>
         <?php foreach ($totals as $table => $count): ?>
-          <li><?= $labels[$table] ?>: <?= $count ?></li>
+          <li><?= htmlspecialchars($labels[$table] ?? $table, ENT_QUOTES, 'UTF-8') ?>: <?= $count ?></li>
         <?php endforeach; ?>
       </ul>
       <p>Use o modo <code>auto</code> ou <code>mysql</code> e entre novamente.</p>

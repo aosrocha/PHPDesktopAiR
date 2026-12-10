@@ -58,10 +58,10 @@ function calculatorStatistics(values) {
     sample:count > 1 ? Math.sqrt(squares/(count-1)) : null};
 }
 
-function setupCalculatorTools(host, degrees, expression) {
+function setupCalculatorTools(host, degrees, expression, showSteps) {
   host.innerHTML = '<h2>Ferramentas</h2><label>Ferramenta <select data-tool>' +
     '<option value="currency">Conversor de moedas</option><option value="units">Conversor de unidades</option>' +
-    '<option value="electrical">Elétrica</option><option value="quadratic">Equação de 2º grau</option>' +
+    '<option value="electrical">Elétrica</option><option value="linear">Equação de 1º grau</option><option value="quadratic">Equação de 2º grau</option><option value="cubic">Equação de 3º grau</option><option value="biquadratic">Equação biquadrada</option><option value="factor">Fatoração em números primos</option>' +
     '<option value="stats">Estatística e histograma</option><option value="graph">Gráfico de função</option><option value="dates">Cálculo de datas</option><option value="bits">Programador</option></select></label><form data-tool-form></form>';
   const selector = host.querySelector('[data-tool]');
   const form = host.querySelector('form');
@@ -81,6 +81,10 @@ function setupCalculatorTools(host, degrees, expression) {
       currency:field('value','Valor')+select('from','De')+select('to','Para'),
       units:select('category','Grandeza')+field('value','Valor')+select('from','De')+select('to','Para'),
       electrical:select('target','Calcular')+field('first','Primeiro valor')+field('second','Segundo valor'),
+      factor:field('value','Inteiro positivo'),
+      linear:'<p>ax + b = 0</p>'+field('a','a')+field('b','b'),
+      cubic:'<p>ax³ + bx² + cx + d = 0</p>'+field('a','a')+field('b','b')+field('c','c')+field('d','d'),
+      biquadratic:'<p>ax⁴ + bx² + c = 0</p>'+field('a','a')+field('b','b')+field('c','c'),
       quadratic:'<p>ax² + bx + c = 0</p>'+field('a','a')+field('b','b')+field('c','c'),
       graph:'<label class="calculator-wide">f(x) <input required name="fn" maxlength="240" placeholder="x^2-4"></label>'+
         field('min','X mínimo')+field('max','X máximo')+
@@ -146,10 +150,11 @@ function setupCalculatorTools(host, degrees, expression) {
       update();
     }
   }
-  selector.onchange=render;
+  selector.onchange=()=>{ render(); showSteps([]); };
   form.onsubmit=async event => {
     event.preventDefault();
     const kind=selector.value;
+    showSteps([]);
     const result=form.querySelector('output');
     const submit=form.querySelector('button');
     const value=name=>form.elements[name].value;
@@ -195,15 +200,19 @@ function setupCalculatorTools(host, degrees, expression) {
         const bits=calculatorBits(value('first'),value('second'),Number(value('radix')),Number(value('width')),value('operation'));
         result.textContent='BIN '+bits.toString(2).padStart(Number(value('width')),'0')+
           '\nOCT '+bits.toString(8)+'\nDEC '+bits.toString(10)+'\nHEX '+bits.toString(16).toUpperCase();
-      } else if (kind==='quadratic') {
-        const a=number('a'), b=number('b'), c=number('c');
-        const solution=solveCalculatorQuadratic(a,b,c);
-        result.textContent='Δ = '+format(solution.delta)+'\n'+(solution.roots ?
-          solution.roots.map((root,index)=>'x'+(index+1)+' = '+format(root)).join('\n') :
-          'x = '+format(solution.real)+' ± '+format(solution.imaginary)+'i');
-        const center=-b/(2*a);
-        const span=Math.max(5,...(solution.roots || []).map(root=>Math.abs(root-center)*1.25));
-        if (Number.isFinite(center+span) && center+span>center-span) plot(x=>(a*x+b)*x+c,center-span,center+span,'Gráfico da parábola');
+      } else if (kind==='factor') {
+        const steps=[];
+        const integer=number('value');
+        result.textContent=integer+' = '+calculatorPrimeFactors(integer,steps);
+        showSteps([...steps,result.textContent]);
+      } else if (['linear','quadratic','cubic','biquadratic'].includes(kind)) {
+        const coefficients=['a','b','c','d'].filter(key=>form.elements[key]).map(number);
+        const solution=calculatorPolynomial(kind,coefficients);
+        result.textContent=solution.result;
+        showSteps(solution.steps);
+        if (Number.isFinite(solution.max-solution.min) && solution.max>solution.min) {
+          plot(solution.evaluate,solution.min,solution.max,'Gráfico da equação');
+        }
       } else {
         const values=value('values').trim().split(/[;\s]+/).map(calculatorNumber);
         const stats=calculatorStatistics(values);
@@ -226,4 +235,11 @@ function setupCalculatorTools(host, degrees, expression) {
   };
   form.oninput=()=>{ form.querySelector('output').textContent=''; form.querySelector('canvas').hidden=true; };
   render();
+  return kind=>{
+    selector.value=kind;
+    selector.onchange();
+    const input=form.elements.value;
+    if (input && /^\d+$/.test(expression().trim())) input.value=expression().trim();
+    input?.focus();
+  };
 }

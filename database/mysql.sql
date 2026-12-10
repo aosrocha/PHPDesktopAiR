@@ -118,6 +118,15 @@ CREATE TABLE IF NOT EXISTS group_locations (
     location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS access_rules (
+    subject_type VARCHAR(8) NOT NULL,
+    subject_id BIGINT NOT NULL,
+    resource_type VARCHAR(8) NOT NULL,
+    resource_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    decision VARCHAR(8) NOT NULL,
+    PRIMARY KEY (subject_type, subject_id, resource_type, resource_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS access_group_locations (
     group_id BIGINT UNSIGNED NOT NULL,
     location_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

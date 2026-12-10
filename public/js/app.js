@@ -1589,7 +1589,7 @@ async function renderAdminUsers(host) {
         const self = user.username === account.username;
         const actions = user.deleted
           ? [['Reativar','state'],['Apagar pasta pessoal','purge','danger']]
-          : [['Editar cadastro','profile'],['Aplicativos','apps'],['Redefinir senha','reset'],['Alterar cota','quota'],
+          : [['Editar cadastro','profile'],['Permissões','apps'],['Redefinir senha','reset'],['Alterar cota','quota'],
             ...(self ? [] : [['Marcar como excluído','state','danger']])];
         return '<tr role="row"><td role="cell"><div class="admin-user"><span class="admin-avatar" aria-hidden="true">' +
           esc(accountInitials(identity,user.username)) + '</span><div><strong>' + esc(identity) + '</strong><small>' +
@@ -1751,65 +1751,116 @@ function openUserProfile(user, groups) {
   }, 'Salvar');
 }
 
-async function openGroupsManager() {
+function openGroupsManager() {
+  openControlPanel('groups');
+}
+
+function permissionGrid(data) {
+  const rows = (type, items) => items.map(([id,label]) => {
+    const decision=data.rules[type][id];
+    const box=(value,title)=>'<label><input type="checkbox" data-decision="'+value+'"'+
+      (decision===value?' checked':'')+' aria-label="'+esc(title+' — '+label)+'"></label>';
+    return '<tr data-rule="'+type+'" data-resource="'+esc(id)+'"><th scope="row">'+esc(label)+'</th><td>'+
+      box('allow','Permitir')+'</td><td>'+box('deny','Bloquear')+'</td></tr>';
+  }).join('');
+  const table=(title,body)=>'<section class="admin-rule-table"><h3>'+title+'</h3><div class="admin-table-wrap">'+
+    '<table class="admin-table"><thead><tr><th scope="col">Recurso</th><th scope="col">Permitir</th>'+
+    '<th scope="col">Bloquear</th></tr></thead><tbody>'+(body || '<tr><td colspan="3">Nenhum recurso cadastrado.</td></tr>')+
+    '</tbody></table></div></section>';
+  return '<p class="muted">Um bloqueio prevalece sobre qualquer permissão. Sem marcação, valem as regras herdadas ou o acesso padrão do recurso.</p>'+
+    '<div class="admin-rules">'+table('Aplicativos',rows('app',Object.entries(data.apps)))+
+    table('Locais',rows('location',data.locations.map(item=>[item.id,item.name+' · '+item.access])))+'</div>';
+}
+
+function bindPermissionGrid(host) {
+  host.onchange=event=>{
+    const box=event.target.closest('[data-decision]');
+    if (!box?.checked) return;
+    for (const other of box.closest('tr').querySelectorAll('[data-decision]')) {
+      if (other!==box) other.checked=false;
+    }
+  };
+  return ()=>{
+    const rules={app:Object.create(null),location:Object.create(null)};
+    for (const row of host.querySelectorAll('[data-rule]')) {
+      const box=row.querySelector('[data-decision]:checked');
+      if (box) rules[row.dataset.rule][row.dataset.resource]=box.dataset.decision;
+    }
+    return rules;
+  };
+}
+
+async function renderAdminGroups(host, selected = null) {
+  host.textContent='Carregando grupos…';
   try {
-    const { groups, locations, grants } = await api('accessGroups');
-    const rows = groups.map(group => `
-      <li>
-        <strong>${esc(group.name)}</strong>
-        <button class="btn link" data-group-edit="${group.id}">Editar nome</button>
-        <button class="btn link" data-group-locations="${group.id}">Locais</button>
-      </li>`).join('');
-    openModal('Grupos de acesso', `
-      ${rows ? `<ul class="admin-dialog-list">${rows}</ul>` : '<p>Nenhum grupo cadastrado.</p>'}
-      <label for="groupName">Nome do novo grupo</label>
-      <input id="groupName" type="text" required maxlength="100">
-    `, () => saveGroupName(null), 'Criar grupo');
-    for (const button of $('#modalBody').querySelectorAll('[data-group-edit]')) {
-      const group = groups.find(item => item.id === Number(button.dataset.groupEdit));
-      button.onclick = () => openModal('Editar grupo', `
-        <label for="groupName">Nome</label>
-        <input id="groupName" type="text" value="${esc(group.name)}" required maxlength="100">
-      `, () => saveGroupName(group.id), 'Salvar');
+    const {groups}=await api('accessGroups');
+    if (!host.isConnected) return;
+    host.innerHTML='<section class="admin-card"><header class="admin-card-head"><div><h2>Grupos de acesso</h2><p>'+
+      groups.length+' grupo(s)</p></div><button class="btn primary" type="button" data-new>＋ Novo grupo</button></header>'+
+      '<div class="admin-filters"><label>Buscar grupo<input type="search"></label></div>'+
+      '<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th scope="col">Grupo</th>'+
+      '<th scope="col">Ações</th></tr></thead><tbody></tbody></table></div></section><div data-group-editor></div>';
+    const tbody=host.querySelector('tbody'), search=host.querySelector('input'), editor=host.querySelector('[data-group-editor]');
+    let sequence=0;
+    function draw() {
+      const filter=search.value.trim().toLocaleLowerCase('pt-BR');
+      tbody.innerHTML=groups.filter(group=>group.name.toLocaleLowerCase('pt-BR').includes(filter)).map(group=>
+        '<tr><th scope="row">'+esc(group.name)+'</th><td><button type="button" class="btn" data-edit="'+group.id+
+        '">Editar grupo</button></td></tr>').join('') || '<tr><td colspan="2">Nenhum grupo encontrado.</td></tr>';
     }
-    for (const button of $('#modalBody').querySelectorAll('[data-group-locations]')) {
-      const group = groups.find(item => item.id === Number(button.dataset.groupLocations));
-      button.onclick = () => openGroupLocations(group, locations, grants);
+    async function edit(group) {
+      const ticket=++sequence;
+      editor.innerHTML='<section class="admin-card admin-group-editor"><h2>'+(group?'Editar grupo':'Novo grupo')+
+        '</h2><form><label>Nome<input required name="name" maxlength="100"></label><div data-rules></div>'+
+        '<div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button>'+
+        '<button type="button" class="btn" data-cancel>Cancelar</button></div></form></section>';
+      const form=editor.querySelector('form'), name=form.elements.name, btn=form.querySelector('[type=submit]');
+      const matrix=form.querySelector('[data-rules]');
+      name.value=group?.name || '';
+      editor.querySelector('[data-cancel]').onclick=()=>{ sequence++; editor.replaceChildren(); };
+      let collect;
+      if (group) {
+        btn.disabled=true;
+        matrix.textContent='Carregando permissões…';
+        try {
+          const data=await fetchJson('?action=accessRules&subject=group&id='+group.id);
+          if (!host.isConnected || ticket!==sequence) return;
+          matrix.innerHTML=permissionGrid(data);
+          collect=bindPermissionGrid(matrix);
+          btn.disabled=false;
+        } catch (error) { matrix.textContent=error.message; }
+      }
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        if (btn.disabled) return;
+        btn.disabled=true;
+        try {
+          const value=name.value.trim();
+          if (!group || value!==group.name) await api('saveAccessGroup',{method:'POST',data:{id:group?.id || null,name:value}});
+          if (group) {
+            const {blocked}=await api('accessRules',{method:'POST',data:{subject:'group',id:group.id,rules:collect()}});
+            setDesktopPermissions(blocked);
+            if (appAvailable('files')) await refreshAll();
+          }
+          toast('Grupo salvo.');
+          if (host.isConnected) await renderAdminGroups(host,group?.id);
+        } catch (error) { toast(error.message,true); }
+        finally { btn.disabled=false; }
+      };
+      name.focus();
     }
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-async function saveGroupName(id) {
-  const input = $('#groupName');
-  if (!input.reportValidity()) return true;
-  await api('saveAccessGroup', { method: 'POST', data: { id, name: input.value } });
-  toast('Grupo salvo.');
-  await openGroupsManager();
-  return true;
-}
-
-function openGroupLocations(group, locations, grants) {
-  const selected = new Set(grants.filter(grant => Number(grant.group_id) === group.id)
-    .map(grant => grant.location_id));
-  const options = locations.map(location => `
-    <label><input type="checkbox" data-group-location value="${esc(location.id)}"
-      ${selected.has(location.id) ? 'checked' : ''}>
-      ${esc(location.name)} · ${esc(location.access)}
-    </label>`).join('');
-  openModal(`Locais de ${group.name}`, `
-    <p>Selecionar um local restringe o acesso aos grupos autorizados.</p>
-    ${options || '<p>Cadastre um local no banco pelo painel Locais.</p>'}
-  `, async () => {
-    const locations = [...$('#modalBody').querySelectorAll('[data-group-location]:checked')]
-      .map(field => field.value);
-    await api('saveGroupLocations', { method: 'POST', data: { id: group.id, locations } });
-    toast('Acesso do grupo atualizado.');
-    await refreshAll();
-    await openGroupsManager();
-    return true;
-  }, 'Salvar');
+    search.oninput=draw;
+    host.querySelector('[data-new]').onclick=()=>edit(null);
+    tbody.onclick=event=>{
+      const button=event.target.closest('[data-edit]');
+      if (button) edit(groups.find(group=>group.id===Number(button.dataset.edit)));
+    };
+    draw();
+    if (selected) {
+      const group=groups.find(item=>item.id===selected);
+      if (group) edit(group);
+    }
+  } catch (error) { if (host.isConnected) host.textContent=error.message; }
 }
 
 function openQuotaEditor(user) {
@@ -2587,7 +2638,8 @@ function openControlPanel(page = 'overview') {
     if (state.isAdmin) {
       pages.users = {title:'Usuários',icon:'♙'};
       pages.locations = {title:'Locais',icon:'▤'};
-      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnGroups','btnAdSettings','btnDavSettings','btnFtpSettings','btnKaraokeSettings']};
+      pages.groups = {title:'Grupos',icon:'♟'};
+      pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings','btnKaraokeSettings']};
     }
     const nav = panel.querySelector('nav');
     const main = panel.querySelector('main');
@@ -2617,6 +2669,10 @@ function openControlPanel(page = 'overview') {
       const body = document.createElement('div');
       main.replaceChildren(title,body);
       main.scrollTop = 0;
+      if (id === 'groups') {
+        renderAdminGroups(body);
+        return;
+      }
       if (id === 'users') {
         renderAdminUsers(body);
         return;
