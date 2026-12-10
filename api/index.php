@@ -35,6 +35,8 @@ require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
+require_once dirname(__DIR__) . '/src/MusicCatalog.php';
+require_once dirname(__DIR__) . '/src/MusicLookup.php';
 require_once dirname(__DIR__) . '/src/CalculatorRates.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -201,7 +203,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'karaokeImport', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -259,8 +261,32 @@ try {
         }
 
         case 'karaokeLibrary': {
-            echo json_encode(['ok'=>true] + KaraokeLibrary::listing($fm,$userId,$desktopAccess->karaokeSettings()),
+            $library = KaraokeLibrary::listing($fm,$userId,$desktopAccess->karaokeSettings());
+            $library['catalog'] = (object)MusicCatalog::tracksForFolder(Database::connect($DB),'karaoke',
+                $library['songInfo']['path'] ?? '',$library['songs']);
+            echo json_encode(['ok'=>true] + $library,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'musicLookup': {
+            $metadata = MusicCatalog::fields(jsonPost());
+            session_write_close();
+            echo json_encode(['ok'=>true] + MusicLookup::discogs($metadata['artist'],$metadata['title']),
                 JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'karaokeImport': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
+                ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload' ||
+                !str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''),'multipart/form-data;')) {
+                throw new FileManagerException('Envie o arquivo e os dados da música pelo formulário de importação.',415);
+            }
+            $folder = $desktopAccess->karaokeSettings()['songs'];
+            if ($folder === '') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
+            $catalog = new MusicCatalog(Database::connect($DB));
+            $saved = $catalog->importKaraoke($fm,$userId,$folder,$_POST,$_FILES['file'] ?? []);
+            echo json_encode(['ok'=>true] + $saved,JSON_THROW_ON_ERROR);
             break;
         }
 

@@ -136,6 +136,23 @@ CREATE TABLE IF NOT EXISTS access_group_locations (
     FOREIGN KEY (location_id) REFERENCES group_locations(location_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS music_tracks (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            artist VARCHAR(180) NOT NULL, title VARCHAR(180) NOT NULL, album VARCHAR(180) NOT NULL,
+            release_year SMALLINT UNSIGNED NULL, genre VARCHAR(100) NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX music_artist_title (artist,title)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS music_assets (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, track_id BIGINT UNSIGNED NOT NULL,
+            app VARCHAR(32) NOT NULL, filename VARCHAR(255) NOT NULL, folder TEXT NOT NULL,
+            extension VARCHAR(12) NOT NULL, uploaded_by BIGINT UNSIGNED NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX music_app_track (app,track_id),
+            FOREIGN KEY (track_id) REFERENCES music_tracks(id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS user_totp (
     user_id BIGINT UNSIGNED PRIMARY KEY,
     encrypted_secret VARCHAR(128) NOT NULL,

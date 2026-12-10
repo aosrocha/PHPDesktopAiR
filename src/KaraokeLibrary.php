@@ -135,6 +135,35 @@ final class KaraokeLibrary
         } finally { $zip->close(); }
     }
 
+    public static function validateImport(array $file): string
+    {
+        $name = $file['name'] ?? '';
+        $tmp = $file['tmp_name'] ?? '';
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
+            !is_string($name) || !is_string($tmp) || !is_uploaded_file($tmp)) {
+            throw new FileManagerException('Envie um arquivo válido dentro do limite de upload do PHP.',400);
+        }
+        $ext = strtolower(pathinfo($name,PATHINFO_EXTENSION));
+        if (!in_array($ext,self::EXTENSIONS['songs'],true)) {
+            throw new FileManagerException('Escolha um arquivo KAR, MID, MIDI, MK1, ST3 ou MP4.',415);
+        }
+        if ($ext === 'mp4') {
+            if ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) !== 'video/mp4') {
+                throw new FileManagerException('O arquivo enviado precisa ser um vídeo MP4.',415);
+            }
+        } else {
+            $size = filesize($tmp);
+            if ($size === false || $size < 14 || $size > 8*1024*1024) {
+                throw new FileManagerException('O arquivo MIDI deve ter até 8 MiB.',413);
+            }
+            if (self::midiFormat($tmp) !== 'midi' &&
+                (!in_array($ext,['mk1','st3'],true) || self::archiveMidi($tmp) === null)) {
+                throw new FileManagerException('O arquivo não contém uma faixa MIDI compatível.',415);
+            }
+        }
+        return $ext;
+    }
+
     public static function media(FileManager $files, int $user, array $settings, string $kind, string $name): string
     {
         if (!self::validName($kind,$name) || empty($settings[$kind])) {

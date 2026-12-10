@@ -70,6 +70,87 @@ async function openKaraokeSettings() {
   }
 }
 
+function openKaraokeImport(onImported) {
+  openModal('Importar música',`
+    <form class="karaoke-import">
+      <label>Arquivo <input type="file" name="file" accept=".kar,.mid,.midi,.mk1,.st3,.mp4" required></label>
+      <label>Artista ou banda <input name="artist" type="text" required maxlength="180"></label>
+      <label>Nome da música <input name="title" type="text" required maxlength="180"></label>
+      <label>Álbum <input name="album" type="text" maxlength="180"></label>
+      <label>Ano <input name="year" type="text" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4"></label>
+      <label>Gênero <input name="genre" type="text" maxlength="100"></label>
+      <div class="karaoke-folder-actions">
+        <button class="btn" type="button" data-discogs>Consultar Discogs</button>
+        <a class="btn" data-discogs-web href="https://www.discogs.com/search/" target="_blank" rel="noopener">Abrir busca no Discogs</a>
+        <a class="btn" data-immub href="https://immub.org/" target="_blank" rel="noopener">Pesquisar no IMMuB</a>
+      </div>
+      <div data-music-suggestions role="status" aria-live="polite"></div>
+    </form>`,async ()=>{
+    if (!form.reportValidity() || saving) return true;
+    saving=true;
+    const submit=document.querySelector('#modalOk');
+    submit.disabled=true;
+    try {
+      const result=await api('karaokeImport',{method:'POST',formData:new FormData(form)});
+      toast('Música importada como '+result.name);
+      onImported(result.name);
+    } finally {
+      saving=false;
+      if (form.isConnected) submit.disabled=false;
+    }
+  },'Importar');
+  const form=document.querySelector('.karaoke-import'), suggestions=form.querySelector('[data-music-suggestions]');
+  const search=form.querySelector('[data-discogs]');
+  let saving=false, revision=0;
+  const values=()=>({artist:form.elements.artist.value.trim(),title:form.elements.title.value.trim()});
+  const update=()=>{
+    revision++;
+    search.disabled=false;
+    suggestions.replaceChildren();
+    const {artist,title}=values();
+    const query=[artist,title].filter(Boolean).join(' ');
+    form.querySelector('[data-discogs-web]').href='https://www.discogs.com/search/?'+new URLSearchParams({q:query,type:'release'});
+    form.querySelector('[data-immub]').href=query?'https://www.google.com/search?'+new URLSearchParams({q:'site:immub.org '+query}):'https://immub.org/';
+  };
+  form.elements.artist.oninput=form.elements.title.oninput=update;
+  update();
+  search.onclick=async ()=>{
+    const data=values();
+    if (!data.artist || !data.title) {
+      suggestions.textContent='Informe o artista e a música para pesquisar.';
+      return;
+    }
+    const current=++revision;
+    search.disabled=true;
+    suggestions.textContent='Consultando Discogs…';
+    try {
+      const {enabled,results}=await api('musicLookup',{method:'POST',data});
+      if (!form.isConnected || current!==revision) return;
+      if (!enabled || !results.length) {
+        suggestions.textContent=enabled?'Nenhum lançamento encontrado.':'Configure o token do Discogs ou abra a busca no site.';
+        return;
+      }
+      const list=document.createElement('ul');
+      for (const result of results) {
+        const item=document.createElement('li'), link=document.createElement('a');
+        link.href=result.url;
+        link.target='_blank';
+        link.rel='noopener';
+        link.textContent=result.label+(result.year?' · '+result.year:'')+' · Data provided by Discogs';
+        item.append(link);
+        list.append(item);
+      }
+      const notice=document.createElement('p');
+      notice.textContent='This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.';
+      suggestions.replaceChildren(list,notice);
+    } catch (error) {
+      if (form.isConnected && current===revision) suggestions.textContent=error.message;
+    } finally {
+      if (current===revision) search.disabled=false;
+    }
+  };
+}
+
 function openKaraoke() {
   if (!appAvailable('karaoke')) return;
   const key='app:karaoke', existing=fileWindows.get(key);
@@ -90,6 +171,7 @@ function openKaraoke() {
       <aside class="karaoke-library"><h2>Músicas</h2>
         <input type="search" aria-label="Buscar música" placeholder="Buscar música">
         <select size="8" aria-label="Biblioteca de músicas" data-songs></select>
+        <button type="button" class="btn primary" data-import>＋ Importar música</button>
         <button type="button" class="btn" data-reload>↻ Atualizar biblioteca</button>
         <div class="small muted" data-library-status role="status"></div>
       </aside>
@@ -120,7 +202,7 @@ function openKaraoke() {
   const videoMode=()=>!video.hidden;
   const notesStatus=find('[data-track-status]'), libraryStatus=find('[data-library-status]');
   const endpoint=(kind,name)=>API+'?'+new URLSearchParams({action:'karaokeMedia',kind,name});
-  let songs=[], images=[], song=null, lines=[], loaded='', position=0, origin=0, playing=false;
+  let songs=[], images=[], catalog={}, song=null, lines=[], loaded='', position=0, origin=0, playing=false;
   let audio=null, gain=null, noise=null, timer=0, animation=0, noteIndex=0, shownLine=-2, slide=-2;
   let trackRequest=null, closed=false, libraryRequest=0, playbackRequest=0;
   const voices=new Set();
@@ -141,12 +223,14 @@ function openKaraoke() {
     const whole=Math.floor(seconds);
     return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
   };
+  const trackLabel=name=>Object.hasOwn(catalog,name)?catalog[name].artist+' — '+catalog[name].title:name;
   function renderSongs() {
     const normalized=value=>value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu,'');
     const query=normalized(search.value);
     const options=document.createDocumentFragment();
     for (const name of songs) {
-      if (normalized(name).includes(query)) options.append(new Option(name,name));
+      const label=trackLabel(name);
+      if (normalized(name+' '+label).includes(query)) options.append(new Option(label,name));
     }
     tracks.replaceChildren(options);
     tracks.value=loaded;
@@ -159,6 +243,7 @@ function openKaraoke() {
       if (closed || id!==libraryRequest) return;
       songs=data.songs;
       images=data.images;
+      catalog=data.catalog || {};
       renderSongs();
       const info=data.songInfo;
       const status=[!data.configured?'Configure a pasta de músicas no Painel de Controle.':
@@ -335,7 +420,7 @@ function openKaraoke() {
     video.load();
     position=0; song=null; lines=[]; shownLine=-2; loaded=name;
     slider.disabled=play.disabled=stop.disabled=true;
-    title.textContent=name;
+    title.textContent=trackLabel(name);
     if (/\.mp4$/i.test(name)) {
       video.hidden=false;
       player.classList.add('karaoke-video');
@@ -376,6 +461,15 @@ function openKaraoke() {
   search.oninput=renderSongs;
   tracks.onchange=()=>{ if (tracks.value) loadSong(tracks.value); };
   find('[data-reload]').onclick=library;
+  find('[data-import]').onclick=()=>openKaraokeImport(async name=>{
+    if (closed) return;
+    search.value='';
+    await library();
+    if (!closed && songs.includes(name)) {
+      tracks.value=name;
+      loadSong(name);
+    }
+  });
   function updateVideoPosition() {
     if (!videoMode() || !Number.isFinite(video.duration)) return;
     slider.max=video.duration;

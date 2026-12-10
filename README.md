@@ -769,6 +769,29 @@ pastas configuradas e verifica, ao listar e reproduzir, se o usuário
 pertence a um grupo que habilita o Karaokê e o local, aplicando bloqueios
 individuais e herdados.
 
+### Importação e catálogo musical
+
+Abra **Karaokê → Importar música**, selecione um arquivo compatível e
+informe artista ou banda e nome da música. Álbum, ano e gênero são opcionais.
+A pasta de músicas configurada precisa ter permissão RW para o importador,
+e a aplicação precisa estar usando MySQL. O upload respeita as extensões da
+classificação, a cota e os limites do PHP.
+
+O arquivo recebe o nome `ID-Artista-Nome da música.extensão`. O ID é
+auto-incremental. Caracteres incompatíveis com nomes de arquivos são
+substituídos sem alterar o cadastro. As tabelas `music_tracks` (metadados)
+e `music_assets` (arquivos vinculados) são criadas na primeira importação,
+e estão no esquema para instalações novas. O Karaokê exibe artista e título
+do catálogo quando há um registro associado ao arquivo.
+
+O formulário contém atalhos de pesquisa para o IMMuB e Discogs. Para
+ativar a consulta integrada de lançamentos no Discogs, copie
+`config/music.example.php` para `config/music.local.php` e preencha
+`discogs_token` com o token pessoal da API. Se necessário, informe o
+arquivo de certificados em `ca_file`. Os resultados incluem a fonte e
+ficam disponíveis para conferência durante o cadastro. O catálogo guarda
+os dados preenchidos no formulário.
+
 A Calculadora mostra as etapas no painel **Passo a passo**. As ferramentas
 de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
 O solver cúbico aproxima as raízes reais. O botão **Fatorar** abre a

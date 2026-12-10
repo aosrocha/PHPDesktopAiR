@@ -1374,7 +1374,7 @@ class FileManager
     }
 
     /** Salva upload (multipart) dentro de um diretório virtual, respeitando RO e cota */
-    public function upload(string $dirV, array $file, ?int $userId = null): array
+    public function upload(string $dirV, array $file, ?int $userId = null, bool $uniqueName = true): array
     {
         [$loc, , $realDir] = $this->resolveVirtualPath($dirV, $userId);
         $this->assertWritable($loc);
@@ -1395,7 +1395,7 @@ class FileManager
         $loc->requireFile($name);
         $target = $realDir . '/' . $name;
         // evita sobrescrever silenciosamente
-        if (file_exists($target) || is_link($target)) {
+        if ($uniqueName && (file_exists($target) || is_link($target))) {
             $ext = pathinfo($name, PATHINFO_EXTENSION);
             $base = $ext ? substr($name, 0, -strlen($ext) - 1) : $name;
             $i = 1;
