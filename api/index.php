@@ -244,7 +244,16 @@ try {
                 $settings = $desktop->karaokeSettings();
             } else {
                 $fm->selectKaraokeFolders();
-                $settings = KaraokeLibrary::settings($fm,$userId,adminJson());
+                $data = adminJson();
+                $settings = KaraokeLibrary::settings($fm,$userId,$data);
+                $playback = array_intersect_key($data,array_flip(['waitMinutes','difficulty','scoreEnabled']))
+                    + $desktop->karaokeSettings();
+                if (!is_int($playback['waitMinutes']) || $playback['waitMinutes'] < 0 || $playback['waitMinutes'] > 120 ||
+                    !is_int($playback['difficulty']) || $playback['difficulty'] < 1 || $playback['difficulty'] > 5 ||
+                    !is_bool($playback['scoreEnabled'])) {
+                    throw new FileManagerException('Informe opções válidas de espera e pontuação.',400);
+                }
+                $settings += array_intersect_key($playback,array_flip(['waitMinutes','difficulty','scoreEnabled']));
                 $desktop->saveKaraokeSettings($settings);
             }
             echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
@@ -261,7 +270,9 @@ try {
         }
 
         case 'karaokeLibrary': {
-            $library = KaraokeLibrary::listing($fm,$userId,$desktopAccess->karaokeSettings());
+            $settings = $desktopAccess->karaokeSettings();
+            $library = KaraokeLibrary::listing($fm,$userId,$settings);
+            $library['playback'] = array_intersect_key($settings,array_flip(['waitMinutes','difficulty','scoreEnabled']));
             $library['catalog'] = (object)MusicCatalog::tracksForFolder(Database::connect($DB),'karaoke',
                 $library['songInfo']['path'] ?? '',$library['songs']);
             echo json_encode(['ok'=>true] + $library,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);

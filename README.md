@@ -731,7 +731,7 @@ Use `gcd(12;18)`, `lcm(12;18)`, `ncr(5;2)` ou `npr(5;2)` no visor.
 aceita inteiros sem sinal de 8, 16, 32 ou 64 bits em bases 2, 8, 10 e 16
 e oferece AND, OR, XOR, NOT e deslocamentos lógicos.
 
-Em **Painel de Controle → Administração → Pastas do Karaokê**, selecione a
+Em **Painel de Controle → Administração → Opções do Karaokê**, selecione a
 pasta virtual local de músicas e, opcionalmente, outra para as imagens. Os
 arquivos ficam diretamente nas pastas selecionadas. Na classificação do
 local, permita o aplicativo Karaokê e as extensões `kar, mid, midi, mk1, st3, mp4` usadas.
@@ -762,7 +762,7 @@ aplicativos continuam disponíveis, os locais gerais conservam seu acesso
 padrão e os locais restritos exigem permissão. A configuração RO/RW segue
 o modo definido no cadastro do local.
 
-Para disponibilizar um local em **Pastas do Karaokê**, marque **Permitir**
+Para disponibilizar um local em **Opções do Karaokê**, marque **Permitir**
 para o aplicativo e para o local no mesmo grupo. O administrador pode
 navegar nas subpastas dos locais liberados. A biblioteca usa as duas
 pastas configuradas e verifica, ao listar e reproduzir, se o usuário
@@ -794,22 +794,23 @@ os dados preenchidos no formulário.
 
 ### Fila, pontuação e controle da reprodução
 
-Digite os seis algarismos do código e pressione **Enter**. A primeira faixa
-começa automaticamente, e as seguintes saem da fila ao terminar. Use
-**Próxima** para pular ou **Parar** para reiniciar a faixa atual sem removê-la.
-Ao esvaziar a fila, o palco fica pronto para receber novos códigos durante
-a contagem de espera configurável (de 0 a 120 minutos). Um novo código inicia
-a reprodução sem esperar o fim da contagem.
+Digite os seis algarismos do código e pressione **Enter** em qualquer ponto
+da janela do Karaokê. A biblioteca mostra apenas arquivos no padrão
+`000001-Artista-Nome da música.extensão`. Use **M** ou o botão **Músicas**
+para abrir a lista ordenada pelo ID. Use **F** ou o botão **Fila** para
+abrir a fila completa. Os próximos quatro códigos aparecem em amarelo
+no canto superior direito do palco, inclusive em tela cheia.
 
-A pontuação de 00 a 99 é aleatória, opcional e tem cinco dificuldades.
-A dificuldade altera a probabilidade de notas altas. A espera e a
-pontuação ficam salvas neste navegador. A fila dura enquanto a janela
-do Karaokê estiver aberta. A lista mostra seis algarismos também para
-importações anteriores, preservando os nomes já gravados.
+Em **Painel de Controle → Administração → Opções do Karaokê**, configure
+a espera da fila vazia, a dificuldade inicial e a pontuação aleatória.
+A sessão pode ajustar a dificuldade com **,** ou **<** para diminuir e
+**.** ou **>** para aumentar. A fila dura enquanto a janela do Karaokê
+estiver aberta. O fim da espera mantém o palco pronto para a próxima faixa.
 
-Velocidade de 0,75× a 1,50× funciona em MIDI e MP4. O ajuste de tom, de
-−6 a +6 semitons, vale para MIDI e preserva o tom da percussão. Os atalhos
-estão em **Espera, pontuação e atalhos**, dentro do Karaokê.
+**T** alterna tela cheia, **Espaço** toca ou pausa, **S** para, **N** pula,
+**+** e **−** ajustam a velocidade, **[** e **]** ajustam o tom, e as
+setas ajustam posição e volume. A velocidade funciona em MIDI e MP4,
+e o ajuste de tom funciona em MIDI.
 
 A Calculadora mostra as etapas no painel **Passo a passo**. As ferramentas
 de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
