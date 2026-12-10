@@ -24,6 +24,36 @@ final class KaraokeLibrary
         return $folder;
     }
 
+    public static function folders(FileManager $files, int $user, string $path): array
+    {
+        $folders = [];
+        $unavailable = [];
+        if ($path !== '') {
+            self::directory($files,$user,$path);
+            foreach ($files->listDir($path,$user)['items'] as $item) {
+                if ($item['isDir'] && $item['readable']) $folders[] = ['name'=>$item['name'],'path'=>$item['vpath']];
+            }
+            return ['folders'=>$folders,'unavailable'=>$unavailable];
+        }
+
+        $visible = $files->getVisibleLocations($user);
+        foreach ($files->karaokeFolderCandidates() as $id=>$label) {
+            if (!isset($visible[$id])) {
+                $reason = $label['reason'];
+            } else {
+                try {
+                    self::directory($files,$user,'/'.$id);
+                    $folders[] = ['name'=>$label['name'],'path'=>'/'.$id];
+                    continue;
+                } catch (FileManagerException) {
+                    $reason = 'pasta indisponível. Confira o caminho local e as permissões de leitura do PHP.';
+                }
+            }
+            $unavailable[] = ['name'=>$label['name'],'reason'=>$reason];
+        }
+        return ['folders'=>$folders,'unavailable'=>$unavailable];
+    }
+
     public static function settings(FileManager $files, int $user, array $data): array
     {
         $settings = [];
@@ -83,7 +113,7 @@ final class KaraokeLibrary
             if ($path === '') continue;
             try {
                 $directory = self::directory($files,$user,$path);
-                foreach ($files->listDir($path,$user) as $item) {
+                foreach ($files->listDir($path,$user)['items'] as $item) {
                     if ($item['isDir'] || !$item['readable'] || !self::validName($kind,$item['name'])) continue;
                     $file = realpath($directory.DIRECTORY_SEPARATOR.$item['name']);
                     if ($file === false || !is_file($file) ||

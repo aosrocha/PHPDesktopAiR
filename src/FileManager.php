@@ -37,6 +37,30 @@ class FileManager
         $this->selectingKaraokeFolders = true;
     }
 
+    /** Locais autorizados por grupos, com diagnóstico para o seletor administrativo do Karaokê. */
+    public function karaokeFolderCandidates(): array
+    {
+        $roots = (new AccessRules($this->db()))->karaokeRoots(null);
+        $locations = $this->getLocations();
+        $candidates = [];
+        foreach ($roots as $id=>$unused) {
+            $loc = $locations[$id] ?? null;
+            $reason = 'local desativado ou sem caminho configurado.';
+            if ($loc !== null) {
+                if (!$loc->isSupported() || !$loc->isSystemFolder()) {
+                    $reason = 'escolha um local do servidor sem proprietário individual.';
+                } elseif (!$this->classify($loc)->allowsApplication('karaoke')) {
+                    $reason = 'a classificação do local precisa permitir o aplicativo Karaokê.';
+                } else {
+                    $reason = 'local indisponível.';
+                }
+            }
+            $candidates[$id] = ['name'=>$loc?->name ?? (string)$id,'reason'=>$reason];
+        }
+        uasort($candidates,fn($a,$b)=>strnatcasecmp($a['name'],$b['name']));
+        return $candidates;
+    }
+
     public function permissionLocations(): array
     {
         $items = [];

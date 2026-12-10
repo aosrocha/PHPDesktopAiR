@@ -24,10 +24,11 @@ async function openKaraokeSettings() {
       <select aria-label="Subpastas"></select>
       <button type="button" class="btn" data-use>Usar esta pasta</button>
       <button type="button" class="btn" data-clear>Limpar</button></div>
-      <small data-current></small>`);
+      <small data-current role="status"></small><ul data-unavailable hidden></ul>`);
     const select=group.querySelector('select'), chosen=group.querySelector('output');
     const current=group.querySelector('[data-current]'), use=group.querySelector('[data-use]');
     const up=group.querySelector('[data-up]');
+    const notices=group.querySelector('[data-unavailable]');
     let path='', request=0;
     const update=()=>{ chosen.textContent=settings[kind] || 'Nenhuma pasta selecionada'; };
     async function browse(next) {
@@ -35,12 +36,19 @@ async function openKaraokeSettings() {
       use.disabled=select.disabled=up.disabled=true;
       current.textContent='Carregando pastas…';
       try {
-        const {folders}=await fetchJson('?action=karaokeFolders&'+new URLSearchParams({path:next}));
+        const {folders,unavailable=[]}=await fetchJson('?action=karaokeFolders&'+new URLSearchParams({path:next}));
         if (id!==request) return;
         path=next;
         select.replaceChildren(new Option(folders.length?'Abrir pasta…':'Sem subpastas',''));
         for (const folder of folders) select.add(new Option(folder.name,folder.path));
-        current.textContent=path || (folders.length ? 'Raiz virtual' : 'Nenhum local autorizado para o Karaokê.');
+        current.textContent=path || (folders.length ? 'Raiz virtual' :
+          unavailable.length ? 'Nenhum dos locais autorizados está disponível.' : 'Nenhum local autorizado para o Karaokê.');
+        notices.replaceChildren(...unavailable.map(({name,reason})=>{
+          const item=document.createElement('li');
+          item.textContent=name+' — '+reason;
+          return item;
+        }));
+        notices.hidden=!unavailable.length;
         use.disabled=!path;
         up.disabled=!path;
         select.disabled=!folders.length;
@@ -48,6 +56,7 @@ async function openKaraokeSettings() {
         if (id!==request) return;
         current.textContent=error.message;
         up.disabled=!path;
+        use.disabled=!path;
         select.disabled=select.options.length<2;
         select.selectedIndex=0;
       }

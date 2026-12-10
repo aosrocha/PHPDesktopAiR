@@ -253,23 +253,8 @@ try {
             needAdmin();
             $fm->selectKaraokeFolders();
             $path = (string)($_GET['path'] ?? '');
-            $folders = [];
-            if ($path === '') {
-                foreach ($fm->getVisibleLocations($userId) as $location) {
-                    try {
-                        KaraokeLibrary::directory($fm,$userId,'/'.$location->id);
-                    } catch (FileManagerException) {
-                        continue;
-                    }
-                    $folders[] = ['name'=>$location->name,'path'=>'/'.$location->id];
-                }
-            } else {
-                KaraokeLibrary::directory($fm,$userId,$path);
-                foreach ($fm->listDir($path,$userId) as $item) {
-                    if ($item['isDir'] && $item['readable']) $folders[] = ['name'=>$item['name'],'path'=>$item['vpath']];
-                }
-            }
-            echo json_encode(['ok'=>true,'folders'=>$folders],JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            echo json_encode(['ok'=>true] + KaraokeLibrary::folders($fm,$userId,$path),
+                JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             break;
         }
 
