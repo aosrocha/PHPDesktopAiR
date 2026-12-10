@@ -144,9 +144,20 @@ function openKaraoke() {
       songs=data.songs;
       images=data.images;
       renderSongs();
-      libraryStatus.textContent=!data.configured?'Configure a pasta de músicas no Painel de Controle.':
-        data.errors.songs?'Pasta de músicas indisponível para sua conta.':
-        !songs.length?'Nenhum MIDI ou KAR encontrado.':songs.length+' música(s)'+(data.errors.images?' · Fundo indisponível':'');
+      const info=data.songInfo;
+      const status=[!data.configured?'Configure a pasta de músicas no Painel de Controle.':
+        data.errors.songs?'Pasta de músicas indisponível. Confira o acesso da conta ao grupo e ao local, e o caminho no servidor.':
+        !songs.length?'Nenhuma música compatível encontrada.':songs.length+' música(s).'];
+      if (info?.path) status.push('Pasta: '+info.path+'.');
+      if (info?.excludedExtensions.length) {
+        status.push('A classificação do local oculta '+info.excludedExtensions.map(ext=>'.'+ext).join(', ')+'.');
+      }
+      if (!songs.length && info?.subfolders) {
+        status.push('A biblioteca lê a pasta selecionada. Se as músicas estiverem em uma subpasta, selecione-a em Pastas do Karaokê.');
+      }
+      if (info?.incompatibleMk1) status.push(info.incompatibleMk1+' arquivo(s) MK1 sem MIDI padrão compatível.');
+      if (data.errors.images) status.push('Pasta de imagens indisponível.');
+      libraryStatus.textContent=status.join(' ');
       slide=-2;
       renderPosition();
     } catch (error) {
@@ -271,7 +282,7 @@ function openKaraoke() {
       }
       const buffer=await response.arrayBuffer();
       if (closed || request.signal.aborted) return;
-      song=readKaraokeMidi(buffer,/\.kar$/i.test(name));
+      song=readKaraokeMidi(buffer,/\.(?:kar|mk1)$/i.test(name));
       lines=karaokeLyricLines(song.lyrics);
       loaded=name;
       shownLine=-2;

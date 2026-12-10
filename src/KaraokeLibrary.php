@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class KaraokeLibrary
 {
     private const EXTENSIONS = [
-        'songs' => ['mid','midi','kar'],
+        'songs' => ['mid','midi','kar','mk1'],
         'images' => ['png','jpg','jpeg','webp','gif','avif'],
     ];
 
@@ -85,6 +85,17 @@ final class KaraokeLibrary
             && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)),self::EXTENSIONS[$kind],true);
     }
 
+    private static function isMidi(string $file): bool
+    {
+        $stream = @fopen($file,'rb');
+        if ($stream === false) return false;
+        try {
+            return fread($stream,4) === 'MThd';
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public static function media(FileManager $files, int $user, array $settings, string $kind, string $name): string
     {
         if (!self::validName($kind,$name) || empty($settings[$kind])) {
@@ -101,24 +112,45 @@ final class KaraokeLibrary
         if ($kind === 'songs' && filesize($file)>8*1024*1024) {
             throw new FileManagerException('O arquivo MIDI excede o limite de 8 MiB.',413);
         }
+        if ($kind === 'songs' && strtolower(pathinfo($name,PATHINFO_EXTENSION)) === 'mk1' && !self::isMidi($file)) {
+            throw new FileManagerException('Este MK1 não contém MIDI padrão compatível com o player.',415);
+        }
         return $vpath;
     }
 
     public static function listing(FileManager $files, int $user, array $settings): array
     {
-        $result = ['errors'=>[]];
+        $result = ['errors'=>[],'songInfo'=>[
+            'path'=>null,'excludedExtensions'=>[],'subfolders'=>0,'incompatibleMk1'=>0,
+        ]];
         foreach (self::EXTENSIONS as $kind => $unused) {
             $result[$kind] = [];
             $path = $settings[$kind] ?? '';
             if ($path === '') continue;
             try {
                 $directory = self::directory($files,$user,$path);
-                foreach ($files->listDir($path,$user)['items'] as $item) {
-                    if ($item['isDir'] || !$item['readable'] || !self::validName($kind,$item['name'])) continue;
+                $listing = $files->listDir($path,$user);
+                if ($kind === 'songs') {
+                    $extensions = $listing['loc']['classification']['extensions'] ?? [];
+                    $result['songInfo']['path'] = $path;
+                    if ($extensions) {
+                        $result['songInfo']['excludedExtensions'] = array_values(array_diff(self::EXTENSIONS['songs'],$extensions));
+                    }
+                }
+                foreach ($listing['items'] as $item) {
+                    if ($item['isDir']) {
+                        if ($kind === 'songs' && $item['readable']) $result['songInfo']['subfolders']++;
+                        continue;
+                    }
+                    if (!$item['readable'] || !self::validName($kind,$item['name'])) continue;
                     $file = realpath($directory.DIRECTORY_SEPARATOR.$item['name']);
                     if ($file === false || !is_file($file) ||
                         self::comparable(dirname($file)) !== self::comparable($directory)) continue;
                     if ($kind === 'songs' && $item['size']>8*1024*1024) continue;
+                    if ($kind === 'songs' && strtolower(pathinfo($item['name'],PATHINFO_EXTENSION)) === 'mk1' && !self::isMidi($file)) {
+                        $result['songInfo']['incompatibleMk1']++;
+                        continue;
+                    }
                     $result[$kind][] = $item['name'];
                 }
                 natcasesort($result[$kind]);
