@@ -34,6 +34,16 @@ function openKaraokeYoutubeImport(onImported) {
         <input type="url" name="url" maxlength="1024" placeholder="https://www.youtube.com/…" required>
       </label>
       <button class="btn" type="button" data-youtube-preview>Consultar link</button>
+      <label>Como reproduzir
+        <select name="mode">
+          <option value="youtube">Usar o player do YouTube</option>
+          <option value="local">Salvar um MP4 na biblioteca local</option>
+        </select>
+      </label>
+      <p class="muted" data-youtube-mode-help></p>
+      <label data-youtube-local hidden>Arquivo MP4 autorizado
+        <input type="file" name="localFile" accept=".mp4,video/mp4" disabled>
+      </label>
       <p data-youtube-status role="status"></p>
       <div data-youtube-entries></div>
     </form>`,async ()=>{
@@ -51,21 +61,47 @@ function openKaraokeYoutubeImport(onImported) {
         year:row.year.value.trim(),genre:row.genre.value.trim()});
     }
     if (!items.length) { status.textContent='Selecione pelo menos um vídeo.'; return true; }
+    const local=form.elements.mode.value==='local';
+    if (local && (items.length!==1 || !form.elements.localFile.reportValidity())) {
+      status.textContent=items.length!==1?'Para salvar um MP4, selecione um vídeo por vez.':'Selecione o arquivo MP4 para salvar.';
+      return true;
+    }
     busy=true;
     const submit=document.querySelector('#modalOk');
-    submit.disabled=preview.disabled=form.elements.url.disabled=true;
+    submit.disabled=preview.disabled=form.elements.url.disabled=form.elements.mode.disabled=true;
     try {
-      const {count}=await api('karaokeYoutubeImport',{method:'POST',data:{items}});
-      toast(count+' vídeo(s) adicionado(s) à coletânea.');
+      if (local) {
+        const {artist,title,album,year,genre}=items[0];
+        const formData=new FormData();
+        for (const [key,value] of Object.entries({artist,title,album,year,genre})) formData.append(key,value);
+        formData.append('file',form.elements.localFile.files[0]);
+        const {name}=await api('karaokeImport',{method:'POST',formData});
+        toast('MP4 salvo na biblioteca como '+name+'.');
+      } else {
+        const {count}=await api('karaokeYoutubeImport',{method:'POST',data:{items}});
+        toast(count+' vídeo(s) adicionado(s) à coletânea pelo YouTube.');
+      }
       onImported();
     } finally {
       busy=false;
-      if (form.isConnected) submit.disabled=preview.disabled=form.elements.url.disabled=false;
+      if (form.isConnected) submit.disabled=preview.disabled=form.elements.url.disabled=form.elements.mode.disabled=false;
     }
   },'Adicionar à coletânea');
   const form=document.querySelector('[data-karaoke-youtube-form]');
   const preview=form.querySelector('[data-youtube-preview]'), status=form.querySelector('[data-youtube-status]');
   const results=form.querySelector('[data-youtube-entries]');
+  const localField=form.querySelector('[data-youtube-local]'), modeHelp=form.querySelector('[data-youtube-mode-help]');
+  const updateMode=()=>{
+    const local=form.elements.mode.value==='local';
+    localField.hidden=!local;
+    form.elements.localFile.required=local;
+    form.elements.localFile.disabled=!local;
+    modeHelp.textContent=local
+      ? 'Selecione um MP4 que você já possui e tem autorização para usar. O link serve para consultar os dados do vídeo.'
+      : 'A coletânea salva o link e reproduz pelo player do YouTube.';
+  };
+  form.elements.mode.onchange=updateMode;
+  updateMode();
   let rows=[], busy=false, revision=0;
   form.onsubmit=event=>{ event.preventDefault(); if (!preview.disabled) preview.click(); };
   form.elements.url.oninput=()=>{

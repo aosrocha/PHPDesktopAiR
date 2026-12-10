@@ -806,10 +806,14 @@ com uma chave habilitada para a YouTube Data API v3. A consulta lista
 até 150 itens por playlist. Um link de vídeo avulso também pode ser
 cadastrado manualmente sem a chave.
 
-Os vídeos recebem IDs e entram na fila junto das faixas locais. A
-reprodução usa o player incorporado do YouTube, que decide a qualidade
-do streaming. O catálogo registra a referência ao vídeo. Para tocar
-um MP4 local, use **Importar música** com um arquivo autorizado.
+No mesmo formulário, escolha **Usar o player do YouTube** ou **Salvar um
+MP4 na biblioteca local**. O primeiro modo grava a referência ao vídeo e
+reproduz pelo player incorporado, que decide a qualidade do streaming.
+O segundo pede um MP4 autorizado que já esteja no seu dispositivo e
+salva um arquivo por vez na pasta do Karaokê com o prefixo de seis
+dígitos. Ambos mantêm os metadados revisados no catálogo. A lista e a
+fila indicam vídeo incorporado com o ícone do YouTube e mídia salva com
+um ícone de pasta.
 
 ### Fila, pontuação e controle da reprodução
 

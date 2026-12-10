@@ -192,6 +192,16 @@ function karaokeScoreStyle(score) {
   return ['rain','☂','Uma noite de chuva no palco'];
 }
 
+function karaokeSourceIcon(entry) {
+  const icon=document.createElement('span');
+  const youtube=Boolean(entry.videoId);
+  icon.className='karaoke-source '+(youtube?'karaoke-source-youtube':'karaoke-source-local');
+  icon.title=youtube?'YouTube':'Biblioteca local';
+  icon.setAttribute('role','img');
+  icon.setAttribute('aria-label',icon.title);
+  return icon;
+}
+
 function openKaraoke() {
   if (!appAvailable('karaoke')) return;
   const key='app:karaoke', existing=fileWindows.get(key);
@@ -323,7 +333,7 @@ function openKaraoke() {
       const item=document.createElement('li'), code=document.createElement('strong'), label=document.createElement('span');
       code.textContent=entry.code;
       label.textContent=trackLabel(entry.name);
-      item.append(code,label);
+      item.append(code,karaokeSourceIcon(entry),label);
       if (isQueue && entry===activeEntry) {
         item.setAttribute('aria-current','true');
         const current=document.createElement('small');
