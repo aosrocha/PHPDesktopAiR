@@ -268,8 +268,11 @@ try {
             $kind = (string)($_GET['kind'] ?? '');
             $path = KaraokeLibrary::media($fm,$userId,$desktopAccess->karaokeSettings(),$kind,(string)($_GET['name'] ?? ''));
             session_write_close();
-            if ($kind === 'images') {
-                $fm->sendPreview($path,$userId,false,null);
+            $extension = strtolower(pathinfo($path,PATHINFO_EXTENSION));
+            if ($kind === 'images' || $extension === 'mp4') {
+                $fm->sendPreview($path,$userId,($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD',$_SERVER['HTTP_RANGE'] ?? null);
+            } elseif (in_array($extension,['mk1','st3'],true)) {
+                KaraokeLibrary::sendLegacyMidi($fm->realPathFor($path,$userId));
             } else {
                 $fm->sendDownload($path,$userId);
             }

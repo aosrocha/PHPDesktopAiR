@@ -39,6 +39,9 @@ function readKaraokeMidi(buffer, kar = false) {
     if (end>view.byteLength) throw invalid();
     let tick=0, running=0;
     const lyric=[], text=[], active=new Map(), programs=new Uint8Array(16);
+    const levels=new Uint8Array(16).fill(100), balance=new Uint8Array(16).fill(64);
+    const expression=new Uint8Array(16).fill(127), pedal=new Uint8Array(16);
+    const held=Array.from({length:16},()=>[]);
     const finish=(note)=>notes.push({...note,until:Math.max(note.tick+1,tick)});
     while (cursor<end) {
       if (++events>180000) throw new Error('O MIDI tem eventos demais.');
@@ -75,14 +78,33 @@ function readKaraokeMidi(buffer, kar = false) {
         const channel=status&15, command=status>>4, first=channelData();
         const second=command===12 || command===13 ? 0 : channelData();
         if (command===12) programs[channel]=first;
+        if (command===11) {
+          if (first===7) levels[channel]=second;
+          if (first===10) balance[channel]=second;
+          if (first===11) expression[channel]=second;
+          if (first===64 && channel!==9) {
+            pedal[channel]=second>=64;
+            if (!pedal[channel]) {
+              for (const note of held[channel]) finish(note);
+              held[channel].length=0;
+            }
+          }
+        }
         if (command===8 || command===9) {
           const key=channel*128+first;
-          if (active.has(key)) { finish(active.get(key)); active.delete(key); }
-          if (command===9 && second) active.set(key,{tick,pitch:first,velocity:second,channel,program:programs[channel]});
+          if (active.has(key)) {
+            const note=active.get(key);
+            if (pedal[channel]) held[channel].push(note);
+            else finish(note);
+            active.delete(key);
+          }
+          if (command===9 && second) active.set(key,{tick,pitch:first,velocity:second,channel,program:programs[channel],
+            volume:levels[channel]*expression[channel]/(127*127),pan:Math.max(-1,Math.min(1,(balance[channel]-64)/63))});
         }
       } else throw invalid();
     }
     for (const note of active.values()) finish(note);
+    for (const notes of held) for (const note of notes) finish(note);
     lastTick=Math.max(lastTick,tick);
     lyricTracks.push({lyric,text});
     cursor=end;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class KaraokeLibrary
 {
     private const EXTENSIONS = [
-        'songs' => ['mid','midi','kar','mk1'],
+        'songs' => ['mid','midi','kar','mk1','st3','mp4'],
         'images' => ['png','jpg','jpeg','webp','gif','avif'],
     ];
 
@@ -85,15 +85,54 @@ final class KaraokeLibrary
             && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)),self::EXTENSIONS[$kind],true);
     }
 
-    private static function isMidi(string $file): bool
+    private static function midiFormat(string $file): string
     {
         $stream = @fopen($file,'rb');
-        if ($stream === false) return false;
+        if ($stream === false) return '';
         try {
-            return fread($stream,4) === 'MThd';
+            return match (fread($stream,4)) {
+                'MThd'=>'midi', "PK\x03\x04"=>class_exists(ZipArchive::class) ? 'zip' : '', default=>'',
+            };
         } finally {
             fclose($stream);
         }
+    }
+
+    public static function sendLegacyMidi(string $file): void
+    {
+        if (self::midiFormat($file) === 'midi') {
+            header('Content-Type: audio/midi');
+            header('X-Content-Type-Options: nosniff');
+            readfile($file);
+            return;
+        }
+        $bytes = self::archiveMidi($file);
+        if ($bytes === null) {
+            throw new FileManagerException('O contêiner não fornece uma faixa MIDI compatível. Use um KAR ou uma exportação MIDI.',415);
+        }
+        header('Content-Type: audio/midi');
+        header('Content-Length: '.strlen($bytes));
+        header('X-Content-Type-Options: nosniff');
+        echo $bytes;
+    }
+
+    private static function archiveMidi(string $file): ?string
+    {
+        if (self::midiFormat($file) !== 'zip') return null;
+        $zip = new ZipArchive();
+        if ($zip->open($file,ZipArchive::RDONLY) !== true) return null;
+        try {
+            if ($zip->numFiles > 64) return null;
+            for ($i=0; $i<$zip->numFiles; $i++) {
+                $entry = $zip->statIndex($i);
+                if (!$entry || !empty($entry['encryption_method']) || $entry['size'] < 14 ||
+                    $entry['size'] > 8*1024*1024 ||
+                    !in_array(strtolower(pathinfo($entry['name'],PATHINFO_EXTENSION)),['mid','midi','kar'],true)) continue;
+                $bytes = $zip->getFromIndex($i,8*1024*1024);
+                if (is_string($bytes) && strlen($bytes)===$entry['size'] && str_starts_with($bytes,'MThd')) return $bytes;
+            }
+            return null;
+        } finally { $zip->close(); }
     }
 
     public static function media(FileManager $files, int $user, array $settings, string $kind, string $name): string
@@ -109,11 +148,8 @@ final class KaraokeLibrary
             self::comparable(dirname($file)) !== self::comparable($parent)) {
             throw new FileManagerException('Mídia do Karaokê indisponível.',404);
         }
-        if ($kind === 'songs' && filesize($file)>8*1024*1024) {
+        if ($kind === 'songs' && strtolower(pathinfo($name,PATHINFO_EXTENSION)) !== 'mp4' && filesize($file)>8*1024*1024) {
             throw new FileManagerException('O arquivo MIDI excede o limite de 8 MiB.',413);
-        }
-        if ($kind === 'songs' && strtolower(pathinfo($name,PATHINFO_EXTENSION)) === 'mk1' && !self::isMidi($file)) {
-            throw new FileManagerException('Este MK1 não contém MIDI padrão compatível com o player.',415);
         }
         return $vpath;
     }
@@ -121,7 +157,7 @@ final class KaraokeLibrary
     public static function listing(FileManager $files, int $user, array $settings): array
     {
         $result = ['errors'=>[],'songInfo'=>[
-            'path'=>null,'excludedExtensions'=>[],'subfolders'=>0,'incompatibleMk1'=>0,
+            'path'=>null,'excludedExtensions'=>[],'subfolders'=>0,'incompatibleMidi'=>0,
         ]];
         foreach (self::EXTENSIONS as $kind => $unused) {
             $result[$kind] = [];
@@ -146,9 +182,11 @@ final class KaraokeLibrary
                     $file = realpath($directory.DIRECTORY_SEPARATOR.$item['name']);
                     if ($file === false || !is_file($file) ||
                         self::comparable(dirname($file)) !== self::comparable($directory)) continue;
-                    if ($kind === 'songs' && $item['size']>8*1024*1024) continue;
-                    if ($kind === 'songs' && strtolower(pathinfo($item['name'],PATHINFO_EXTENSION)) === 'mk1' && !self::isMidi($file)) {
-                        $result['songInfo']['incompatibleMk1']++;
+                    $ext = strtolower(pathinfo($item['name'],PATHINFO_EXTENSION));
+                    if ($kind === 'songs' && $ext !== 'mp4' && $item['size']>8*1024*1024) continue;
+                    if ($kind === 'songs' && in_array($ext,['mk1','st3'],true) &&
+                        self::midiFormat($file) !== 'midi' && self::archiveMidi($file) === null) {
+                        $result['songInfo']['incompatibleMidi']++;
                         continue;
                     }
                     $result[$kind][] = $item['name'];

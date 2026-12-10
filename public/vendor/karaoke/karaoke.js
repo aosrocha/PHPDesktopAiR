@@ -96,6 +96,7 @@ function openKaraoke() {
       <section class="karaoke-player">
         <div class="karaoke-stage">
           <img alt="" hidden>
+          <video playsinline preload="metadata" hidden></video>
           <div class="karaoke-lyrics"><div data-line><span>Selecione uma música</span></div><div data-next></div></div>
         </div>
         <div class="karaoke-controls">
@@ -105,6 +106,7 @@ function openKaraoke() {
             <button type="button" class="btn primary" data-play disabled>▶ Tocar</button>
             <button type="button" class="btn" data-stop disabled>■ Parar</button>
             <span data-time>0:00 / 0:00</span>
+            <button type="button" class="btn" data-stage-fullscreen aria-pressed="false">⛶ Tela cheia</button>
             <label>Volume <input type="range" min="0" max="1" step=".01" value=".65" aria-label="Volume" data-volume></label>
           </div>
         </div>
@@ -114,12 +116,26 @@ function openKaraoke() {
   const tracks=find('[data-songs]'), search=find('[type=search]'), play=find('[data-play]'), stop=find('[data-stop]');
   const slider=find('[data-position]'), title=find('[data-title]'), time=find('[data-time]'), volume=find('[data-volume]');
   const lyric=find('[data-line]'), next=find('[data-next]'), photo=find('img');
+  const player=find('.karaoke-player'), video=find('video'), fullscreen=find('[data-stage-fullscreen]');
+  const videoMode=()=>!video.hidden;
   const notesStatus=find('[data-track-status]'), libraryStatus=find('[data-library-status]');
   const endpoint=(kind,name)=>API+'?'+new URLSearchParams({action:'karaokeMedia',kind,name});
   let songs=[], images=[], song=null, lines=[], loaded='', position=0, origin=0, playing=false;
-  let audio=null, gain=null, limiter=null, timer=0, animation=0, noteIndex=0, shownLine=-2, slide=-2;
+  let audio=null, gain=null, noise=null, timer=0, animation=0, noteIndex=0, shownLine=-2, slide=-2;
   let trackRequest=null, closed=false, libraryRequest=0, playbackRequest=0;
   const voices=new Set();
+  const timbres=new Map();
+  // Families of General MIDI instruments, with harmonic amplitudes and envelope timings.
+  const instruments=[
+    [[1,.64,.28,.12],.008,.19,.3,.12], [[1,.3,.53,.22,.18],.005,.26,.16,.17],
+    [[1,.58,.13,.24,.12],.016,.13,.88,.11], [[1,.52,.25,.13,.09],.006,.24,.24,.12],
+    [[1,.46,.22,.07],.008,.21,.54,.11], [[1,.36,.38,.13,.08],.045,.22,.78,.23],
+    [[1,.15,.53,.03],.08,.22,.78,.24], [[1,.6,.34,.19,.15],.023,.16,.7,.14],
+    [[1,.1,.43,.1,.2],.032,.25,.69,.12], [[1,.13,.06],.034,.17,.83,.12],
+    [[1,.5,.26,.13],.012,.17,.67,.14], [[1,.26,.32,.18],.09,.24,.75,.3],
+    [[1,.32,.16,.25],.12,.27,.76,.35], [[1,.62,.25,.1,.14],.008,.23,.27,.16],
+    [[1,.19,.43,.31],.006,.24,.1,.21], [[1,.41,.26,.12,.18],.045,.21,.43,.24]
+  ];
   const clock=()=>playing ? Math.max(0,audio.currentTime-origin) : position;
   const format=seconds=>{
     const whole=Math.floor(seconds);
@@ -155,7 +171,8 @@ function openKaraoke() {
       if (!songs.length && info?.subfolders) {
         status.push('A biblioteca lê a pasta selecionada. Se as músicas estiverem em uma subpasta, selecione-a em Pastas do Karaokê.');
       }
-      if (info?.incompatibleMk1) status.push(info.incompatibleMk1+' arquivo(s) MK1 sem MIDI padrão compatível.');
+      const incompatible=info?.incompatibleMidi ?? info?.incompatibleMk1;
+      if (incompatible) status.push(incompatible+' arquivo(s) MK1 ou ST3 sem MIDI compatível.');
       if (data.errors.images) status.push('Pasta de imagens indisponível.');
       libraryStatus.textContent=status.join(' ');
       slide=-2;
@@ -166,6 +183,7 @@ function openKaraoke() {
   }
   function renderPosition() {
     const elapsed=Math.min(clock(),song?.duration || 0);
+    if (videoMode()) return;
     slider.value=elapsed;
     slider.setAttribute('aria-valuetext',format(elapsed));
     time.textContent=format(elapsed)+' / '+format(song?.duration || 0);
@@ -208,23 +226,60 @@ function openKaraoke() {
     play.textContent='▶ Tocar';
   }
   function sound(note, elapsed) {
-    if (note.end<=elapsed || voices.size>=96) return;
+    if (note.end<=elapsed || !note.volume || voices.size>=96) return;
     const at=Math.max(audio.currentTime+.005,origin+note.time);
-    const end=Math.max(at+.025,origin+note.end);
-    const voice=audio.createOscillator(), envelope=audio.createGain();
     const drum=note.channel===9;
-    voice.type=drum?'triangle':['triangle','sine','triangle','sawtooth'][Math.floor(note.program/8)%4];
-    voice.frequency.setValueAtTime(drum?60+note.pitch*3:440*2**((note.pitch-69)/12),at);
-    if (drum) voice.frequency.exponentialRampToValueAtTime(40,at+.025);
-    const off=drum ? Math.min(end,at+.13) : end;
-    envelope.gain.setValueAtTime(.0001,at);
-    envelope.gain.exponentialRampToValueAtTime(.008+.032*note.velocity/127,at+.014);
-    envelope.gain.setTargetAtTime(.0001,off,.018);
-    voice.connect(envelope).connect(gain);
+    const [harmonics,attack,decay,sustain,release]=instruments[note.program>>3];
+    const isKick=note.pitch===35 || note.pitch===36;
+    const isTom=[41,43,45,47,48,50,60,61,62,63,64].includes(note.pitch);
+    const isHat=[42,44,46].includes(note.pitch);
+    const isCymbal=[49,51,52,53,55,57,59].includes(note.pitch);
+    const noisy=drum && !isKick && !isTom;
+    const voice=noisy?audio.createBufferSource():audio.createOscillator();
+    const envelope=audio.createGain(), pan=audio.createStereoPanner();
+    const peak=.11*(note.velocity/127)**1.45*note.volume;
+    pan.pan.value=note.pan;
+    let stopAt;
+    let filter=null;
+    if (drum) {
+      const length=isKick?.19:isTom?.18:note.pitch===46?.25:isHat?.055:isCymbal?.36:.13;
+      envelope.gain.setValueAtTime(Math.max(.0001,peak),at);
+      envelope.gain.exponentialRampToValueAtTime(.0001,at+length);
+      if (noisy) {
+        voice.buffer=noise;
+        filter=audio.createBiquadFilter();
+        filter.type=isHat || isCymbal?'highpass':'bandpass';
+        filter.frequency.value=isHat || isCymbal?5400:1750;
+        filter.Q.value=.7;
+        voice.connect(filter).connect(envelope);
+      } else {
+        const frequency=isKick?60:80+note.pitch*2;
+        voice.type=isKick?'sine':'triangle';
+        voice.frequency.setValueAtTime(frequency*2.1,at);
+        voice.frequency.exponentialRampToValueAtTime(frequency,at+.055);
+      }
+      stopAt=at+length;
+    } else {
+      if (!timbres.has(note.program)) {
+        const partials=Float32Array.from([0,...harmonics.map((n,i)=>i ? n*(.8+(note.program%8)*.07):n)]);
+        timbres.set(note.program,audio.createPeriodicWave(new Float32Array(partials.length),partials));
+      }
+      voice.setPeriodicWave(timbres.get(note.program));
+      voice.frequency.setValueAtTime(440*2**((note.pitch-69)/12),at);
+      const end=Math.max(at+.025,origin+note.end);
+      const rise=Math.min(attack,(end-at)*.5);
+      envelope.gain.setValueAtTime(.0001,at);
+      envelope.gain.linearRampToValueAtTime(peak,at+rise);
+      envelope.gain.setTargetAtTime(peak*sustain,at+rise,decay);
+      envelope.gain.setTargetAtTime(.0001,end,release/4);
+      stopAt=end+release;
+    }
+    if (!filter) voice.connect(envelope);
+    envelope.connect(pan).connect(gain);
     voices.add(voice);
-    voice.onended=()=>{ voices.delete(voice); voice.disconnect(); envelope.disconnect(); };
+    voice.onended=()=>{ voices.delete(voice); voice.disconnect(); filter?.disconnect(); envelope.disconnect(); pan.disconnect(); };
     voice.start(at);
-    voice.stop(off+.065);
+    voice.stop(stopAt);
   }
   function schedule() {
     const elapsed=clock();
@@ -243,8 +298,12 @@ function openKaraoke() {
     if (!audio) {
       audio=new AudioContext();
       gain=audio.createGain();
-      limiter=audio.createDynamicsCompressor();
+      const limiter=audio.createDynamicsCompressor();
+      limiter.threshold.value=-15;
       gain.connect(limiter).connect(audio.destination);
+      noise=audio.createBuffer(1,Math.ceil(audio.sampleRate*.42),audio.sampleRate);
+      const samples=noise.getChannelData(0);
+      for (let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
     }
     await audio.resume();
     if (!song || closed || id!==playbackRequest) return;
@@ -269,9 +328,26 @@ function openKaraoke() {
     const request=new AbortController();
     trackRequest=request;
     pause();
+    video.pause();
+    video.hidden=true;
+    player.classList.remove('karaoke-video');
+    video.removeAttribute('src');
+    video.load();
     position=0; song=null; lines=[]; shownLine=-2; loaded=name;
     slider.disabled=play.disabled=stop.disabled=true;
     title.textContent=name;
+    if (/\.mp4$/i.test(name)) {
+      video.hidden=false;
+      player.classList.add('karaoke-video');
+      photo.hidden=true;
+      slide=-2;
+      slider.value=0;
+      time.textContent='0:00 / 0:00';
+      notesStatus.textContent='Carregando vídeo…';
+      video.volume=Number(volume.value);
+      video.src=endpoint('songs',name);
+      return;
+    }
     notesStatus.textContent='Carregando MIDI…';
     renderPosition();
     try {
@@ -282,7 +358,7 @@ function openKaraoke() {
       }
       const buffer=await response.arrayBuffer();
       if (closed || request.signal.aborted) return;
-      song=readKaraokeMidi(buffer,/\.(?:kar|mk1)$/i.test(name));
+      song=readKaraokeMidi(buffer,/\.(?:kar|mk1|st3)$/i.test(name));
       lines=karaokeLyricLines(song.lyrics);
       loaded=name;
       shownLine=-2;
@@ -300,18 +376,72 @@ function openKaraoke() {
   search.oninput=renderSongs;
   tracks.onchange=()=>{ if (tracks.value) loadSong(tracks.value); };
   find('[data-reload]').onclick=library;
-  play.onclick=()=>{ if (playing) { pause(); renderPosition(); } else startPlayback(); };
-  stop.onclick=()=>{ pause(); position=0; renderPosition(); };
+  function updateVideoPosition() {
+    if (!videoMode() || !Number.isFinite(video.duration)) return;
+    slider.max=video.duration;
+    slider.value=video.currentTime;
+    slider.setAttribute('aria-valuetext',format(video.currentTime));
+    time.textContent=format(video.currentTime)+' / '+format(video.duration);
+  }
+  video.onloadedmetadata=()=>{
+    if (!videoMode()) return;
+    notesStatus.textContent='';
+    play.disabled=stop.disabled=false;
+    slider.disabled=!Number.isFinite(video.duration);
+    updateVideoPosition();
+  };
+  video.ontimeupdate=video.ondurationchange=updateVideoPosition;
+  video.onpause=video.onended=()=>{ if (videoMode()) play.textContent='▶ Tocar'; };
+  video.onplay=()=>{ if (videoMode()) play.textContent='⏸ Pausar'; };
+  video.onerror=()=>{
+    if (!videoMode()) return;
+    notesStatus.textContent='Não foi possível abrir o MP4. Confira o acesso ao arquivo e a compatibilidade do vídeo com o navegador.';
+    slider.disabled=play.disabled=stop.disabled=true;
+  };
+  const updateFullscreen=()=>{
+    const active=document.fullscreenElement===player;
+    fullscreen.setAttribute('aria-pressed',String(active));
+    fullscreen.textContent=active?'⛶ Sair da tela cheia':'⛶ Tela cheia';
+  };
+  player.addEventListener('fullscreenchange',updateFullscreen);
+  fullscreen.onclick=async ()=>{
+    try {
+      if (document.fullscreenElement===player) await document.exitFullscreen();
+      else if (player.requestFullscreen) await player.requestFullscreen();
+      else throw new Error('Tela cheia do palco indisponível neste navegador.');
+    } catch (error) { notesStatus.textContent=error.message; }
+  };
+  play.onclick=()=>{
+    if (videoMode()) {
+      if (video.paused) video.play().catch(error=>{ if (videoMode() && error.name!=='AbortError') notesStatus.textContent=error.message; });
+      else video.pause();
+    } else if (playing) { pause(); renderPosition(); }
+    else startPlayback();
+  };
+  stop.onclick=()=>{
+    if (videoMode()) { video.pause(); video.currentTime=0; updateVideoPosition(); }
+    else { pause(); position=0; renderPosition(); }
+  };
   slider.onchange=()=>{
     const value=Number(slider.value), resume=playing;
+    if (videoMode()) { video.currentTime=value; return; }
     pause(); position=value; renderPosition();
     if (resume && position<song.duration) startPlayback();
   };
-  volume.oninput=()=>{ if (gain) gain.gain.value=Number(volume.value); };
+  volume.oninput=()=>{
+    const level=Number(volume.value);
+    if (gain) gain.gain.value=level;
+    video.volume=level;
+  };
   const windowState=registerFileWindow(key,{name:'Karaokê'},panel);
   windowState.onClose=()=>{
     closed=true;
     trackRequest?.abort();
+    if (document.fullscreenElement===player) document.exitFullscreen().catch(()=>{});
+    video.pause();
+    video.hidden=true;
+    video.removeAttribute('src');
+    video.load();
     pause();
     if (audio) audio.close().catch(()=>{});
   };

@@ -734,16 +734,22 @@ e oferece AND, OR, XOR, NOT e deslocamentos lógicos.
 Em **Painel de Controle → Administração → Pastas do Karaokê**, selecione a
 pasta virtual local de músicas e, opcionalmente, outra para as imagens. Os
 arquivos ficam diretamente nas pastas selecionadas. Na classificação do
-local, permita o aplicativo Karaokê e as extensões `kar, mid, midi, mk1` usadas.
+local, permita o aplicativo Karaokê e as extensões `kar, mid, midi, mk1, st3, mp4` usadas.
 Se o banco usar grupos, a conta que abre o aplicativo também precisa pertencer
 a um grupo que permita o Karaokê e o local.
 Os usuários precisam de permissão tanto para o aplicativo quanto para o local.
 
-Abra **Karaokê** na área de trabalho, selecione um arquivo `.kar`, `.mid` ou
-`.midi` e clique em **Tocar**. Arquivos `.mk1` são aceitos quando contêm MIDI padrão. O navegador sintetiza o áudio MIDI e destaca a
-letra embutida. O player aceita MIDI tipo 0 e 1 com pulsos por semínima. As
-imagens JPG, PNG, WebP, GIF e AVIF alternam a cada 10 segundos. Sem imagens,
-o palco usa o fundo padrão. Sem letra, o arquivo toca como instrumental.
+Abra **Karaokê** na área de trabalho, selecione a música e clique em
+**Tocar**. Para KAR, MID e MIDI, o navegador sintetiza os instrumentos e
+destaca a letra sincronizada. As imagens JPG, PNG, WebP, GIF e AVIF
+alternam a cada 10 segundos. MP4 usa a imagem, a letra e o áudio
+embutidos no vídeo. O botão **Tela cheia** do player amplia o palco
+com controles translúcidos no rodapé.
+
+MK1 e ST3 podem ser tocados quando são MIDI padrão ou um ZIP sem
+criptografia contendo uma faixa KAR, MID ou MIDI. A leitura de ZIP
+usa a extensão PHP `zip`. Contêineres que não forneçam uma faixa MIDI
+compatível são contabilizados na mensagem da biblioteca.
 
 ### Permissões e pastas do Karaokê
 
