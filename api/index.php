@@ -34,6 +34,7 @@ require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
+require_once dirname(__DIR__) . '/src/CalculatorRates.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
@@ -233,6 +234,13 @@ try {
     }
     if ($publicShare) $fm->useApplication('media');
     switch ($action) {
+        case 'calculatorQuote': {
+            session_write_close();
+            $quote = CalculatorRates::quote((string)($_GET['from'] ?? ''),(string)($_GET['to'] ?? ''));
+            echo json_encode(['ok'=>true] + $quote);
+            break;
+        }
+
         case 'desktopAppearance': {
             needLogin();
             $desktop = new DesktopSettings(Database::connect($DB));

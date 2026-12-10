@@ -1,0 +1,163 @@
+'use strict';
+
+const calculatorUnits = {
+  volume: {'L':1,'mL':.001,'m³':1000,'gal EUA':3.785411784},
+  length: {'m':1,'mm':.001,'cm':.01,'km':1000,'pol':.0254,'pé':.3048,'mi':1609.344},
+  mass: {'kg':1,'mg':.000001,'g':.001,'t':1000,'lb':.45359237,'oz':.028349523125},
+  weight: {'N':1,'kN':1000,'kgf':9.80665,'lbf':4.4482216152605},
+  temperature: {'°C':1,'°F':1,'K':1},
+  energy: {'J':1,'kJ':1000,'cal':4.184,'kcal':4184,'Wh':3600,'kWh':3600000,'eV':1.602176634e-19}
+};
+
+function calculatorNumber(value) {
+  const text = value.trim().replace(',','.');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) || !Number.isFinite(Number(text))) {
+    throw new Error('Informe números válidos.');
+  }
+  return Number(text);
+}
+
+function calculatorFormat(value) {
+  if (!Number.isFinite(value)) throw new Error('Resultado fora do limite.');
+  return String(Number(value.toPrecision(12))).replace('.',',');
+}
+
+function convertCalculatorUnit(kind, value, from, to) {
+  if (kind !== 'temperature') return value*calculatorUnits[kind][from]/calculatorUnits[kind][to];
+  let celsius = from === '°F' ? (value-32)*5/9 : from === 'K' ? value-273.15 : value;
+  if (celsius < -273.1500000001) throw new Error('A temperatura está abaixo do zero absoluto.');
+  celsius = Math.max(celsius,-273.15);
+  return to === '°F' ? celsius*9/5+32 : to === 'K' ? celsius+273.15 : celsius;
+}
+
+function calculateElectrical(target, first, second) {
+  if (first < 0 || second < 0) throw new Error('Informe valores não negativos para o circuito resistivo.');
+  if ((['R','I'].includes(target) && second === 0)) throw new Error('O divisor deve ser maior que zero.');
+  return ['R','I'].includes(target) ? first/second : first*second;
+}
+
+function solveCalculatorQuadratic(a,b,c) {
+  if (a === 0) throw new Error('O coeficiente a deve ser diferente de zero.');
+  const delta = b*b-4*a*c;
+  if (!Number.isFinite(delta)) throw new Error('Coeficientes fora do limite.');
+  if (delta < 0) return {delta, real:-b/(2*a), imaginary:Math.sqrt(-delta)/(2*Math.abs(a))};
+  if (delta === 0) return {delta, roots:[-b/(2*a)]};
+  const q = -.5*(b+(b < 0 ? -1 : 1)*Math.sqrt(delta));
+  return {delta, roots:[q/a,c/q].sort((x,y)=>x-y)};
+}
+
+function calculatorStatistics(values) {
+  const sorted = [...values].sort((a,b)=>a-b);
+  const count = sorted.length;
+  const middle = Math.floor(count/2);
+  const total = sorted.reduce((sum,n)=>sum+n,0);
+  const mean = total/count;
+  const squares = sorted.reduce((sum,n)=>sum+(n-mean)**2,0);
+  return {count, total, mean, median:count%2 ? sorted[middle] : (sorted[middle-1]+sorted[middle])/2,
+    min:sorted[0], max:sorted.at(-1), population:Math.sqrt(squares/count),
+    sample:count > 1 ? Math.sqrt(squares/(count-1)) : null};
+}
+
+function setupCalculatorTools(host) {
+  host.innerHTML = '<h2>Ferramentas</h2><label>Ferramenta <select data-tool>' +
+    '<option value="currency">Conversor de moedas</option><option value="units">Conversor de unidades</option>' +
+    '<option value="electrical">Elétrica</option><option value="quadratic">Equação de 2º grau</option>' +
+    '<option value="stats">Estatística</option></select></label><form data-tool-form></form>';
+  const selector = host.querySelector('[data-tool]');
+  const form = host.querySelector('form');
+  const currencies = ['BRL','USD','EUR','GBP','JPY','CAD','AUD','CHF','ARS','CLP','MXN'];
+  const unitNames = {volume:'Volume',length:'Comprimento',mass:'Massa',weight:'Peso (força)',temperature:'Temperatura',energy:'Energia'};
+  const electrical = {R:['Resistência (Ω)','Tensão (V)','Corrente (A)','Ω'],V:['Tensão (V)','Resistência (Ω)','Corrente (A)','V'],
+    I:['Corrente (A)','Tensão (V)','Resistência (Ω)','A'],P:['Potência (W)','Tensão (V)','Corrente (A)','W']};
+  const field = (name,label) => '<label>'+label+' <input required name="'+name+'" maxlength="40" inputmode="decimal"></label>';
+  const select = (name,label) => '<label>'+label+' <select name="'+name+'"></select></label>';
+  function choices(name, entries) {
+    form.elements[name].replaceChildren(...entries.map(entry=>new Option(entry[1],entry[0])));
+  }
+  const sameLabels = items => items.map(item=>[item,item]);
+  function render() {
+    const kind = selector.value;
+    const layouts = {
+      currency:field('value','Valor')+select('from','De')+select('to','Para'),
+      units:select('category','Grandeza')+field('value','Valor')+select('from','De')+select('to','Para'),
+      electrical:select('target','Calcular')+field('first','Primeiro valor')+field('second','Segundo valor'),
+      quadratic:'<p>ax² + bx + c = 0</p>'+field('a','a')+field('b','b')+field('c','c'),
+      stats:'<label>Valores <textarea required name="values" rows="4" maxlength="10000" placeholder="1; 2; 3,5"></textarea></label>'+
+        '<p class="small muted">Separe os valores por ponto e vírgula, espaço ou quebra de linha. Use vírgula para decimais.</p>'
+    };
+    form.innerHTML = layouts[kind]+'<button class="btn primary" type="submit">'+
+      (kind==='currency'?'Consultar e converter':kind==='units'?'Converter':'Calcular')+
+      '</button><output data-tool-result aria-live="polite"></output>';
+    if (kind==='currency') {
+      choices('from',sameLabels(currencies)); choices('to',sameLabels(currencies));
+      form.elements.from.value='USD';
+    } else if (kind==='units') {
+      choices('category',Object.entries(unitNames));
+      const update = () => {
+        const units=Object.keys(calculatorUnits[form.elements.category.value]);
+        choices('from',sameLabels(units)); choices('to',sameLabels(units));
+        form.elements.to.selectedIndex=1;
+      };
+      form.elements.category.onchange=update;
+      update();
+    } else if (kind==='electrical') {
+      choices('target',Object.entries(electrical).map(([key,labels])=>[key,labels[0]]));
+      const update = () => {
+        const labels=electrical[form.elements.target.value];
+        form.elements.first.labels[0].firstChild.textContent=labels[1]+' ';
+        form.elements.second.labels[0].firstChild.textContent=labels[2]+' ';
+      };
+      form.elements.target.onchange=update;
+      update();
+    }
+  }
+  selector.onchange=render;
+  form.onsubmit=async event => {
+    event.preventDefault();
+    const kind=selector.value;
+    const result=form.querySelector('output');
+    const submit=form.querySelector('button');
+    const value=name=>form.elements[name].value;
+    const number=name=>calculatorNumber(value(name));
+    const format=calculatorFormat;
+    result.classList.remove('error');
+    result.textContent='';
+    try {
+      if (kind==='currency') {
+        const amount=number('value'), from=value('from'), to=value('to');
+        submit.disabled=true;
+        result.textContent='Consultando a AwesomeAPI…';
+        const {rate,timestamp}=await fetchJson('?action=calculatorQuote&'+new URLSearchParams({from,to}));
+        if (!timestamp) {
+          result.textContent=format(amount)+' '+to;
+          return;
+        }
+        const date=new Date(timestamp*1000).toLocaleString('pt-BR');
+        result.textContent=format(amount*rate)+' '+to+'\n1 '+from+' = '+format(rate)+' '+to+'\nAwesomeAPI · '+date;
+      } else if (kind==='units') {
+        result.textContent=format(convertCalculatorUnit(value('category'),number('value'),value('from'),value('to')))+' '+value('to');
+      } else if (kind==='electrical') {
+        const target=value('target');
+        result.textContent=format(calculateElectrical(target,number('first'),number('second')))+' '+electrical[target][3];
+      } else if (kind==='quadratic') {
+        const solution=solveCalculatorQuadratic(number('a'),number('b'),number('c'));
+        result.textContent='Δ = '+format(solution.delta)+'\n'+(solution.roots ?
+          solution.roots.map((root,index)=>'x'+(index+1)+' = '+format(root)).join('\n') :
+          'x = '+format(solution.real)+' ± '+format(solution.imaginary)+'i');
+      } else {
+        const values=value('values').trim().split(/[;\s]+/).map(calculatorNumber);
+        const stats=calculatorStatistics(values);
+        result.textContent='N = '+stats.count+' · Soma = '+format(stats.total)+'\nMédia = '+format(stats.mean)+'\nMediana = '+format(stats.median)+
+          '\nMínimo = '+format(stats.min)+' · Máximo = '+format(stats.max)+'\nDesvio padrão populacional = '+format(stats.population)+
+          (stats.sample===null?'':'\nDesvio padrão amostral = '+format(stats.sample));
+      }
+    } catch (error) {
+      result.classList.add('error');
+      result.textContent=error.message;
+    } finally {
+      submit.disabled=false;
+    }
+  };
+  form.oninput=()=>{ form.querySelector('output').textContent=''; };
+  render();
+}

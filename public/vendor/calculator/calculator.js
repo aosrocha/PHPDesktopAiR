@@ -109,12 +109,12 @@ function openCalculator() {
     '<button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>',
     '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>',
     '<main class="calculator-main"><form class="calculator-card">',
-    '<div class="calculator-options"><label>Modo <select name="mode"><option value="basic">Comum</option><option value="scientific">Científica</option></select></label>',
-    '<label data-angles hidden>Ângulo <select name="angle"><option value="deg">Graus</option><option value="rad">Radianos</option></select></label></div>',
+    '<div class="calculator-options"><strong>Calculadora científica</strong>',
+    '<label data-angles>Ângulo <select name="angle"><option value="deg">Graus</option><option value="rad">Radianos</option></select></label></div>',
     '<label class="calculator-display">Expressão <input type="text" name="expression" maxlength="240" autocomplete="off" spellcheck="false" placeholder="0"></label>',
     '<output data-result aria-live="polite"></output>',
-    '<div class="calculator-keys" data-scientific hidden></div><div class="calculator-keys" data-basic></div>',
-    '<button type="submit" class="btn primary calculator-equals" aria-label="Calcular">=</button></form></main>'
+    '<div class="calculator-keys" data-scientific></div><div class="calculator-keys" data-basic></div>',
+    '<button type="submit" class="btn primary calculator-equals" aria-label="Calcular">=</button></form><section class="calculator-card calculator-tools"></section></main>'
   ].join('');
   const form = panel.querySelector('form');
   const expression = form.elements.expression;
@@ -175,11 +175,6 @@ function openCalculator() {
     ['log','log(','Logaritmo base 10'],['ln','ln(','Logaritmo natural'],['xʸ','^','Potência'],['n!','!','Fatorial'],
     ['π','π','Pi'],['e','e','Número de Euler'],['|x|','abs(','Valor absoluto'],['eˣ','exp(','Exponencial']
   ]);
-  form.elements.mode.onchange = () => {
-    const isScientific = form.elements.mode.value === 'scientific';
-    scientific.hidden = !isScientific;
-    panel.querySelector('[data-angles]').hidden = !isScientific;
-  };
   expression.oninput = () => {
     resultShown = false;
     clearResult();
@@ -210,6 +205,7 @@ function openCalculator() {
       form.requestSubmit();
     }
   });
+  setupCalculatorTools(panel.querySelector('.calculator-tools'));
   const state = registerFileWindow(key,{name:'Calculadora'},panel);
   state.onShow = () => expression.focus({preventScroll:true});
   if (activeFileWindow === state) state.onShow();

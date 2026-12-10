@@ -19,6 +19,7 @@ final class DesktopSettings
         'files' => ['locations','list','download','zip','upload','copy','move','delete','rename','mkdir','setFolderIcon',
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'mail' => ['mail'],
+        'calculator' => ['calculatorQuote'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
