@@ -161,6 +161,25 @@ function loadVideoMpegTs() {
   return loadVideoLibrary('mpegts','https://cdnjs.cloudflare.com/ajax/libs/mpegts.js/1.8.2/mpegts.js','MPEG-TS');
 }
 
+function videoLiveStart(buffered, seekable, current, liveSyncPosition) {
+  if (!buffered.length) return null;
+  let candidate = null;
+  for (let index = buffered.length - 1; index >= 0; index--) {
+    for (let window = Math.max(0,seekable.length - 1); window >= 0; window--) {
+      const start = seekable.length ? Math.max(buffered.start(index),seekable.start(window)) : buffered.start(index);
+      const end = seekable.length ? Math.min(buffered.end(index),seekable.end(window)) : buffered.end(index);
+      if (end - start < .15) continue;
+      if (current >= start && current < end) return null;
+      if (candidate === null) {
+        const preferred = Number.isFinite(liveSyncPosition) ? liveSyncPosition : end - 2;
+        const margin = Math.min(.15,(end - start) / 4);
+        candidate = Math.max(start + margin,Math.min(end - margin,preferred));
+      }
+    }
+  }
+  return candidate;
+}
+
 function videoArtwork(kind, item) {
   const cover = document.createElement('span');
   cover.className = 'video-art';
@@ -343,7 +362,7 @@ function openVideoLibrary() {
 
   const retry = find('[data-retry-video]');
   const playerMessage = find('[data-player-message]');
-  let playbackRequest = 0, hlsPlayer, tsPlayer, startupTimer, tvAttempt = 0, tvFailed;
+  let playbackRequest = 0, hlsPlayer, tsPlayer, startupTimer, tvAttempt = 0, tvFailed, tvBufferChanged;
 
   function tvErrorCode(value) {
     const code = Number(value);
@@ -354,6 +373,7 @@ function openVideoLibrary() {
     clearTimeout(startupTimer);
     tvAttempt++;
     tvFailed = null;
+    tvBufferChanged = null;
     hlsPlayer?.destroy();
     hlsPlayer = null;
     tsPlayer?.destroy();
@@ -402,6 +422,15 @@ function openVideoLibrary() {
     const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls' ? 'HLS' : 'vídeo';
     playerMessage.textContent = 'Aguardando transmissão (' + label + ')…';
     let received = false, mediaFailed = false;
+    let isLive = source.transport === 'mpegts';
+    const alignLive = () => {
+      if (!active() || !isLive || media.seeking || media.error) return;
+      const nextTime = videoLiveStart(media.buffered,media.seekable,media.currentTime,hlsPlayer?.liveSyncPosition);
+      if (nextTime !== null) {
+        try { media.currentTime = nextTime; }
+        catch { return; } // Retry on the next buffered segment.
+      }
+    };
     const fail = message => {
       if (!active()) return;
       const detail = [previous,message].filter(Boolean).join(' ');
@@ -422,6 +451,7 @@ function openVideoLibrary() {
       if (media.readyState >= 2) clearTimeout(startupTimer);
       playerMessage.textContent = 'Pressione ▶ para iniciar o canal.';
     });
+    tvBufferChanged = alignLive;
     try {
       if (source.transport === 'mpegts') {
         const mpegts = await loadVideoMpegTs();
@@ -447,16 +477,21 @@ function openVideoLibrary() {
         if (!active()) return;
         if (!Hls?.isSupported()) {
           if (!native) throw new Error('O navegador não oferece suporte a HLS.');
+          isLive = true;
           media.src = url;
           play();
           return;
         }
-        hlsPlayer = new Hls({enableWorker:false,lowLatencyMode:false});
+        hlsPlayer = new Hls({enableWorker:false,lowLatencyMode:false,liveDurationInfinity:true,startPosition:-1});
         hlsPlayer.on(Hls.Events.ERROR, (_,data) => {
           if (data.fatal) fail('A origem HLS não entregou um fluxo reproduzível' + tvErrorCode(data.response?.code) + '.');
         });
         hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => { if (active()) play(); });
+        hlsPlayer.on(Hls.Events.LEVEL_LOADED, (_,data) => {
+          if (active()) isLive = data.details?.live === true;
+        });
         hlsPlayer.on(Hls.Events.FRAG_LOADED, () => { received = true; });
+        hlsPlayer.on(Hls.Events.BUFFER_APPENDED, alignLive);
         hlsPlayer.on(Hls.Events.MEDIA_ATTACHED, () => { if (active()) hlsPlayer.loadSource(url); });
         hlsPlayer.attachMedia(media);
       } else {
@@ -541,6 +576,9 @@ function openVideoLibrary() {
     if (!dialog.open) { playbackRequest++; clearVideoSource(); }
     if (lastFocus?.isConnected) lastFocus.focus();
   };
+  for (const event of ['progress','loadeddata','waiting']) {
+    media.addEventListener(event, () => tvBufferChanged?.());
+  }
   media.onplaying = () => {
     clearTimeout(startupTimer);
     if (kind === 'tv') playerMessage.textContent = '';
