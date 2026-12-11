@@ -147,3 +147,13 @@
 .music-tags-dialog fieldset label:last-child { display:flex; align-items:center; margin-top:.4rem; }
 .music-tags-dialog img { object-fit:cover; border-radius:.3rem; }
 .music-tags-dialog [data-tags-status]:empty { display:none; }
+
+.music-view-actions { display:flex; flex-wrap:wrap; gap:.35rem; margin-block:.45rem; }
+.music-library > .btn { margin-block-end:.35rem; }
+[data-music-tool-content] ol { max-height:50dvh; overflow:auto; padding-inline-start:1.5rem; }
+[data-music-tool-content] li { padding:.25rem 0; overflow-wrap:anywhere; }
+[data-music-tool-content] li button { margin-inline-start:.2rem; }
+[data-music-tool-content] form { display:grid; gap:.6rem; margin-bottom:.65rem; }
+.music-lyrics-view { max-height:55dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.music-lyrics-view p { padding:.3rem .55rem; margin:0; }
+.music-lyrics-view [aria-current="true"] { background:var(--hover); color:var(--primary-link,var(--primary)); font-weight:700; }

@@ -36,6 +36,7 @@ require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/AppLibraryFolders.php';
 require_once dirname(__DIR__) . '/src/MusicLibrary.php';
+require_once dirname(__DIR__) . '/src/MusicCollection.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -203,14 +204,15 @@ try {
         }
         $userId = $auth->validateSession();
     }
-    // Mantém a medição da cota e a operação de escrita na mesma seção crítica.
-    if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
+    // Mantém a medição da cota e as atualizações da coleção na mesma seção crítica das respectivas gravações.
+    $writesMusicCollection = $userId !== null && $action === 'musicCollection' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+    if ($writesMusicCollection || (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
         'upload', 'musicSaveTrackTags', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
-    ], true)) {
+    ], true))) {
         $storageLock = fopen($DB . '.storage.lock', 'c');
         if ($storageLock === false || !flock($storageLock, LOCK_EX)) {
             throw new FileManagerException('Não foi possível bloquear o armazenamento.', 503);
@@ -275,8 +277,53 @@ try {
             break;
         }
 
+        case 'musicPersonalFolder': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                $data = jsonPost();
+                $folder = MusicLibrary::personalFolder($fm, $userId, $data['folder'] ?? null);
+                $desktopAccess->savePersonalMusicFolder($userId, $folder);
+            }
+            echo json_encode(['ok'=>true,'folder'=>$desktopAccess->personalMusicFolder($userId)], JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'musicPersonalFolders': {
+            $path = MusicLibrary::personalFolder($fm, $userId, $_GET['path'] ?? '', true);
+            $home = '/pessoal-' . $userId;
+            if ($path === '') {
+                AppLibraryFolders::directory($fm, $userId, $home);
+                $folders = [['name'=>'Minha pasta','path'=>$home]];
+            } else {
+                $folders = AppLibraryFolders::folders($fm, $userId, $path)['folders'];
+            }
+            echo json_encode(['ok'=>true,'folders'=>$folders], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'musicCollection': {
+            $collection = $desktopAccess->musicCollection($userId);
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                $data = jsonPost();
+                $roots = $desktopAccess->musicRoots($userId);
+                $collection = MusicCollection::change($collection, $data, static function (string $id, string $path) use ($fm, $userId, $roots): void {
+                    MusicLibrary::track($fm, $userId, MusicLibrary::requestedRoot($roots, $id), $path);
+                });
+                $desktopAccess->saveMusicCollection($userId, $collection);
+            }
+            echo json_encode(['ok'=>true] + $collection, JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'musicLyrics': {
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicRoots($userId), (string)($_GET['root'] ?? ''));
+            [$path] = MusicLibrary::track($fm, $userId, $root, (string)($_GET['path'] ?? ''));
+            session_write_close();
+            echo json_encode(['ok'=>true] + MusicLibrary::lyrics($path), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
         case 'musicLibrary': {
-            $folders = $desktopAccess->musicFolders();
+            $folders = $desktopAccess->musicRoots($userId);
             session_write_close();
             echo json_encode(['ok'=>true] + MusicLibrary::listing($fm, $userId, $folders), JSON_THROW_ON_ERROR);
             break;
@@ -288,7 +335,7 @@ try {
                 header('Allow: GET, HEAD');
                 throw new FileManagerException('Método não permitido.', 405);
             }
-            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), (string)($_GET['root'] ?? ''));
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicRoots($userId), (string)($_GET['root'] ?? ''));
             $path = MusicLibrary::cover($fm, $userId, $root, (string)($_GET['path'] ?? ''));
             session_write_close();
             if ($path === null) {
@@ -306,7 +353,7 @@ try {
             if (!is_string($data['root'] ?? null) || !is_string($data['path'] ?? null)) {
                 throw new FileManagerException('Escolha uma faixa MP3.', 400);
             }
-            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), $data['root']);
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicRoots($userId), $data['root']);
             [$path, $mime] = MusicLibrary::track($fm, $userId, $root, $data['path']);
             if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'mp3' || $mime !== 'audio/mpeg') {
                 throw new FileManagerException('A edição de tags está disponível para MP3.', 415);
@@ -328,7 +375,7 @@ try {
                 header('Allow: GET, HEAD');
                 throw new FileManagerException('Método não permitido.', 405);
             }
-            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), (string)($_GET['root'] ?? ''));
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicRoots($userId), (string)($_GET['root'] ?? ''));
             [$path, $mime, $name] = MusicLibrary::track($fm, $userId, $root, (string)($_GET['path'] ?? ''));
             session_write_close();
             $fm->streamPreview($path, $mime, $name, $method === 'HEAD', $_SERVER['HTTP_RANGE'] ?? null,

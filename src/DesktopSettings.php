@@ -25,7 +25,7 @@ final class DesktopSettings
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
-        'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags'],
+        'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -85,6 +85,32 @@ final class DesktopSettings
     public function saveMusicFolders(array $folders): void
     {
         $this->save(0, 'music', ['folders'=>array_values($folders)]);
+    }
+
+    public function personalMusicFolder(int $user): string
+    {
+        return $this->load($user, 'music-folder')['folder'] ?? '';
+    }
+
+    public function savePersonalMusicFolder(int $user, string $folder): void
+    {
+        $this->save($user, 'music-folder', ['folder'=>$folder]);
+    }
+
+    public function musicRoots(int $user): array
+    {
+        $personal = $this->personalMusicFolder($user);
+        return $personal === '' ? $this->musicFolders() : [...$this->musicFolders(), $personal];
+    }
+
+    public function musicCollection(int $user): array
+    {
+        return $this->load($user, 'music-collection') + ['favorites'=>[], 'playlists'=>[]];
+    }
+
+    public function saveMusicCollection(int $user, array $collection): void
+    {
+        $this->save($user, 'music-collection', $collection);
     }
 
     public function legacyBlocked(int $user): array

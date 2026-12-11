@@ -100,6 +100,18 @@ final class Mp3TagEditor
         return ['fields'=>$values, 'cover'=>$cover, 'revision'=>$tag['revision']];
     }
 
+    public static function lyrics(string $path): string
+    {
+        $tag = self::tag($path);
+        foreach ($tag['frames'] as [$id, $flags, $data]) {
+            if ($id === 'USLT' && $flags[1] === "\0" && strlen($data) > 4) {
+                $format = ord($data[0]);
+                return Mp3Tags::decode(self::textAfterDescription(substr($data, 4), $format), $format);
+            }
+        }
+        return '';
+    }
+
     private static function imageMime(string $bytes): ?string
     {
         if ($bytes === '' || strlen($bytes) > self::MAX_COVER) return null;

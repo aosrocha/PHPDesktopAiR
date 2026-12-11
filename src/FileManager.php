@@ -768,6 +768,13 @@ class FileManager
             if (!$loc->isSupported() || !$loc->allowsApplication($this->application) || isset($deleted[$loc->userID])) continue;
             $decision = $decisions[$loc->id] ?? null;
             if ($decision === 'deny') continue;
+            if ($this->application === 'music' && !$this->selectingLibraryFolders && $userId !== null &&
+                $loc->id === 'pessoal-' . $userId && $loc->userID === $userId) {
+                $personal = clone $loc;
+                $personal->groupScoped = true;
+                $out[$loc->id] = $personal;
+                continue;
+            }
             if ($libraryRoots !== null && !isset($libraryRoots[$loc->id])) continue;
             if ($this->selectingLibraryFolders || isset($scopes[$loc->id]) || $libraryRoots !== null ||
                 ($decision === 'allow' && $loc->isSystemFolder())) {

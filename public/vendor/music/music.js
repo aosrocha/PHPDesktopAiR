@@ -387,6 +387,26 @@ function bindMusicTagEditor(dialog, onSaved) {
   };
 }
 
+function parseMusicLyrics(text) {
+  const offset = Number(text.match(/^\s*\[offset:([+-]?\d+)\]/mi)?.[1] || 0) / 1000;
+  const lines = [];
+  for (const line of text.split(/\r?\n/)) {
+    const stamps = [...line.matchAll(/\[(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    const words = line.replace(/^(?:\s*\[\d{1,4}:\d{2}(?:[.:]\d{1,3})?\])+/, '').trim();
+    for (const [, minutes, seconds, fraction] of stamps) {
+      lines.push({time:Math.max(0, Number(minutes) * 60 + Number(seconds) + Number('0.' + (fraction || '0')) + offset), text:words});
+    }
+  }
+  return lines.sort((a,b) => a.time - b.time);
+}
+
+function moveMusicQueue(queue, current, index, step) {
+  const target = index + step;
+  if (index <= current || target <= current || !queue[index] || !queue[target]) return false;
+  [queue[index], queue[target]] = [queue[target], queue[index]];
+  return true;
+}
+
 function openMusic() {
   const key = 'app:music';
   if (!appAvailable('music')) return;
@@ -405,7 +425,9 @@ function openMusic() {
   </header>
   <div class="music-layout">
     <aside class="music-library"><h2>Playlists</h2><nav data-playlists aria-label="Playlists por pasta"></nav>
-      <button type="button" class="btn" data-reload>Atualizar biblioteca</button></aside>
+      <button type="button" class="btn" data-reload>Atualizar biblioteca</button>
+      <button type="button" class="btn" data-personal-folder>Minha pasta de música</button>
+      <button type="button" class="btn" data-manage-playlists>Nova playlist</button></aside>
     <section class="music-content" aria-label="Faixas da playlist">
       <header class="music-hero">
         <div class="music-cd-case" aria-hidden="true"><span>♫</span><img data-cover alt="" hidden></div>
@@ -420,6 +442,11 @@ function openMusic() {
       </header>
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>
       <p data-status role="status"></p>
+      <div class="music-view-actions">
+        <button type="button" class="btn" data-show-queue>Fila</button>
+        <button type="button" class="btn" data-show-lyrics>Letra</button>
+        <button type="button" class="btn" data-edit-playlist hidden>Editar playlist</button>
+      </div>
       <div class="music-track-table"><table class="music-tracks">
         <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th><th scope="col">Ações</th></tr></thead>
         <tbody data-tracks></tbody>
@@ -437,6 +464,11 @@ function openMusic() {
     <label class="music-volume">Volume <input type="range" min="0" max="1" step="0.05" value="1" data-volume></label>
     <p data-playback-status role="status" hidden></p><audio preload="metadata"></audio>
   </footer>
+  <dialog class="music-tags-dialog" data-music-tools aria-labelledby="music-tools-title">
+    <h2 id="music-tools-title"></h2>
+    <div data-music-tool-content></div>
+    <div class="music-tags-actions"><button type="button" class="btn" data-close-music-tool>Fechar</button></div>
+  </dialog>
   <dialog class="music-tags-dialog" aria-labelledby="music-tags-title">
     <form>
       <h2 id="music-tags-title">Editar tags</h2>
@@ -520,6 +552,203 @@ function openMusic() {
     }
   }
   let playlists = [], tracks = [], selected = '', queue = [], current = -1, playlistTracks = [];
+  let collection = {favorites:[], playlists:[]}, collectionBusy = false, collectionVersion = 0;
+  let lyricRequest = 0, lyricLines = [], lyricNodes = [], activeLyric = -1;
+  const toolsDialog = find('[data-music-tools]');
+  const toolBody = find('[data-music-tool-content]');
+  let tool = '';
+  find('[data-close-music-tool]').onclick = () => toolsDialog.close();
+  toolsDialog.onclose = () => { tool = ''; lyricRequest++; };
+  function openTool(kind, title) {
+    tool = kind;
+    if (!toolsDialog.open) toolsDialog.showModal();
+    toolsDialog.querySelector('h2').textContent = title;
+    toolBody.replaceChildren();
+    return toolBody;
+  }
+
+  const itemButton = (text, click, title = text) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn';
+    button.textContent = text;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.onclick = click;
+    return button;
+  };
+  function selectedPlaylist() { return playlists.find(item => musicItemKey(item) === selected); }
+  function privatePlaylist() { return collection.playlists.find(item => 'personal:' + item.id === selected); }
+
+  async function changeCollection(operation, details = {}) {
+    if (collectionBusy) return false;
+    collectionBusy = true;
+    collectionVersion++;
+    try {
+      const {favorites, playlists} = await api('musicCollection', {method:'POST', data:{operation, ...details}});
+      if (closed) return false;
+      collection = {favorites, playlists};
+      if (selected.startsWith('personal:') && !privatePlaylist()) selected = 'favorites';
+      renderPlaylists();
+      renderTracks();
+      return true;
+    } catch (error) { toast(error.message, true); return false; }
+    finally { collectionBusy = false; }
+  }
+
+  function managePlaylist(playlist) {
+    const body = openTool('playlist', playlist ? 'Editar playlist' : 'Nova playlist');
+    const form = document.createElement('form');
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.value = playlist?.name || '';
+    input.maxLength = 120;
+    input.required = true;
+    label.append('Nome ', input);
+    const save = itemButton('Salvar', null);
+    save.type = 'submit';
+    form.append(label, save);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const data = {name:input.value.trim()};
+      if (playlist) data.id = playlist.id;
+      if (await changeCollection(playlist ? 'rename' : 'create', data)) {
+        selected = 'personal:' + (playlist?.id || collection.playlists.at(-1).id);
+        clearCover();
+        renderPlaylists();
+        renderTracks();
+        toolsDialog.close();
+      }
+    };
+    body.append(form);
+    if (playlist) {
+      body.append(itemButton('Excluir playlist', async () => {
+        if (!window.confirm('Excluir esta playlist pessoal? Os arquivos serão mantidos.')) return;
+        if (await changeCollection('delete', {id:playlist.id})) toolsDialog.close();
+      }));
+    }
+    input.focus();
+  }
+
+  function addToPlaylist(track) {
+    const body = openTool('add', 'Adicionar à playlist');
+    if (!collection.playlists.length) {
+      body.append('Crie uma playlist pessoal primeiro. ', itemButton('Nova playlist', () => managePlaylist()));
+      return;
+    }
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Playlist pessoal');
+    for (const playlist of collection.playlists) select.add(new Option(playlist.name, playlist.id));
+    body.append(select, itemButton('Adicionar', async () => {
+      if (await changeCollection('addTrack', {id:select.value, root:track.root, path:track.path})) toolsDialog.close();
+    }));
+  }
+
+  async function configurePersonalFolder() {
+    const body = openTool('folder', 'Minha pasta de música');
+    body.textContent = 'Carregando…';
+    try {
+      let {folder} = await api('musicPersonalFolder');
+      if (!toolsDialog.open || tool !== 'folder') return;
+      body.innerHTML = '<p>Escolha uma subpasta de Minha pasta. Apenas ela e as descendentes serão incluídas.</p><fieldset><legend>Pasta pessoal</legend></fieldset>';
+      bindLibraryFolderPicker(body.querySelector('fieldset'), 'musicPersonalFolders', 'Música', () => folder,
+        value => { folder = value; }, path => path.split('/').length > 2);
+      const save = itemButton('Salvar', async () => {
+        save.disabled = true;
+        try {
+          await api('musicPersonalFolder', {method:'POST', data:{folder}});
+          if (toolsDialog.open && tool === 'folder') toolsDialog.close();
+          if (!closed) { toast('Pasta pessoal salva.'); reloadLibrary(); }
+        } catch (error) { toast(error.message, true); }
+        finally { save.disabled = false; }
+      });
+      body.append(save);
+    } catch (error) { if (toolsDialog.open && tool === 'folder') body.textContent = error.message; }
+  }
+
+  function renderQueue() {
+    const body = openTool('queue', 'Fila de reprodução');
+    if (!queue.length) { body.textContent = 'A fila está vazia.'; return; }
+    const entries = document.createElement('ol');
+    entries.start = Math.max(current, 0) + 1;
+    for (let index = Math.max(0,current); index < queue.length; index++) {
+      const row = document.createElement('li');
+      row.append((index === current ? 'Tocando · ' : '') + queue[index].name + ' ');
+      if (index > current) {
+        const shift = step => {
+          if (moveMusicQueue(queue, current, index, step)) { naturalOrder = queue.slice(); renderQueue(); }
+        };
+        const up = itemButton('↑', () => shift(-1), 'Subir na fila');
+        const down = itemButton('↓', () => shift(1), 'Descer na fila');
+        up.disabled = index === current + 1;
+        down.disabled = index === queue.length - 1;
+        row.append(up, down, itemButton('×', () => {
+          queue.splice(index, 1);
+          naturalOrder = queue.slice();
+          updatePlayback();
+          renderQueue();
+        }, 'Remover da fila'));
+      }
+      entries.append(row);
+    }
+    body.append(entries);
+  }
+
+  function playNext(track) {
+    if (current < 0) { naturalOrder = [track]; queue = [track]; playTrack(0); return; }
+    queue.splice(current + 1, 0, track);
+    naturalOrder = queue.slice();
+    updatePlayback();
+    toast('Faixa adicionada para tocar a seguir.');
+  }
+
+  function syncLyrics() {
+    if (!toolsDialog.open || tool !== 'lyrics' || !lyricLines.length) return;
+    let low = 0, high = lyricLines.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (lyricLines[middle].time <= audio.currentTime) low = middle + 1;
+      else high = middle;
+    }
+    const index = low - 1;
+    if (index === activeLyric) return;
+    lyricNodes[activeLyric]?.removeAttribute('aria-current');
+    activeLyric = index;
+    lyricNodes[index]?.setAttribute('aria-current', 'true');
+    lyricNodes[index]?.scrollIntoView({block:'nearest'});
+  }
+
+  async function showLyrics() {
+    const track = queue[current];
+    const body = openTool('lyrics', track ? 'Letra · ' + track.name : 'Letra');
+    lyricLines = [];
+    lyricNodes = [];
+    activeLyric = -1;
+    const request = ++lyricRequest;
+    body.textContent = track ? 'Carregando letra…' : 'Reproduza uma faixa para ver a letra.';
+    if (!track) return;
+    try {
+      const params = new URLSearchParams({action:'musicLyrics', root:track.root, path:track.path});
+      const {format, text} = await fetchJson('?' + params);
+      if (request !== lyricRequest || tool !== 'lyrics' || !toolsDialog.open) return;
+      lyricLines = format === 'lrc' ? parseMusicLyrics(text) : [];
+      const content = document.createElement('div');
+      content.className = 'music-lyrics-view';
+      if (lyricLines.length) {
+        lyricNodes = lyricLines.map(line => {
+          const node = document.createElement('p');
+          node.textContent = line.text;
+          return node;
+        });
+        content.append(...lyricNodes);
+      } else {
+        content.textContent = text || 'Esta faixa não tem letra disponível.';
+      }
+      body.replaceChildren(content);
+      syncLyrics();
+    } catch (error) { if (request === lyricRequest && tool === 'lyrics' && toolsDialog.open) body.textContent = error.message; }
+  }
+
   let libraryRequest = 0, closed = false;
   let shuffle = false, repeat = 'off', naturalOrder = [];
   const repeatModes = ['off','playlist','track'];
@@ -562,7 +791,7 @@ function openMusic() {
   }
 
   function markTrack() {
-    for (const button of list.querySelectorAll('button')) {
+    for (const button of list.querySelectorAll('button[data-path]')) {
       const playing = button.dataset.path === musicItemKey(queue[current]);
       if (playing) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
@@ -588,6 +817,8 @@ function openMusic() {
     if (!track) return;
     current = index;
     audio.src = API + '?' + new URLSearchParams({action:'musicStream', root:track.root, path:track.path});
+    if (tool === 'lyrics') showLyrics();
+    if (tool === 'queue') renderQueue();
     markTrack();
     updatePlayback();
     play();
@@ -618,11 +849,15 @@ function openMusic() {
     shuffle = !shuffle;
     shuffleButton.setAttribute('aria-pressed', String(shuffle));
     if (current >= 0) {
-      const track = queue[current];
-      queue = shuffle
-        ? queue.slice(0, current + 1).concat(shuffleMusicTracks(queue.slice(current + 1)))
-        : naturalOrder.slice();
-      current = queue.indexOf(track);
+      const rest = queue.slice(current + 1);
+      if (shuffle) {
+        naturalOrder = queue.slice();
+        queue = queue.slice(0, current + 1).concat(shuffleMusicTracks(rest));
+      } else {
+        const order = new Map(naturalOrder.map((track, index) => [musicItemKey(track), index]));
+        rest.sort((a,b) => (order.get(musicItemKey(a)) ?? 0) - (order.get(musicItemKey(b)) ?? 0));
+        queue = queue.slice(0, current + 1).concat(rest);
+      }
     }
     updatePlayback();
   };
@@ -644,7 +879,7 @@ function openMusic() {
     else playTrack(next);
   });
   for (const event of ['play','pause','timeupdate','durationchange','emptied']) {
-    audio.addEventListener(event, () => { if (!closed) updatePlayback(); });
+    audio.addEventListener(event, () => { if (!closed) { updatePlayback(); syncLyrics(); } });
   }
   audio.addEventListener('error', () => {
     if (closed || !audio.hasAttribute('src') || !playbackStatus.hidden) return;
@@ -656,15 +891,23 @@ function openMusic() {
   find('[data-volume]').oninput = event => { audio.volume = Number(event.target.value); };
 
   function renderTracks() {
-    const playlist = playlists.find(item => musicItemKey(item) === selected);
-    playlistTracks = musicPlaylistTracks(tracks, playlist);
+    const playlist = selectedPlaylist();
+    const personal = privatePlaylist();
+    if (selected === 'favorites' || personal) {
+      const available = new Map(tracks.map(track => [musicItemKey(track), track]));
+      playlistTracks = (personal?.tracks || collection.favorites).map(key => available.get(key)).filter(Boolean);
+    } else {
+      playlistTracks = musicPlaylistTracks(tracks, playlist);
+    }
+    find('[data-edit-playlist]').hidden = !personal;
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
     const visibleTracks = playlistTracks.filter(track =>
       [track.path, track.name, track.artist, track.album, track.year].some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
-    find('[data-title]').textContent = playlist?.name || 'Biblioteca';
-    find('[data-count]').textContent = playlist ? `${visibleTracks.length} de ${playlistTracks.length} faixas` : '';
+    find('[data-title]').textContent = personal?.name || (selected === 'favorites' ? 'Favoritos' : playlist?.name || 'Biblioteca');
+    find('[data-count]').textContent = (playlist || personal || selected === 'favorites') ? `${visibleTracks.length} de ${playlistTracks.length} faixas` : '';
     find('[data-playlist-play]').disabled = !playlistTracks.length;
     const rows = document.createDocumentFragment();
+    const favorites = new Set(collection.favorites);
     for (const [index, track] of visibleTracks.entries()) {
       const row = document.createElement('tr');
       row.insertCell().textContent = String(index + 1);
@@ -694,7 +937,18 @@ function openMusic() {
       download.setAttribute('aria-label', 'Baixar ' + track.name);
       download.href = API + '?' + new URLSearchParams({action:'musicDownload', root:track.root, path:track.path});
       download.onclick = event => event.stopPropagation();
-      actions.append(download);
+      const star = itemButton(favorites.has(musicItemKey(track)) ? '★' : '☆', event => {
+        event.stopPropagation();
+        changeCollection('favorite', {root:track.root, path:track.path});
+      }, 'Alternar favorito');
+      star.setAttribute('aria-pressed', String(favorites.has(musicItemKey(track))));
+      const nextButton = itemButton('⏭', event => { event.stopPropagation(); playNext(track); }, 'Tocar a seguir');
+      const add = itemButton('＋', event => { event.stopPropagation(); addToPlaylist(track); }, 'Adicionar à playlist pessoal');
+      actions.append(nextButton, star, add, download);
+      if (personal) actions.append(itemButton('×', event => {
+        event.stopPropagation();
+        changeCollection('removeTrack', {id:personal.id, root:track.root, path:track.path});
+      }, 'Remover desta playlist'));
       row.onclick = event => { if (!actions.contains(event.target)) startPlaylist(track); };
       rows.append(row);
     }
@@ -705,21 +959,23 @@ function openMusic() {
 
   function renderPlaylists() {
     const nav = find('[data-playlists]');
-    nav.replaceChildren(...playlists.map(playlist => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = playlist.path ? playlist.path.split('/').join(' / ') : playlist.name;
-      button.classList.toggle('music-root-playlist', playlist.path === '');
-      if (playlist.path) button.style.paddingInlineStart = '1.3rem';
-      if (selected === musicItemKey(playlist)) button.setAttribute('aria-current', 'true');
-      button.onclick = () => {
-        selected = musicItemKey(playlist);
+    const links = [
+      ...playlists.map(item => ({id:musicItemKey(item), title:item.path ? item.path.split('/').join(' / ') : item.name, nested:!!item.path})),
+      {id:'favorites', title:'★ Favoritos', nested:false},
+      ...collection.playlists.map(item => ({id:'personal:' + item.id, title:item.name, nested:false}))
+    ];
+    nav.replaceChildren(...links.map(link => {
+      const button = itemButton(link.title, () => {
+        selected = link.id;
         search.value = '';
-        loadCover(playlist);
+        loadCover(selectedPlaylist());
         renderPlaylists();
         renderTracks();
         [...nav.children].find(item => item.hasAttribute('aria-current'))?.focus();
-      };
+      });
+      button.classList.toggle('music-root-playlist', !link.nested);
+      if (link.nested) button.style.paddingInlineStart = '1.3rem';
+      if (selected === link.id) button.setAttribute('aria-current', 'true');
       return button;
     }));
   }
@@ -743,7 +999,7 @@ function openMusic() {
       const latest = new Map(tracks.map(track => [musicItemKey(track), track]));
       queue = queue.map(track => latest.get(musicItemKey(track)) ?? track);
       naturalOrder = naturalOrder.map(track => latest.get(musicItemKey(track)) ?? track);
-      if (!playlists.some(item => musicItemKey(item) === selected)) selected = musicItemKey(playlists[0]);
+      if (selected !== 'favorites' && !privatePlaylist() && !selectedPlaylist()) selected = musicItemKey(playlists[0]);
       status.textContent = library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'
         : !playlists.length ? 'Configure as pastas em Painel de Controle → Configuração de aplicativos → Opções de Música.'
         : !tracks.length ? 'Nenhuma faixa MP3 ou OGG encontrada.' : '';
@@ -759,6 +1015,11 @@ function openMusic() {
   }
 
   search.oninput = renderTracks;
+  find('[data-personal-folder]').onclick = configurePersonalFolder;
+  find('[data-manage-playlists]').onclick = () => managePlaylist();
+  find('[data-edit-playlist]').onclick = () => managePlaylist(privatePlaylist());
+  find('[data-show-queue]').onclick = renderQueue;
+  find('[data-show-lyrics]').onclick = showLyrics;
   find('[data-playlist-play]').onclick = () => startPlaylist();
   find('[data-reload]').onclick = () => reloadLibrary(false);
   state.reloadLibrary = reloadLibrary;
@@ -772,6 +1033,7 @@ function openMusic() {
   state.onClose = () => {
     closed = true;
     if (tagDialog.open) tagDialog.close();
+    if (toolsDialog.open) toolsDialog.close();
     clearCover();
     visualizer.close();
     audio.pause();
@@ -783,6 +1045,12 @@ function openMusic() {
   visualizer.setVisible(!panel.hidden);
   updatePlayback();
   reloadLibrary(false);
+  api('musicCollection').then(({favorites, playlists}) => {
+    if (closed || collectionVersion) return;
+    collection = {favorites, playlists};
+    renderPlaylists();
+    renderTracks();
+  }).catch(error => { if (!closed) toast(error.message, true); });
 }
 
 document.querySelector('[data-open-music]').onclick = () => {

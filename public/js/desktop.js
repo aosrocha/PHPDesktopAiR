@@ -59,7 +59,7 @@ function refreshAccountApps() {
   document.getElementById('accountApps').hidden = !groups.length;
 }
 
-function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setValue) {
+function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setValue, canUse = path => !!path) {
   group.insertAdjacentHTML('beforeend',`
     <output aria-live="polite"></output><div class="karaoke-folder-actions">
     <button type="button" class="btn" data-up>Voltar</button>
@@ -91,14 +91,14 @@ function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setV
         return item;
       }));
       notices.hidden=!unavailable.length;
-      use.disabled=!path;
+      use.disabled=!canUse(path);
       up.disabled=!path;
       select.disabled=!folders.length;
     } catch (error) {
       if (id!==request) return;
       current.textContent=error.message;
       up.disabled=!path;
-      use.disabled=!path;
+      use.disabled=!canUse(path);
       select.disabled=select.options.length<2;
       select.selectedIndex=0;
     }

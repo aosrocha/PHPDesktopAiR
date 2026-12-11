@@ -14,6 +14,44 @@ final class MusicLibrary
         return in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['mp3','ogg'], true);
     }
 
+    public static function personalFolder(FileManager $files, int $user, mixed $path, bool $allowHome = false): string
+    {
+        if ($path === '') return '';
+        $home = '/pessoal-' . $user;
+        if (!is_string($path) || (!($allowHome && $path === $home) && !str_starts_with($path, $home . '/'))) {
+            throw new FileManagerException('Escolha uma subpasta da sua pasta pessoal.', 403);
+        }
+        $clean = AppLibraryFolders::setting($files, $user, $path);
+        if ($clean !== $path || (!$allowHome && $clean === $home) ||
+            array_intersect(explode('/', substr($clean, 1)), ['', '.', '..']) ||
+            str_contains($path, chr(92))) {
+            throw new FileManagerException('Escolha uma subpasta da sua pasta pessoal.', 400);
+        }
+        return $clean;
+    }
+
+    public static function lyrics(string $audio): array
+    {
+        $directory = dirname($audio);
+        $name = pathinfo($audio, PATHINFO_FILENAME);
+        $expected = $directory . '/' . $name . '.lrc';
+        $resolved = realpath($expected);
+        if ($resolved !== false && !is_link($expected) && is_file($resolved) &&
+            AppLibraryFolders::comparable($expected) === AppLibraryFolders::comparable($resolved)) {
+            $text = @file_get_contents($resolved, false, null, 0, 65537);
+            if (is_string($text) && strlen($text) <= 65536 && preg_match('//u', $text) && trim($text) !== '') {
+                return ['format'=>'lrc','text'=>$text];
+            }
+        }
+        if (strtolower(pathinfo($audio, PATHINFO_EXTENSION)) === 'mp3') {
+            try { return ['format'=>'text','text'=>Mp3TagEditor::lyrics($audio)]; }
+            catch (FileManagerException $error) {
+                if ($error->getCode() !== 415) throw $error;
+            }
+        }
+        return ['format'=>'text','text'=>''];
+    }
+
     private static function rootId(string $root): string
     {
         return hash('sha256', $root);

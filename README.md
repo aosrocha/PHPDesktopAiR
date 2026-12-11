@@ -939,6 +939,17 @@ do botão da janela na barra de tarefas, com reprodução, pausa e troca de faix
 Música encerra a reprodução. O aplicativo lê arquivos dos locais do servidor
 autorizados em Grupos.
 
+Em **Minha pasta de música**, cada usuário pode escolher uma única subpasta
+do seu espaço pessoal. Ela fica disponível apenas para essa conta e é
+listada junto das pastas autorizadas pelo administrador.
+
+Use **Tocar a seguir** nas ações da faixa para inseri-la depois da atual.
+Em **Fila**, reordene as próximas faixas com as setas ou remova itens.
+Os favoritos e as playlists pessoais ficam salvos por usuário. Em **Letra**,
+o player prioriza um arquivo UTF-8 `.lrc` ao lado da faixa, com o mesmo nome
+base (por exemplo, `Faixa.mp3` e `Faixa.lrc`). A linha ativa acompanha a
+reprodução. Sem esse arquivo, o app usa a letra embutida no MP3, quando houver.
+
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
