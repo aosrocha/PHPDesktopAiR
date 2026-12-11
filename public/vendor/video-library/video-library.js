@@ -161,6 +161,20 @@ function loadVideoMpegTs() {
   return loadVideoLibrary('mpegts','https://cdnjs.cloudflare.com/ajax/libs/mpegts.js/1.8.2/mpegts.js','MPEG-TS');
 }
 
+function loadTvVideoJs() {
+  const root = 'https://cdnjs.cloudflare.com/ajax/libs/video.js/8.24.0/';
+  if (!document.querySelector('[data-tv-videojs-style]')) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = root + 'video-js.min.css';
+    style.crossOrigin = 'anonymous';
+    style.referrerPolicy = 'no-referrer';
+    style.dataset.tvVideojsStyle = '';
+    document.head.append(style);
+  }
+  return loadVideoLibrary('videojs',root + 'video.min.js','Video.js');
+}
+
 function videoLiveStart(buffered, seekable, current, liveSyncPosition) {
   if (!buffered.length) return null;
   let candidate = null;
@@ -313,12 +327,14 @@ function openVideoLibrary() {
     </main>
     <dialog class="video-dialog video-player" aria-labelledby="video-track-title">
       <header><h2 id="video-track-title"></h2><button type="button" class="btn" data-close-player>Voltar</button></header>
-      <video controls playsinline preload="metadata"></video>
+      <video controls playsinline preload="metadata" data-primary-video></video>
+      <div class="tv-videojs-host" data-tv-videojs-host hidden></div>
       <p data-player-message role="status"></p>
       <div class="video-transport">
         <button type="button" class="btn" data-prev-video>Anterior</button>
         <button type="button" class="btn" data-next-video>Próximo</button>
         <button type="button" class="btn" data-retry-video hidden>Tentar novamente</button>
+        <button type="button" class="btn" data-switch-tv-player hidden>Motor HLS · Video.js</button>
         <button type="button" class="btn" data-random-video aria-pressed="false">Aleatório</button>
       </div>
     </dialog>
@@ -353,7 +369,10 @@ function openVideoLibrary() {
   const find = selector => panel.querySelector(selector);
   const home = find('[data-home]'), browser = find('[data-browser]'), results = find('[data-items]');
   const search = find('[data-search]'), status = find('[data-status]');
-  const dialog = find('.video-player'), media = dialog.querySelector('video');
+  const dialog = find('.video-player'), media = find('[data-primary-video]');
+  const videoJsHost = find('[data-tv-videojs-host]');
+  const switchTvPlayer = find('[data-switch-tv-player]');
+  let preferVideoJs = true;
   const editor = find('.video-edit');
   const next = find('[data-next-video]'), prev = find('[data-prev-video]'), random = find('[data-random-video]');
   let kind = '', path = '', items = [], current = -1, queue = [], clipOrder = [], request = 0, closed = false, shuffle = false, lastFocus;
@@ -362,7 +381,7 @@ function openVideoLibrary() {
 
   const retry = find('[data-retry-video]');
   const playerMessage = find('[data-player-message]');
-  let playbackRequest = 0, hlsPlayer, tsPlayer, startupTimer, tvAttempt = 0, tvFailed, tvBufferChanged;
+  let playbackRequest = 0, hlsPlayer, tsPlayer, vhsPlayer, startupTimer, tvAttempt = 0, tvFailed, tvBufferChanged;
 
   function tvErrorCode(value) {
     const code = Number(value);
@@ -374,6 +393,11 @@ function openVideoLibrary() {
     tvAttempt++;
     tvFailed = null;
     tvBufferChanged = null;
+    vhsPlayer?.dispose();
+    vhsPlayer = null;
+    videoJsHost.hidden = true;
+    videoJsHost.replaceChildren();
+    media.hidden = false;
     hlsPlayer?.destroy();
     hlsPlayer = null;
     tsPlayer?.destroy();
@@ -408,6 +432,41 @@ function openVideoLibrary() {
     }
   }
 
+  function startTvVideoJs(videojs, url, active, fail) {
+    media.hidden = true;
+    const video = document.createElement('video');
+    video.className = 'video-js vjs-default-skin';
+    video.playsInline = true;
+    videoJsHost.hidden = false;
+    videoJsHost.append(video);
+    const player = videojs(video,{
+      controls:true, autoplay:'muted', liveui:true, preload:'auto', responsive:true, fluid:true,
+      html5:{vhs:{overrideNative:true},nativeAudioTracks:false,nativeVideoTracks:false}
+    });
+    vhsPlayer = player;
+    const align = () => {
+      if (!active() || player.seeking() || player.error()) return;
+      const nextTime = videoLiveStart(player.buffered(),player.seekable(),player.currentTime());
+      if (nextTime !== null) player.currentTime(nextTime);
+    };
+    player.on('progress',align);
+    player.on('loadeddata',align);
+    player.on('waiting',align);
+    player.on('playing',() => {
+      if (!active()) return;
+      clearTimeout(startupTimer);
+      playerMessage.textContent = '';
+    });
+    player.on('error',() => {
+      if (!active()) return;
+      const code = player.error()?.code;
+      if (code === 2) fail('O Video.js encontrou uma falha de rede ao carregar o HLS.');
+      else if (code === 3) fail('O Video.js recebeu mídia, mas não conseguiu decodificá-la.');
+      else fail('O Video.js não conseguiu iniciar este canal HLS.');
+    });
+    player.src({src:url,type:'application/x-mpegURL'});
+  }
+
   async function startTv(sources, version, index = 0, previous = '') {
     clearVideoSource();
     const attempt = tvAttempt;
@@ -419,7 +478,8 @@ function openVideoLibrary() {
       return;
     }
     const active = () => dialog.open && version === playbackRequest && attempt === tvAttempt;
-    const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls' ? 'HLS' : 'vídeo';
+    const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls'
+      ? (preferVideoJs ? 'HLS via Video.js' : 'HLS via hls.js') : 'vídeo';
     playerMessage.textContent = 'Aguardando transmissão (' + label + ')…';
     let received = false, mediaFailed = false;
     let isLive = source.transport === 'mpegts';
@@ -470,6 +530,11 @@ function openVideoLibrary() {
         tsPlayer.load();
         play();
       } else if (source.transport === 'hls') {
+        if (preferVideoJs) {
+          const videojs = await loadTvVideoJs();
+          if (active()) startTvVideoJs(videojs,url,active,fail);
+          return;
+        }
         const native = !!media.canPlayType('application/vnd.apple.mpegurl');
         let Hls;
         try { Hls = await loadVideoHls(); }
@@ -511,6 +576,7 @@ function openVideoLibrary() {
     playerMessage.textContent = '';
     retry.hidden = true;
     const target = kind;
+    switchTvPlayer.hidden = target !== 'tv';
     prev.disabled = index === 0;
     next.disabled = index >= queue.length - 1;
     random.hidden = kind !== 'clips';
@@ -584,6 +650,11 @@ function openVideoLibrary() {
     if (kind === 'tv') playerMessage.textContent = '';
   };
   retry.onclick = () => showVideo(current);
+  switchTvPlayer.onclick = () => {
+    preferVideoJs = !preferVideoJs;
+    switchTvPlayer.textContent = 'Motor HLS · ' + (preferVideoJs ? 'Video.js' : 'hls.js');
+    showVideo(current);
+  };
   media.onerror = () => {
     if (kind === 'tv' && tvFailed && media.error?.code !== 1) { tvFailed(); return; }
     if (kind !== 'tv' && media.hasAttribute('src')) find('[data-player-message]').textContent = 'O navegador não conseguiu reproduzir o formato ou codec deste vídeo.';

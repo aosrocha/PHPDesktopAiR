@@ -1021,7 +1021,8 @@ e largura de banda para as sessões de TV ativas. Para URLs de canal com o forma
 ao MPEG-TS original se o provedor não a entregar. O player informa quando
 o fluxo demora ou falha, verifica uma amostra recebida do provedor pelo servidor
 e oferece **Tentar novamente**. O diagnóstico mostra o tipo de dados e o
-status HTTP, preservando o endereço do canal. Se o relógio estiver fora do
+status HTTP, preservando o endereço do canal. Para HLS ao vivo, o
+**Motor HLS** alterna entre Video.js e hls.js; o VOD mantém o player atual. Se o relógio estiver fora do
 trecho ao vivo já recebido, o player pula para um ponto reproduzível
 perto da posição recomendada pelo HLS.
 

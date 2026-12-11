@@ -75,3 +75,5 @@
 .video-library [data-video-kind="private"] { --video-ink:#f4c0c9; --video-fade:#71374b; --video-base:#26121d; }
 .video-library [data-video-kind="home-videos"] { --video-ink:#ffe4a8; --video-fade:#88613e; --video-base:#2a1d22; }
 .video-art.video-channel-logo img { object-fit:contain; background:#111c2c; padding:.4rem; box-sizing:border-box; }
+.tv-videojs-host { width:100%; max-width:min(100%,124dvh); margin-inline:auto; }
+.tv-videojs-host .video-js { width:100%; background:#000; }
