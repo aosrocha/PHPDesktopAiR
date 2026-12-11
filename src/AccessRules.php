@@ -46,9 +46,9 @@ final class AccessRules
         return array_map(static fn($priority)=> (int)$priority===2 ? 'deny' : 'allow',$st->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
-    public function karaokeRoots(?int $user): array
+    public function libraryRoots(string $application, ?int $user): array
     {
-        $filter=" WHERE app.subject_type='group' AND app.resource_type='app' AND app.resource_id='karaoke'
+        $filter=" WHERE app.subject_type='group' AND app.resource_type='app' AND app.resource_id=?
             AND app.decision='allow'";
         if ($user !== null) $filter.=' AND app.subject_id IN (SELECT group_id FROM access_group_users WHERE user_id=?)';
         $st=$this->db->prepare("SELECT loc.resource_id FROM access_rules app
@@ -57,7 +57,7 @@ final class AccessRules
             UNION
             SELECT loc.location_id FROM access_rules app
             JOIN access_group_locations loc ON loc.group_id=app.subject_id".$filter);
-        $st->execute($user===null ? [] : [$user,$user]);
+        $st->execute($user===null ? [$application,$application] : [$application,$user,$application,$user]);
         return array_fill_keys($st->fetchAll(PDO::FETCH_COLUMN),true);
     }
 

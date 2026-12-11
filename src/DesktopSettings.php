@@ -12,6 +12,7 @@ final class DesktopSettings
         'contacts' => 'Contatos',
         'calculator' => 'Calculadora',
         'karaoke' => 'Karaokê',
+        'music' => 'Música',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
@@ -24,6 +25,7 @@ final class DesktopSettings
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
+        'music' => ['musicLibrary','musicStream'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -70,6 +72,16 @@ final class DesktopSettings
     public function saveKaraokeSettings(array $settings): void
     {
         $this->save(0,'karaoke',$settings);
+    }
+
+    public function musicFolder(): string
+    {
+        return $this->load(0, 'music')['folder'] ?? '';
+    }
+
+    public function saveMusicFolder(string $folder): void
+    {
+        $this->save(0, 'music', ['folder'=>$folder]);
     }
 
     public function legacyBlocked(int $user): array

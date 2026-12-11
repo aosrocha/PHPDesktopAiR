@@ -60,55 +60,7 @@ async function renderKaraokeSettings(host,section) {
   scoring.checked=settings.scoreEnabled ?? false;
   for (const group of section==='folders' ? form.querySelectorAll('[data-karaoke-folder]') : []) {
     const kind=group.dataset.karaokeFolder;
-    group.insertAdjacentHTML('beforeend',`
-      <output aria-live="polite"></output><div class="karaoke-folder-actions">
-      <button type="button" class="btn" data-up>Voltar</button>
-      <select aria-label="Subpastas"></select>
-      <button type="button" class="btn" data-use>Usar esta pasta</button>
-      <button type="button" class="btn" data-clear>Limpar</button></div>
-      <small data-current role="status"></small><ul data-unavailable hidden></ul>`);
-    const select=group.querySelector('select'), chosen=group.querySelector('output');
-    const current=group.querySelector('[data-current]'), use=group.querySelector('[data-use]');
-    const up=group.querySelector('[data-up]');
-    const notices=group.querySelector('[data-unavailable]');
-    let path='', request=0;
-    const update=()=>{ chosen.textContent=settings[kind] || 'Nenhuma pasta selecionada'; };
-    async function browse(next) {
-      const id=++request;
-      use.disabled=select.disabled=up.disabled=true;
-      current.textContent='Carregando pastas…';
-      try {
-        const {folders,unavailable=[]}=await fetchJson('?action=karaokeFolders&'+new URLSearchParams({path:next}));
-        if (id!==request) return;
-        path=next;
-        select.replaceChildren(new Option(folders.length?'Abrir pasta…':'Sem subpastas',''));
-        for (const folder of folders) select.add(new Option(folder.name,folder.path));
-        current.textContent=path || (folders.length ? 'Raiz virtual' :
-          unavailable.length ? 'Nenhum dos locais autorizados está disponível.' : 'Nenhum local autorizado para o Karaokê.');
-        notices.replaceChildren(...unavailable.map(({name,reason})=>{
-          const item=document.createElement('li');
-          item.textContent=name+' — '+reason;
-          return item;
-        }));
-        notices.hidden=!unavailable.length;
-        use.disabled=!path;
-        up.disabled=!path;
-        select.disabled=!folders.length;
-      } catch (error) {
-        if (id!==request) return;
-        current.textContent=error.message;
-        up.disabled=!path;
-        use.disabled=!path;
-        select.disabled=select.options.length<2;
-        select.selectedIndex=0;
-      }
-    }
-    select.onchange=()=>{ if (select.value) browse(select.value); };
-    up.onclick=()=>browse(path.slice(0,path.lastIndexOf('/')));
-    use.onclick=()=>{ settings[kind]=path; update(); };
-    group.querySelector('[data-clear]').onclick=()=>{ settings[kind]=''; update(); };
-    update();
-    browse('');
+    bindLibraryFolderPicker(group, 'karaokeFolders', 'Karaokê', () => settings[kind], value => { settings[kind] = value; });
   }
 }
 

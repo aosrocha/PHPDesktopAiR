@@ -64,6 +64,7 @@ const folderIcons = new Map([
   ['movies', [null, 'Filmes', '🎬']],
   ['series', [null, 'Séries', '📺']],
   ['karaoke', [null, 'Karaokê', '🎤']],
+  ['music', [null, 'Música', '♫']],
   ['games', [null, 'Games', '🎮']],
 ]);
 const defaultFolderIcons = new Map([
@@ -2667,6 +2668,7 @@ function openControlPanel(page = 'overview') {
       pages.groups = {title:'Grupos',icon:'♟'};
       pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
       pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
+      pages.musicSettings = {title:'Opções de Música',icon:'♫',parent:'appSettings'};
       pages.karaokeSettings = {title:'Opções do Karaokê',icon:'♫',parent:'appSettings'};
       pages.karaokeFolders = {title:'Gerenciamento de pastas',icon:'▤',parent:'karaokeSettings'};
       pages.karaokePlayer = {title:'Opções do player',icon:'▶',parent:'karaokeSettings'};
@@ -2728,6 +2730,10 @@ function openControlPanel(page = 'overview') {
         for (const [target,item] of Object.entries(pages)) {
           if (item.parent===id) body.append(shortcut(item.title,item.icon,()=>navigateAdmin(target)));
         }
+        return;
+      }
+      if (id === 'musicSettings') {
+        renderMusicSettings(body);
         return;
       }
       if (id === 'karaokeFolders' || id === 'karaokePlayer') {

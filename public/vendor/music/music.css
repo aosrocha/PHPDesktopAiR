@@ -1,0 +1,67 @@
+.music-window {
+  grid-template-rows:auto minmax(0,1fr) auto;
+  --music-highlight:var(--primary-link,var(--primary));
+  --music-tint:color-mix(in srgb,var(--panel),var(--music-highlight) 12%);
+}
+.music-window .office-brand > span { font-size:1.25rem; }
+.music-layout { display:grid; grid-template-columns:minmax(10rem,23%) minmax(0,1fr); min-height:0; }
+.music-library { padding:1rem .7rem; min-height:0; overflow:auto; background:var(--music-tint); border-inline-end:1px solid var(--border); }
+.music-library h2 { margin:0 0 .55rem; font-size:1rem; }
+.music-library nav { display:grid; gap:.18rem; margin-block-end:.7rem; }
+.music-library nav button,.music-tracks button {
+  border:0; border-radius:.45rem; color:var(--text); background:transparent; font:inherit; text-align:start; cursor:pointer;
+}
+.music-library nav button { padding:.5rem; overflow-wrap:anywhere; }
+.music-library nav button:hover,.music-tracks button:hover { background:var(--hover); }
+.music-window [aria-current="true"] {
+  background:var(--music-tint);
+  box-shadow:inset 3px 0 var(--music-highlight);
+  color:var(--music-highlight);
+}
+.music-content { min-inline-size:0; min-block-size:0; padding:1rem; overflow:auto; }
+.music-hero {
+  display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:.6rem;
+  padding:clamp(.75rem,2.5vw,1.75rem); border:1px solid var(--border); border-radius:.8rem;
+  background:linear-gradient(120deg,var(--music-tint),var(--panel));
+}
+.music-hero h2 { margin:0; font-size:clamp(1.35rem,3vw,2.5rem); overflow-wrap:anywhere; }
+.music-hero p { margin:.35rem 0 0; color:var(--muted); }
+.music-search { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; margin-block:.75rem; }
+.music-search input { max-width:100%; }
+.music-content [data-status]:empty { display:none; }
+.music-tracks { list-style:none; padding:0; margin:0; }
+.music-tracks li + li { border-top:1px solid var(--border); }
+.music-tracks button { display:flex; align-items:center; justify-content:space-between; gap:.5rem; width:100%; padding:.55rem .65rem; }
+.music-tracks :is(strong,small) { overflow-wrap:anywhere; }
+.music-tracks small { color:var(--muted); text-align:end; }
+.music-controls {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(7rem,1.4fr) auto; gap:.5rem 1rem;
+  align-items:center; padding:.65rem; border-top:1px solid var(--border); background:var(--music-tint);
+}
+.music-now,.music-progress,.music-volume,.music-transport,.music-mini-player { display:flex; gap:.35rem; align-items:center; min-width:0; }
+.music-now > span,.music-mini-title { color:var(--primary-link,var(--primary)); }
+.music-now strong,.music-mini-title span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.music-progress { font-size:.8rem; font-variant-numeric:tabular-nums; }
+.music-progress input { flex:1; min-width:2rem; }
+.music-volume input { width:clamp(2.75rem,8vw,5rem); }
+.music-controls input[type="range"] { accent-color:var(--music-highlight); }
+.music-window [data-play],.music-mini-player [data-play] { min-inline-size:2.2rem; }
+.music-controls [data-playback-status] { grid-column:1/-1; margin:0; color:var(--danger); }
+.music-mini-player { max-width:min(24vw,17rem); flex-shrink:0; }
+.music-mini-player[hidden],.music-controls [hidden] { display:none; }
+.music-mini-player .btn { padding:.28rem .4rem; }
+.music-mini-title { display:flex; align-items:center; gap:.3rem; min-width:0; }
+@media(max-width:850px) {
+  .music-controls { grid-template-columns:minmax(0,1fr) auto auto; }
+  .music-progress { grid-row:2; grid-column:1/-1; }
+}
+@media(max-width:580px) {
+  .music-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,30%) minmax(0,1fr); }
+  .music-library { border-inline-end:0; border-block-end:1px solid var(--border); }
+  .music-library nav { display:flex; flex-wrap:wrap; }
+  .music-content { padding:.6rem; }
+  .music-controls { gap:.4rem; }
+  .music-volume { font-size:.8rem; }
+  .music-mini-player { max-width:none; }
+  .music-mini-title span { max-width:3.5rem; }
+}

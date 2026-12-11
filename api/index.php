@@ -34,6 +34,8 @@ require_once dirname(__DIR__) . '/src/MailOAuth.php';
 require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
+require_once dirname(__DIR__) . '/src/AppLibraryFolders.php';
+require_once dirname(__DIR__) . '/src/MusicLibrary.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -239,13 +241,56 @@ try {
     }
     if ($publicShare) $fm->useApplication('media');
     switch ($action) {
+        case 'musicSettings': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                $data = adminJson();
+                $fm->selectLibraryFolders('music');
+                $folder = AppLibraryFolders::setting($fm, $userId, $data['folder'] ?? null);
+                if ($folder !== '' && $folder === $desktop->karaokeSettings()['songs']) {
+                    throw new FileManagerException('Escolha uma pasta diferente da biblioteca do Karaokê.', 400);
+                }
+                $desktop->saveMusicFolder($folder);
+            }
+            echo json_encode(['ok'=>true, 'folder'=>$desktop->musicFolder()], JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'musicFolders': {
+            needAdmin();
+            $fm->selectLibraryFolders('music');
+            echo json_encode(['ok'=>true] + AppLibraryFolders::folders($fm, $userId, (string)($_GET['path'] ?? '')),
+                JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'musicLibrary': {
+            $folder = $desktopAccess->musicFolder();
+            session_write_close();
+            echo json_encode(['ok'=>true] + MusicLibrary::listing($fm, $userId, $folder), JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'musicStream': {
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            if (!in_array($method, ['GET','HEAD'], true)) {
+                header('Allow: GET, HEAD');
+                throw new FileManagerException('Método não permitido.', 405);
+            }
+            [$path, $mime, $name] = MusicLibrary::track($fm, $userId, $desktopAccess->musicFolder(), (string)($_GET['path'] ?? ''));
+            session_write_close();
+            $fm->streamPreview($path, $mime, $name, $method === 'HEAD', $_SERVER['HTTP_RANGE'] ?? null);
+            break;
+        }
+
         case 'karaokeSettings': {
             needAdmin();
             $desktop = new DesktopSettings(Database::connect($DB));
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
                 $settings = $desktop->karaokeSettings();
             } else {
-                $fm->selectKaraokeFolders();
+                $fm->selectLibraryFolders('karaoke');
                 $data = adminJson();
                 $previous = $desktop->karaokeSettings();
                 $settings = array_intersect_key($previous,array_flip(['songs','images']));
@@ -270,9 +315,9 @@ try {
 
         case 'karaokeFolders': {
             needAdmin();
-            $fm->selectKaraokeFolders();
+            $fm->selectLibraryFolders('karaoke');
             $path = (string)($_GET['path'] ?? '');
-            echo json_encode(['ok'=>true] + KaraokeLibrary::folders($fm,$userId,$path),
+            echo json_encode(['ok'=>true] + AppLibraryFolders::folders($fm,$userId,$path),
                 JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             break;
         }

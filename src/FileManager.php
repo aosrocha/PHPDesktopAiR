@@ -29,18 +29,18 @@ class FileManager
     private ?LocationTypes $locationTypes = null;
     private ?array $typeBindings = null;
     private ?string $application = null;
-    private bool $selectingKaraokeFolders = false;
+    private bool $selectingLibraryFolders = false;
 
-    public function selectKaraokeFolders(): void
+    public function selectLibraryFolders(string $application): void
     {
-        $this->useApplication('karaoke');
-        $this->selectingKaraokeFolders = true;
+        $this->useApplication($application);
+        $this->selectingLibraryFolders = true;
     }
 
-    /** Locais autorizados por grupos, com diagnóstico para o seletor administrativo do Karaokê. */
-    public function karaokeFolderCandidates(): array
+    /** Locais autorizados por grupos, com diagnóstico para o seletor administrativo da biblioteca. */
+    public function libraryFolderCandidates(): array
     {
-        $roots = (new AccessRules($this->db()))->karaokeRoots(null);
+        $roots = (new AccessRules($this->db()))->libraryRoots($this->application, null);
         $locations = $this->getLocations();
         $candidates = [];
         foreach ($roots as $id=>$unused) {
@@ -49,8 +49,8 @@ class FileManager
             if ($loc !== null) {
                 if (!$loc->isSupported() || !$loc->isSystemFolder()) {
                     $reason = 'escolha um local do servidor sem proprietário individual.';
-                } elseif (!$this->classify($loc)->allowsApplication('karaoke')) {
-                    $reason = 'a classificação do local precisa permitir o aplicativo Karaokê.';
+                } elseif (!$this->classify($loc)->allowsApplication($this->application)) {
+                    $reason = 'a classificação do local precisa permitir o aplicativo da biblioteca.';
                 } else {
                     $reason = 'local indisponível.';
                 }
@@ -760,19 +760,20 @@ class FileManager
         if (isset($deleted[$userId])) return $out;
         $scopes = $this->accessDirectory()->locationScopes($userId);
         $rules = new AccessRules($this->db());
-        $decisions = $userId === null || $this->selectingKaraokeFolders ? [] : $rules->effective($userId,'location');
-        $karaoke = $this->application === 'karaoke' ? $rules->karaokeRoots($this->selectingKaraokeFolders ? null : $userId) : null;
+        $decisions = $userId === null || $this->selectingLibraryFolders ? [] : $rules->effective($userId,'location');
+        $libraryRoots = in_array($this->application, ['karaoke','music'], true)
+            ? $rules->libraryRoots($this->application, $this->selectingLibraryFolders ? null : $userId) : null;
         foreach ($this->getLocations() as $loc) {
             $this->classify($loc);
             if (!$loc->isSupported() || !$loc->allowsApplication($this->application) || isset($deleted[$loc->userID])) continue;
             $decision = $decisions[$loc->id] ?? null;
             if ($decision === 'deny') continue;
-            if ($karaoke !== null && !isset($karaoke[$loc->id])) continue;
-            if ($this->selectingKaraokeFolders || isset($scopes[$loc->id]) || $karaoke !== null ||
+            if ($libraryRoots !== null && !isset($libraryRoots[$loc->id])) continue;
+            if ($this->selectingLibraryFolders || isset($scopes[$loc->id]) || $libraryRoots !== null ||
                 ($decision === 'allow' && $loc->isSystemFolder())) {
                 if (!$loc->isSystemFolder()) continue;
                 $hasGrant = $decision === 'allow' || !empty($scopes[$loc->id]);
-                if ($this->selectingKaraokeFolders || ($userId !== null && $hasGrant)) {
+                if ($this->selectingLibraryFolders || ($userId !== null && $hasGrant)) {
                     $restricted = clone $loc;
                     $restricted->groupScoped = true;
                     $out[$loc->id] = $restricted;
@@ -796,7 +797,7 @@ class FileManager
                 $out[$loc->id] = $recipientLocation;
             }
         }
-        return $userId === null || $karaoke !== null ? $out : $out + array_filter($this->receivedFolders($userId),
+        return $userId === null || $libraryRoots !== null ? $out : $out + array_filter($this->receivedFolders($userId),
             fn(FileLocation $location): bool => $location->allowsApplication($this->application));
     }
 

@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/native-apps.css?v=1">
 <link rel="stylesheet" href="vendor/calculator/calculator.css?v=solutions">
 <link rel="stylesheet" href="vendor/karaoke/karaoke.css?v=track-progress">
+<link rel="stylesheet" href="vendor/music/music.css?v=1">
 <link rel="stylesheet" href="css/interface-themes.css?v=international-club-themes">
 </head>
 <body>
@@ -65,6 +66,7 @@
           <button class="desktop-tile" type="button" data-desktop-app="calendar" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
           <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg></span>Contatos</button>
           <button class="desktop-tile" type="button" data-desktop-app="calculator" data-open-calculator><span class="desktop-icon desktop-settings" aria-hidden="true">▦</span>Calculadora</button>
+          <button class="desktop-tile" type="button" data-desktop-app="music" data-open-music><span class="desktop-icon desktop-contacts" aria-hidden="true">♫</span>Música</button>
           <button class="desktop-tile" type="button" data-desktop-app="karaoke" data-open-karaoke><span class="desktop-icon desktop-calendar" aria-hidden="true">♫</span>Karaokê</button>
           <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
         </div>
@@ -172,6 +174,7 @@
       </div>
     </details>
     <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+    <div id="musicMiniPlayer" class="music-mini-player" role="group" aria-label="Miniplayer de música" hidden></div>
     <div class="desktop-tray">
       <time id="desktopClock" class="desktop-clock"></time>
       <button type="button" class="btn" id="desktopHomeButton" aria-label="Área de trabalho" aria-keyshortcuts="Alt+Enter" title="Área de trabalho · clique duplo para tela cheia">
@@ -229,7 +232,7 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
-<script src="js/desktop.js?v=international-club-themes"></script>
+<script src="js/desktop.js?v=music-library"></script>
 <script src="js/file-windows.js?v=theme-glyphs"></script>
 <script src="js/office-editor.js?v=location-types"></script>
 <script src="js/csv-preview.js?v=location-types"></script>
@@ -244,7 +247,8 @@
 <script src="vendor/karaoke/midi.js?v=voices"></script>
 <script src="vendor/karaoke/youtube.js?v=track-progress"></script>
 <script src="vendor/karaoke/catalog-export.js?v=1"></script>
-<script src="vendor/karaoke/karaoke.js?v=track-progress"></script>
-<script src="js/app.js?v=theme-gallery"></script>
+<script src="vendor/karaoke/karaoke.js?v=library-picker"></script>
+<script src="vendor/music/music.js?v=1"></script>
+<script src="js/app.js?v=music-library"></script>
 </body>
 </html>

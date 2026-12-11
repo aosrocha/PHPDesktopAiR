@@ -8,52 +8,6 @@ final class KaraokeLibrary
         'images' => ['png','jpg','jpeg','webp','gif','avif'],
     ];
 
-    public static function directory(FileManager $files, int $user, string $path): string
-    {
-        [$location, , $resolved] = $files->resolveVirtualPath($path, $user);
-        $root = realpath($location->path);
-        $folder = realpath($resolved);
-        if ($root === false || $folder === false || !is_dir($folder) || !is_readable($folder)) {
-            throw new FileManagerException('A pasta do Karaokê está indisponível.',404);
-        }
-        $root = self::comparable($root);
-        $candidate = self::comparable($folder);
-        if ($candidate !== $root && !str_starts_with($candidate,$root.'/')) {
-            throw new FileManagerException('Pasta fora do local virtual.',403);
-        }
-        return $folder;
-    }
-
-    public static function folders(FileManager $files, int $user, string $path): array
-    {
-        $folders = [];
-        $unavailable = [];
-        if ($path !== '') {
-            self::directory($files,$user,$path);
-            foreach ($files->listDir($path,$user)['items'] as $item) {
-                if ($item['isDir'] && $item['readable']) $folders[] = ['name'=>$item['name'],'path'=>$item['vpath']];
-            }
-            return ['folders'=>$folders,'unavailable'=>$unavailable];
-        }
-
-        $visible = $files->getVisibleLocations($user);
-        foreach ($files->karaokeFolderCandidates() as $id=>$label) {
-            if (!isset($visible[$id])) {
-                $reason = $label['reason'];
-            } else {
-                try {
-                    self::directory($files,$user,'/'.$id);
-                    $folders[] = ['name'=>$label['name'],'path'=>'/'.$id];
-                    continue;
-                } catch (FileManagerException) {
-                    $reason = 'pasta indisponível. Confira o caminho local e as permissões de leitura do PHP.';
-                }
-            }
-            $unavailable[] = ['name'=>$label['name'],'reason'=>$reason];
-        }
-        return ['folders'=>$folders,'unavailable'=>$unavailable];
-    }
-
     public static function downloadSite(mixed $value): string
     {
         if (!is_string($value) || strlen($value)>2048) {
@@ -76,24 +30,9 @@ final class KaraokeLibrary
     {
         $settings = [];
         foreach (self::EXTENSIONS as $key => $unused) {
-            $path = $data[$key] ?? '';
-            if (!is_string($path) || strlen($path)>2048 || preg_match('/[\x00-\x1f]/',$path)) {
-                throw new FileManagerException('Escolha uma pasta virtual válida.',400);
-            }
-            $path = trim($path);
-            if ($path !== '') {
-                $path = '/'.trim(str_replace('\\','/',$path),'/');
-                self::directory($files,$user,$path);
-            }
-            $settings[$key] = $path;
+            $settings[$key] = AppLibraryFolders::setting($files, $user, $data[$key] ?? '');
         }
         return $settings;
-    }
-
-    private static function comparable(string $path): string
-    {
-        $path = rtrim(str_replace('\\','/',$path),'/');
-        return PHP_OS_FAMILY === 'Windows' ? strtolower($path) : $path;
     }
 
     private static function validName(string $kind, string $name): bool
@@ -188,11 +127,11 @@ final class KaraokeLibrary
             throw new FileManagerException('Mídia do Karaokê indisponível.',404);
         }
         $path = $settings[$kind];
-        $parent = self::directory($files,$user,$path);
+        $parent = AppLibraryFolders::directory($files,$user,$path);
         $vpath = $path.'/'.$name;
         $file = realpath($files->realPathFor($vpath,$user));
         if ($file === false || !is_file($file) || !is_readable($file) ||
-            self::comparable(dirname($file)) !== self::comparable($parent)) {
+            AppLibraryFolders::comparable(dirname($file)) !== AppLibraryFolders::comparable($parent)) {
             throw new FileManagerException('Mídia do Karaokê indisponível.',404);
         }
         if ($kind === 'songs' && strtolower(pathinfo($name,PATHINFO_EXTENSION)) !== 'mp4' && filesize($file)>8*1024*1024) {
@@ -211,7 +150,7 @@ final class KaraokeLibrary
             $path = $settings[$kind] ?? '';
             if ($path === '') continue;
             try {
-                $directory = self::directory($files,$user,$path);
+                $directory = AppLibraryFolders::directory($files,$user,$path);
                 $listing = $files->listDir($path,$user);
                 if ($kind === 'songs') {
                     $extensions = $listing['loc']['classification']['extensions'] ?? [];
@@ -228,7 +167,7 @@ final class KaraokeLibrary
                     if (!$item['readable'] || !self::validName($kind,$item['name'])) continue;
                     $file = realpath($directory.DIRECTORY_SEPARATOR.$item['name']);
                     if ($file === false || !is_file($file) ||
-                        self::comparable(dirname($file)) !== self::comparable($directory)) continue;
+                        AppLibraryFolders::comparable(dirname($file)) !== AppLibraryFolders::comparable($directory)) continue;
                     $ext = strtolower(pathinfo($item['name'],PATHINFO_EXTENSION));
                     if ($kind === 'songs' && $ext !== 'mp4' && $item['size']>8*1024*1024) continue;
                     if ($kind === 'songs' && in_array($ext,['mk1','st3'],true) &&

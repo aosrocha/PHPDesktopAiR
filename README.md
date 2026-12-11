@@ -909,6 +909,25 @@ de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
 O solver cúbico aproxima as raízes reais. O botão **Fatorar** abre a
 decomposição em números primos.
 
+## Música
+
+Em **Painel de Controle → Grupos**, permita o aplicativo **Música** e o
+local da biblioteca no mesmo grupo. Se o local tiver uma classificação,
+inclua Música entre os aplicativos aceitos e libere as extensões `mp3, ogg`.
+Em **Painel de Controle → Configuração de aplicativos → Opções de Música**,
+selecione o local ou uma subpasta e salve. A pasta é configurada separadamente
+da biblioteca do Karaokê.
+
+Abra **Música** na área de trabalho. A playlist principal reúne as faixas
+da pasta selecionada e de toda a sua árvore. Cada subpasta é também uma
+playlist que inclui suas próprias descendentes. Use **Atualizar biblioteca**
+depois de adicionar ou mover arquivos no Gerenciador de Arquivos.
+
+Ao minimizar Música, a reprodução continua e a barra de tarefas mostra a
+faixa atual e controles de reprodução, pausa e troca de faixa. Fechar
+Música encerra a reprodução. O aplicativo lê arquivos dos locais do servidor
+autorizados em Grupos.
+
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
