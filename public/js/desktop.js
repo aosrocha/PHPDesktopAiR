@@ -51,6 +51,7 @@ function showDesktopGroup(group) {
   for (const entry of desktopSections.values()) entry.section.classList.toggle('desktop-group-active',entry === group);
   desktopFocus = null;
   focusDesktopLauncher(previous && !group ? previous.button : undefined);
+  if (group?.section.dataset.appGroup === 'Multimídia') refreshVideoDesktopShortcuts();
 }
 
 function refreshDesktopGroups() {
@@ -69,10 +70,10 @@ for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
   button.type = 'button';
   button.className = 'desktop-tile';
   button.setAttribute('aria-controls',section.id || (section.id = section.querySelector('h2').id + 'Group'));
-  const icon = document.createElement('img');
-  icon.src = 'icones/' + section.dataset.appGroupIcon;
-  icon.alt = '';
-  icon.className = 'desktop-icon';
+  const icon = document.createElement('span');
+  icon.className = 'desktop-icon desktop-icon-group';
+  icon.setAttribute('aria-hidden','true');
+  icon.textContent = {Sistemas:'⚙︎','Acessórios':'▦',Multimídia:'▶',Office:'▤'}[section.dataset.appGroup] || '◇';
   button.append(icon,section.dataset.appGroup);
   const entry = {section,button};
   desktopSections.set(section.dataset.appGroup,entry);
@@ -80,12 +81,13 @@ for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
   desktopGroups.insertBefore(button,desktopStandbyButton);
 }
 
-for (const tile of desktopHome.querySelectorAll('.desktop-tile')) {
+function formatDesktopTile(tile) {
   const text = document.createElement('span');
   text.className = 'desktop-tile-label';
   for (const node of [...tile.childNodes]) if (node.nodeType === Node.TEXT_NODE) text.append(node);
   tile.append(text);
 }
+for (const tile of desktopHome.querySelectorAll('.desktop-tile')) formatDesktopTile(tile);
 refreshDesktopGroups();
 desktopBack.onclick = () => showDesktopGroup(null);
 desktopHome.addEventListener('focusin',event => {
@@ -211,7 +213,7 @@ function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setV
 function setDesktopPermissions(blocked) {
   blockedDesktopApps = new Set(blocked || []);
   for (const tile of document.querySelectorAll('[data-desktop-app]')) {
-    tile.hidden = !appAvailable(tile.dataset.desktopApp);
+    tile.hidden = !appAvailable(tile.dataset.desktopApp) || tile.dataset.categoryAvailable === 'false';
   }
   refreshDesktopGroups();
   for (const windowState of fileWindows.values()) {

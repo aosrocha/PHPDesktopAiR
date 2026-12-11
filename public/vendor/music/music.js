@@ -724,7 +724,8 @@ function openMusic() {
   const toolBody = find('[data-music-tool-content]');
   let tool = '';
   find('[data-close-music-tool]').onclick = () => toolsDialog.close();
-  toolsDialog.onclose = () => { tool = ''; lyricRequest++; };
+  let parkedMusicDialog;
+  toolsDialog.onclose = () => { if (parkedMusicDialog !== toolsDialog) { tool = ''; lyricRequest++; } };
   function openTool(kind, title) {
     tool = kind;
     if (!toolsDialog.open) toolsDialog.showModal();
@@ -1251,11 +1252,21 @@ function openMusic() {
   find('[data-playlist-play]').onclick = () => startPlaylist();
   find('[data-reload]').onclick = () => reloadLibrary(false);
   state.reloadLibrary = reloadLibrary;
-  state.onHide = () => { syncTaskbar(true); visualizer.setVisible(false); };
+  state.remoteHome = true;
+  state.onHide = () => {
+    parkedMusicDialog = [tagDialog,toolsDialog].find(dialog => dialog.open);
+    parkedMusicDialog?.close();
+    syncTaskbar(true);
+    visualizer.setVisible(false);
+  };
   state.onShow = () => {
     syncTaskbar(false);
     visualizer.setVisible(true);
-    (meterStage.hidden ? search : meterExpand).focus({preventScroll:true});
+    if (parkedMusicDialog) {
+      const dialog = parkedMusicDialog;
+      dialog.showModal();
+      parkedMusicDialog = null;
+    } else (meterStage.hidden ? search : meterExpand).focus({preventScroll:true});
     loadCover(playlists.find(item => musicItemKey(item) === selected));
   };
   state.onClose = () => {

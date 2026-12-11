@@ -1218,6 +1218,7 @@ function openKaraoke() {
     youtubePlayer?.setVolume?.(level*100);
   };
   const windowState=registerFileWindow(key,{name:'Karaokê'},panel);
+  windowState.remoteHome = true;
   document.addEventListener('keydown',keyboard,true);
   windowState.onShow=()=>{ player.focus({preventScroll:true}); library(); };
   windowState.onHide=()=>{

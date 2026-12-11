@@ -6,6 +6,23 @@ const fileWindowLayer = document.getElementById('fileWindowLayer');
 let activeFileWindow = null;
 let fileWindowBackground = [];
 
+// Apps with remote navigation opt in on their window state.
+document.addEventListener('keydown',event => {
+  if (!activeFileWindow?.remoteHome || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      !['Home','BrowserHome','GoHome','Start'].includes(event.key) ||
+      !document.querySelector('#modal').classList.contains('hidden')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return;
+  const entry = activeFileWindow;
+  if (document.fullscreenElement && entry.panel.contains(document.fullscreenElement)) {
+    document.exitFullscreen().catch(() => {});
+  }
+  hideFileWindow(entry);
+  showDesktopGroup(null);
+},true);
+
 function hideFileWindow(windowState) {
   if (activeFileWindow !== windowState) return;
   windowState.onHide?.();

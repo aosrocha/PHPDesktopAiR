@@ -1134,6 +1134,13 @@ tamanho dos atalhos continuam configuráveis na mesma página.
 
 ### Área de trabalho
 
+Nos aplicativos **Música**, **Karaokê** e **Central de Vídeos**, pressione
+**Home** no teclado ou **Início** no controle MCE para minimizar a janela e
+voltar aos grupos da área de trabalho. O atalho depende do evento de teclado
+que o navegador recebe. Em **Multimídia**, os atalhos da Central de Vídeos
+aparecem conforme as categorias disponíveis para a conta e abrem diretamente a
+biblioteca correspondente.
+
 Depois do login, a área de trabalho abre com atalhos para Gerenciador de Arquivos, E-mail, Calendário, Contatos, Painel de Controle e criação de arquivos. O Gerenciador de Arquivos abre a raiz virtual em uma janela e mantém a pasta atual quando você volta à área de trabalho. A barra inferior alterna entre as janelas abertas. O Painel de Controle agrupa perfil, segurança, conexões e, para administradores, as opções de administração.
 
 No E-mail, **Buscar mensagens** pesquisa por remetente, assunto, corpo e período na pasta atual ou nas caixas de entrada de todas as contas. A seleção em lote permite aplicar ações às mensagens da página. Use uma conta individual para mover mensagens para uma pasta. Arquivo e Lixeira dependem dos recursos e pastas anunciados pelo servidor IMAP.

@@ -175,3 +175,32 @@
   .login-feature { min-height:0; padding:.75rem 0; }
   .login-feature-mark { display:none; }
 }
+
+/* Readable at TV distance, with the launcher colors behind each app symbol. */
+#appView .desktop-main .desktop-tile > .desktop-icon {
+  --launcher-icon-ink:#f3f8ff;
+  --launcher-icon-glow:#86b8ff;
+  display:grid; place-items:center; flex:none;
+  width:clamp(3.4rem,7vw,5.6rem); height:clamp(3.4rem,7vw,5.6rem);
+  margin-top:clamp(.25rem,3.2dvh,1.8rem);
+  font:750 clamp(1.7rem,3.7vw,3.1rem)/1 system-ui,sans-serif;
+  color:var(--launcher-icon-ink); border:1px solid color-mix(in srgb,var(--launcher-icon-glow) 72%,transparent);
+  border-radius:0;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--launcher-icon-glow) 37%,#172238),#111a2f 84%);
+  text-shadow:0 2px 5px #020b1a;
+  box-shadow:0 5px 12px #0006,inset 0 0 11px #ffffff26;
+}
+#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-files) { --launcher-icon-glow:#ffcc65; }
+#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-contacts) { --launcher-icon-glow:#70e8c5; }
+#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-calendar) { --launcher-icon-glow:#dba7ff; }
+#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-video-category) { --launcher-icon-glow:#f39bbc; }
+#appView .desktop-main .desktop-tile > .desktop-icon-group { --launcher-icon-glow:#a8cbff; }
+#appView .desktop-main .desktop-tile .desktop-icon > svg {
+  width:61%; height:61%; color:inherit;
+}
+#appView .desktop-main .desktop-tile .calendar-symbol {
+  box-sizing:border-box; width:52%; height:50%; border-width:2px;
+}
+#appView .desktop-home[data-density="compact"] .desktop-main .desktop-tile > .desktop-icon {
+  width:clamp(3rem,6vw,4.6rem); height:clamp(3rem,6vw,4.6rem); font-size:clamp(1.5rem,3vw,2.5rem);
+}

@@ -389,10 +389,14 @@ function bindVideoMetadata(dialog, selected, onSave) {
   };
 }
 
-function openVideoLibrary() {
+function openVideoLibrary(category = '') {
   const key = 'app:video-library';
   if (!appAvailable('video-library')) return;
-  if (fileWindows.has(key)) { showFileWindow(fileWindows.get(key)); return; }
+  if (fileWindows.has(key)) {
+    const existing = fileWindows.get(key);
+    if (showFileWindow(existing) && category) existing.openVideoCategory(category);
+    return;
+  }
   const panel = document.createElement('section');
   panel.hidden = true;
   panel.className = 'office-document native-app video-library';
@@ -1367,14 +1371,61 @@ function openVideoLibrary() {
   };
   find('[data-refresh]').onclick = () => navigate(kind,path,breadcrumbs,true,page);
   const state = registerFileWindow(key,{name:'Central de Vídeos'},panel);
+  state.remoteHome = true;
+  state.openVideoCategory = target => {
+    if (!Object.hasOwn(videoKinds,target)) return;
+    if (dialog.open) stopVideo();
+    lastHomeCategory = target;
+    return navigate(target);
+  };
   state.reload = loadHome;
   state.refreshGuide = refreshTvGuide;
   state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
   state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true,page); else loadHome(); };
   state.onClose = () => { document.removeEventListener('fullscreenchange',syncTvFullscreen); document.removeEventListener('fullscreenchange',syncVodFullscreen); closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
-  loadHome();
+  if (category) state.openVideoCategory(category);
+  else loadHome();
 }
 
 document.querySelector('[data-open-video-library]').onclick = () => {
   try { openVideoLibrary(); } catch (error) { toast(error.message,true); }
 };
+
+let videoShortcutRequest = 0;
+
+async function refreshVideoDesktopShortcuts() {
+  const version = ++videoShortcutRequest;
+  const group = desktopHome.querySelector('[data-app-group="Multimídia"] .desktop-grid');
+  if (!appAvailable('video-library')) return;
+  try {
+    const {categories} = await api('videoHome');
+    if (version !== videoShortcutRequest || !appAvailable('video-library')) return;
+    const available = new Set(categories.filter(entry => entry.available).map(entry => entry.kind));
+    const existing = new Map([...group.querySelectorAll('[data-video-shortcut]')].map(tile => [tile.dataset.videoShortcut,tile]));
+    for (const [kind,info] of Object.entries(videoKinds)) {
+      let tile = existing.get(kind);
+      if (!tile && !available.has(kind)) continue;
+      if (!tile) {
+        tile = videoButton('',() => {
+          try { openVideoLibrary(kind); }
+          catch (error) { toast(error.message,true); }
+        });
+        tile.className = 'desktop-tile';
+        tile.dataset.desktopApp = 'video-library';
+        tile.dataset.videoShortcut = kind;
+        const icon = document.createElement('span');
+        icon.className = 'desktop-icon desktop-video-category';
+        icon.setAttribute('aria-hidden','true');
+        icon.textContent = info.symbol;
+        tile.append(icon,info.name);
+        formatDesktopTile(tile);
+        group.append(tile);
+      }
+      tile.hidden = !available.has(kind);
+      tile.dataset.categoryAvailable = String(available.has(kind));
+    }
+    refreshDesktopGroups();
+  } catch {
+    // The main Central de Vídeos shortcut can still show errors inside its own window.
+  }
+}
