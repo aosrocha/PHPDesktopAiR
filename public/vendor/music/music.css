@@ -65,3 +65,19 @@
   .music-mini-player { max-width:none; }
   .music-mini-title span { max-width:3.5rem; }
 }
+
+.music-playlist-heading { flex:1 1 12rem; min-width:0; }
+.music-playlist-title { display:flex; align-items:center; gap:.6rem; }
+.music-playlist-play.btn { flex:none; width:2.25rem; height:2.25rem; padding:0; border-radius:50%; }
+.music-meter {
+  --music-meter-track:color-mix(in srgb,var(--panel),var(--text) 20%);
+  --music-meter-accent:var(--theme-accent,#e58337);
+  flex:0 1 16rem; min-width:0; width:100%; padding:.38rem .6rem;
+  border:1px solid var(--border); border-radius:.6rem; background:var(--panel);
+  color:var(--music-highlight); text-align:start; cursor:pointer; touch-action:manipulation;
+}
+.music-meter span { display:block; font:600 .75rem system-ui; }
+.music-meter canvas { display:block; width:100%; height:auto; }
+.music-meter:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.music-meter:disabled { cursor:default; }
+@media(max-width:580px) { .music-meter { flex-basis:100%; max-width:16rem; } }

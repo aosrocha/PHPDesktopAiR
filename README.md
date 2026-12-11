@@ -921,7 +921,9 @@ da biblioteca do Karaokê.
 Abra **Música** na área de trabalho. A playlist principal reúne as faixas
 da pasta selecionada e de toda a sua árvore. Cada subpasta é também uma
 playlist que inclui suas próprias descendentes. Use **Atualizar biblioteca**
-depois de adicionar ou mover arquivos no Gerenciador de Arquivos.
+depois de adicionar ou mover arquivos no Gerenciador de Arquivos. O ícone
+▶ ao lado do título inicia a playlist. Clique duas vezes no visualizador
+para alternar entre o VU e o espectro estéreo. Pelo teclado, use Enter ou Espaço.
 
 Ao minimizar Música, a reprodução continua e a barra de tarefas mostra a
 faixa atual e controles de reprodução, pausa e troca de faixa. Fechar

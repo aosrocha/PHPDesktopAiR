@@ -33,6 +33,139 @@ function musicTransport() {
     <button type="button" class="btn" data-next aria-label="Próxima faixa" title="Próxima faixa">⏭</button>`;
 }
 
+function createMusicVisualizer(audio, control) {
+  const canvas = control.querySelector('canvas');
+  const paint = canvas.getContext('2d');
+  const label = control.querySelector('[data-meter-mode]');
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  const bands = 30;
+  const levels = [0, 0];
+  let context, channels;
+  let frame = 0, visible = true, spectrum = false;
+
+  function draw() {
+    if (!paint) return;
+    const {width, height} = canvas;
+    paint.clearRect(0, 0, width, height);
+    const active = channels && context?.state === 'running' && !audio.paused && !audio.ended;
+    const colors = getComputedStyle(control);
+    const ink = colors.color;
+    const track = colors.getPropertyValue('--music-meter-track').trim();
+    const accent = colors.getPropertyValue('--music-meter-accent').trim();
+    for (let index = 0; index < 2; index++) {
+      const y = index * height / 2;
+      const channel = channels?.[index];
+      paint.fillStyle = ink;
+      paint.font = '600 16px system-ui';
+      paint.fillText(index === 0 ? 'L' : 'R', 2, y + 26);
+      const span = width - 24;
+      if (spectrum) {
+        if (active) channel.analyser.getByteFrequencyData(channel.frequency);
+        const bar = span / bands;
+        for (let band = 0; band < bands; band++) {
+          let peak = 0;
+          if (active) {
+            const [start, end] = channel.bounds[band];
+            for (let bin = start; bin < end; bin++) peak = Math.max(peak, channel.frequency[bin]);
+          }
+          const size = Math.max(2, peak / 255 * 32);
+          paint.fillStyle = peak ? ink : track;
+          paint.fillRect(23 + band * bar, y + 38 - size, bar - 2, size);
+        }
+      } else {
+        let level = 0;
+        if (active) {
+          channel.analyser.getFloatTimeDomainData(channel.samples);
+          let energy = 0;
+          for (const sample of channel.samples) energy += sample * sample;
+          const db = 10 * Math.log10(energy / channel.samples.length);
+          level = Math.max(0, Math.min(1, (db + 60) / 60));
+        }
+        levels[index] = active ? Math.max(level, levels[index] * 0.86) : 0;
+        const bar = span / bands;
+        for (let band = 0; band < bands; band++) {
+          paint.fillStyle = levels[index] * bands >= band + 1 ? (band >= 25 ? accent : ink) : track;
+          paint.fillRect(23 + band * bar, y + 13, bar - 2, 17);
+        }
+      }
+    }
+    if (active && visible) frame = requestAnimationFrame(draw);
+  }
+
+  function refresh() {
+    cancelAnimationFrame(frame);
+    if (visible) draw();
+  }
+
+  function toggleMode() {
+    spectrum = !spectrum;
+    label.textContent = spectrum ? 'Espectro estéreo' : 'VU estéreo';
+    control.setAttribute('aria-label', label.textContent + '. Alternar para ' + (spectrum ? 'VU' : 'espectro'));
+    refresh();
+  }
+
+  control.ondblclick = toggleMode;
+  control.onclick = event => { if (event.detail === 0) toggleMode(); };
+  if (!AudioContextClass || !paint) {
+    control.disabled = true;
+    label.textContent = 'Visualizador indisponível';
+    return {prepare() {}, refresh() {}, setVisible() {}, close() {}};
+  }
+  control.setAttribute('aria-label', 'VU estéreo. Alternar para espectro');
+  refresh();
+
+  return {
+    prepare() {
+      if (control.disabled) return;
+      if (!context) {
+        try {
+          context = new AudioContextClass();
+          const stereo = context.createGain();
+          stereo.channelCount = 2;
+          stereo.channelCountMode = 'explicit';
+          const splitter = context.createChannelSplitter(2);
+          stereo.connect(splitter);
+          channels = Array.from({length:2}, (_, index) => {
+            const analyser = context.createAnalyser();
+            analyser.fftSize = 2048;
+            splitter.connect(analyser, index);
+            const frequency = new Uint8Array(analyser.frequencyBinCount);
+            const samples = new Float32Array(analyser.fftSize);
+            const binFor = band => Math.floor(45 * (Math.min(16000, context.sampleRate / 2) / 45) ** (band / bands)
+              * analyser.fftSize / context.sampleRate);
+            const bounds = Array.from({length:bands}, (_, band) => {
+              const start = Math.min(frequency.length - 1, binFor(band));
+              return [start, Math.min(frequency.length, Math.max(start + 1, binFor(band + 1)))];
+            });
+            return {analyser, frequency, samples, bounds};
+          });
+          const source = context.createMediaElementSource(audio);
+          source.connect(context.destination);
+          source.connect(stereo);
+          context.onstatechange = refresh;
+        } catch {
+          channels = null;
+          context?.close().catch(() => {});
+          context = null;
+          control.disabled = true;
+          label.textContent = 'Visualizador indisponível';
+        }
+      }
+      if (context?.state === 'suspended') context.resume().catch(() => {});
+    },
+    refresh,
+    setVisible(value) { visible = value; refresh(); },
+    close() {
+      visible = false;
+      refresh();
+      if (context) {
+        context.onstatechange = null;
+        context.close().catch(() => {});
+      }
+    }
+  };
+}
+
 function openMusic() {
   const key = 'app:music';
   if (!appAvailable('music')) return;
@@ -53,8 +186,16 @@ function openMusic() {
     <aside class="music-library"><h2>Playlists</h2><nav data-playlists aria-label="Playlists por pasta"></nav>
       <button type="button" class="btn" data-reload>Atualizar biblioteca</button></aside>
     <section class="music-content" aria-label="Faixas da playlist">
-      <header class="music-hero"><div><h2 data-title>Biblioteca</h2><p data-count></p></div>
-        <button type="button" class="btn primary" data-playlist-play disabled>▶ Reproduzir playlist</button></header>
+      <header class="music-hero">
+        <div class="music-playlist-heading">
+          <div class="music-playlist-title"><h2 data-title>Biblioteca</h2>
+            <button type="button" class="btn primary music-playlist-play" data-playlist-play aria-label="Reproduzir playlist" title="Reproduzir playlist" disabled>▶</button>
+          </div><p data-count></p>
+        </div>
+        <button type="button" class="music-meter" data-meter title="Clique duas vezes para alternar entre VU e espectro">
+          <span data-meter-mode>VU estéreo</span><canvas width="336" height="84" aria-hidden="true"></canvas>
+        </button>
+      </header>
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>
       <p data-status role="status"></p><ol class="music-tracks" data-tracks></ol>
     </section>
@@ -72,6 +213,7 @@ function openMusic() {
   const find = selector => panel.querySelector(selector);
   const list = find('[data-tracks]'), search = find('[data-search]'), status = find('[data-status]');
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
+  const visualizer = createMusicVisualizer(audio, find('[data-meter]'));
   let playlists = [], tracks = [], selected = '', queue = [], current = -1, playlistTracks = [];
   let libraryRequest = 0, closed = false;
 
@@ -113,6 +255,7 @@ function openMusic() {
 
   async function play() {
     playbackStatus.hidden = true;
+    visualizer.prepare();
     const source = audio.src;
     try { await audio.play(); }
     catch (error) {
@@ -150,6 +293,9 @@ function openMusic() {
       else playTrack(current - 1);
     };
     scope.querySelector('[data-next]').onclick = () => playTrack(current + 1);
+  }
+  for (const event of ['playing','pause','ended','emptied','waiting']) {
+    audio.addEventListener(event, visualizer.refresh);
   }
   audio.addEventListener('ended', () => {
     if (current + 1 < queue.length) playTrack(current + 1);
@@ -246,16 +392,18 @@ function openMusic() {
   find('[data-playlist-play]').onclick = () => startPlaylist();
   find('[data-reload]').onclick = () => reloadLibrary(false);
   state.reloadLibrary = reloadLibrary;
-  state.onHide = () => { mini.hidden = !queue[current]; };
-  state.onShow = () => { mini.hidden = true; search.focus({preventScroll:true}); };
+  state.onHide = () => { mini.hidden = !queue[current]; visualizer.setVisible(false); };
+  state.onShow = () => { mini.hidden = true; visualizer.setVisible(true); search.focus({preventScroll:true}); };
   state.onClose = () => {
     closed = true;
+    visualizer.close();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
     mini.hidden = true;
     mini.replaceChildren();
   };
+  visualizer.setVisible(!panel.hidden);
   updatePlayback();
   reloadLibrary(false);
 }
