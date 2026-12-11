@@ -1902,7 +1902,14 @@ function openQuotaEditor(user) {
 }
 
 // ---------- sessão / boot ----------
-function showLogin() { CalendarApp.stopReminders(); MailAppUI.stop(); $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); }
+function showLogin() {
+  CalendarApp.stopReminders();
+  MailAppUI.stop();
+  desktopAppearance=null;
+  delete document.documentElement.dataset.colorTheme;
+  $('#loginView').classList.remove('hidden');
+  $('#appView').classList.add('hidden');
+}
 function showApp() { $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); }
 
 function renderGoogleLogin(enabled, status) {

@@ -77,8 +77,18 @@ function setDesktopPermissions(blocked) {
   else CalendarApp.stopReminders();
 }
 
+const interfaceThemes={
+  default:'PHPFileMan', 'mercado-livre':'Mercado Livre', shopee:'Shopee', amazon:'Amazon',
+  nubank:'Nubank', itau:'Itaú', ifood:'iFood', magalu:'Magalu', whatsapp:'WhatsApp claro',
+  youtube:'YouTube', spotify:'Spotify claro', discord:'Discord', bradesco:'Bradesco',
+  'banco-do-brasil':'Banco do Brasil', globo:'Globo',
+  'whatsapp-escuro':'WhatsApp escuro', 'spotify-escuro':'Spotify escuro',
+};
+
 function applyDesktopAppearance(settings) {
   desktopAppearance = settings;
+  document.documentElement.dataset.colorTheme=Object.hasOwn(interfaceThemes,settings.colorTheme)
+    ? settings.colorTheme : 'default';
   const desktop = $('#desktopHome');
   desktop.dataset.background = settings.background;
   desktop.dataset.density = settings.density;
@@ -99,7 +109,13 @@ async function openDesktopAppearance() {
       '<label class="desktop-theme-option"><input type="radio" name="desktopBackground" value="' + theme + '"' +
       (theme === settings.background ? ' checked' : '') + '><span class="desktop-swatch" data-background="' + theme +
       '"></span><span>' + label + '</span></label>').join('');
-    openModal('Personalizar área de trabalho',
+    const selectedTheme=Object.hasOwn(interfaceThemes,settings.colorTheme)?settings.colorTheme:'default';
+    const colorOptions=Object.entries(interfaceThemes).map(([id,label])=>
+      '<label class="interface-theme-option"><input type="radio" name="interfaceTheme" value="'+id+'"'+
+      (id===selectedTheme?' checked':'')+'><span class="interface-theme-swatches" data-color-theme="'+id+
+      '" aria-hidden="true"></span><span>'+label+'</span></label>').join('');
+    openModal('Aparência',
+      '<fieldset><legend>Tema de cores</legend><div class="interface-theme-list">'+colorOptions+'</div></fieldset>'+
       '<fieldset class="desktop-theme-list"><legend>Pano de fundo</legend>' + options + '</fieldset>' +
       '<label for="desktopWallpaper">Imagem PNG, JPEG ou WebP de até 1 MiB</label>' +
       '<input type="file" id="desktopWallpaper" accept="image/png,image/jpeg,image/webp">' +
@@ -111,6 +127,7 @@ async function openDesktopAppearance() {
         submit.disabled = true;
         try {
           const background = $('#modalBody input[name="desktopBackground"]:checked').value;
+          const colorTheme=$('#modalBody input[name="interfaceTheme"]:checked').value;
           const density = $('#desktopDensity').value;
           const showCreate = $('#desktopShowCreate').checked;
           const file = $('#desktopWallpaper').files[0];
@@ -124,9 +141,9 @@ async function openDesktopAppearance() {
               reader.readAsDataURL(file);
             });
           }
-          const result = await api('desktopAppearance', { method:'POST', data:{ background,density,showCreate,wallpaper } });
+          const result = await api('desktopAppearance', { method:'POST', data:{ background,density,showCreate,wallpaper,colorTheme } });
           applyDesktopAppearance(result.settings);
-          toast('Área de trabalho atualizada.');
+          toast('Aparência atualizada.');
         } finally {
           submit.disabled = false;
         }

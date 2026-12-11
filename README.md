@@ -909,6 +909,16 @@ de equações de 1º, 2º e 3º graus e biquadradas também exibem gráficos.
 O solver cúbico aproxima as raízes reais. O botão **Fatorar** abre a
 decomposição em números primos.
 
+## Temas de cores
+
+Abra **Painel de Controle → Aparência → Personalizar**, escolha um tema
+e clique em **Salvar**. São 16 paletas inspiradas em serviços populares
+no Brasil, além do tema PHPFileMan. WhatsApp e Spotify têm versões
+claras e escuras. A configuração é individual e vale para a área de
+trabalho, o Painel de Controle, o Gerenciador de Arquivos, o Calendário,
+o E-mail, os Contatos, a Calculadora e o Karaokê. O pano de fundo e o
+tamanho dos atalhos continuam configuráveis na mesma página.
+
 ## Próximos passos
 
 ### E-mail e Contatos

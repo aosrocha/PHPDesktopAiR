@@ -1,0 +1,100 @@
+/* Each palette uses a readable action color and a brighter decorative accent. */
+[data-color-theme="mercado-livre"] { --theme-action:#3a438a; --theme-accent:#efd128; --theme-nav:#272d59; --theme-paper:#fffdf1; }
+[data-color-theme="shopee"] { --theme-action:#b93720; --theme-accent:#ff734e; --theme-nav:#732519; --theme-paper:#fff7f0; }
+[data-color-theme="amazon"] { --theme-action:#8d4700; --theme-accent:#f4a735; --theme-nav:#232f3e; --theme-paper:#fff9ee; }
+[data-color-theme="nubank"] { --theme-action:#710a9d; --theme-accent:#bd72ec; --theme-nav:#420865; --theme-paper:#fdf6ff; }
+[data-color-theme="itau"] { --theme-action:#a23c00; --theme-accent:#ff872c; --theme-nav:#303467; --theme-paper:#fff7ec; }
+[data-color-theme="ifood"] { --theme-action:#b71937; --theme-accent:#f95167; --theme-nav:#72122c; --theme-paper:#fff4f5; }
+[data-color-theme="magalu"] { --theme-action:#0055b5; --theme-accent:#42a9ed; --theme-nav:#113e7f; --theme-paper:#f2f9ff; }
+[data-color-theme="whatsapp"] { --theme-action:#086445; --theme-accent:#42cf88; --theme-nav:#104d3b; --theme-paper:#f4fcf5; }
+[data-color-theme="youtube"] { --theme-action:#b60020; --theme-accent:#ff4c52; --theme-nav:#3d2027; --theme-paper:#fff5f5; }
+[data-color-theme="spotify"] { --theme-action:#176235; --theme-accent:#32cb70; --theme-nav:#15352a; --theme-paper:#f2faf3; }
+[data-color-theme="discord"] { --theme-action:#474eb5; --theme-accent:#8c91ff; --theme-nav:#30345c; --theme-paper:#f5f4ff; }
+[data-color-theme="bradesco"] { --theme-action:#a71944; --theme-accent:#ee5580; --theme-nav:#601c3e; --theme-paper:#fff4f8; }
+[data-color-theme="banco-do-brasil"] { --theme-action:#1944a5; --theme-accent:#f6db31; --theme-nav:#18346b; --theme-paper:#fffceb; }
+[data-color-theme="globo"] { --theme-action:#2856ae; --theme-accent:#ef6356; --theme-nav:#26365d; --theme-paper:#f3f7ff; }
+[data-color-theme="whatsapp-escuro"] {
+  --theme-action:#10764f; --theme-accent:#55daa0; --theme-nav:#142c25; --theme-paper:#17251f;
+  --theme-surface:#20312a; --theme-ink:#ecf5ef; --theme-secondary:#b4c9bc; --theme-link:#79ebb5;
+}
+[data-color-theme="spotify-escuro"] {
+  --theme-action:#16733f; --theme-accent:#42d87d; --theme-nav:#17291e; --theme-paper:#18201b;
+  --theme-surface:#232e26; --theme-ink:#f0f6f1; --theme-secondary:#b9cbbd; --theme-link:#78e6a4;
+}
+
+:root[data-color-theme]:not([data-color-theme="default"]) {
+  --bg:var(--theme-paper); --panel:var(--theme-surface,#fff);
+  --text:var(--theme-ink,#21303a); --muted:var(--theme-secondary,#52606b);
+  --primary:var(--theme-action); --primary-link:var(--theme-link,var(--theme-action));
+  --hover:color-mix(in srgb,var(--panel),var(--theme-accent) 16%);
+  --border:color-mix(in srgb,var(--panel),var(--text) 16%);
+  --theme-subtle:color-mix(in srgb,var(--panel),var(--theme-accent) 10%);
+  --theme-nav-hover:color-mix(in srgb,var(--theme-nav),white 14%);
+  --theme-nav-active:color-mix(in srgb,var(--theme-nav),white 22%);
+  --theme-nav-muted:#e0e8ee;
+  --theme-nav-ink:#fff;
+  accent-color:var(--primary);
+}
+:root:is([data-color-theme="whatsapp-escuro"],[data-color-theme="spotify-escuro"]) {
+  color-scheme:dark;
+  --danger:#ff989b;
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-window,.native-app) {
+  --admin-canvas:var(--bg); --admin-border:var(--border); --admin-text:var(--text);
+  --admin-muted:var(--muted); --admin-accent:var(--primary);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) .native-app {
+  --primary:var(--theme-action); --hover:var(--theme-subtle);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-nav,.native-app > .office-titlebar,.admin-window > .office-titlebar,.code-editor > .office-titlebar) {
+  background:var(--theme-nav); color:var(--theme-nav-ink); border-color:var(--theme-nav-hover);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-nav header span,.native-app .office-filename) { color:var(--theme-nav-muted); }
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-nav .admin-shortcut-icon,.native-app .office-titlebar .office-brand > span) { color:var(--theme-nav-muted); }
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-nav .admin-shortcut:hover,.native-app .office-titlebar .office-window-button,.admin-window .office-titlebar .office-window-button,.code-editor .office-titlebar .office-window-button) {
+  background:var(--theme-nav-hover); color:var(--theme-nav-ink); border-color:var(--theme-nav-active);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-nav [aria-current="page"],.native-app .office-titlebar .office-window-button:hover,.admin-window .office-titlebar .office-window-button:hover,.code-editor .office-titlebar .office-window-button:hover) {
+  background:var(--theme-nav-active); color:var(--theme-nav-ink);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(
+  .admin-table th,.listing th,.admin-shortcut-icon,.admin-avatar,
+  .native-app .mail-sidebar,.native-app .contacts-index,.native-app .calendar-sidebar,.native-app .sidebar,
+  .native-app .mail-list-heading,.native-app .calendar-controls,.native-app .topbar,.native-app .contacts-profile,
+  .native-app .contacts-avatar,.native-app .contacts-dialog > header,.calculator-keys[data-scientific] .btn
+) { background:var(--theme-subtle); color:var(--text); border-color:var(--border); }
+:root[data-color-theme]:not([data-color-theme="default"]) :is(
+  .admin-table tbody tr,.native-app .mail-message-row,.native-app .listing tbody tr
+):hover,
+:root[data-color-theme]:not([data-color-theme="default"]) .native-app .contacts-index [aria-current="true"] {
+  background:var(--hover); border-color:var(--border);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.admin-shortcut:hover,.admin-metric) { border-inline-start-color:var(--theme-accent); }
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.breadcrumbs a,.btn.link:not(.danger),#desktopHomeButton) { color:var(--primary-link); }
+:root[data-color-theme]:not([data-color-theme="default"]) .desktop-home[data-background="sky"] {
+  --desktop-sky:radial-gradient(ellipse at 18% 10%,color-mix(in srgb,var(--bg),var(--theme-accent) 23%),transparent 68%),linear-gradient(145deg,var(--bg),var(--theme-subtle));
+}
+:root[data-color-theme]:not([data-color-theme="default"]) .desktop-tile { background:var(--panel); border-color:var(--border); }
+:root[data-color-theme]:not([data-color-theme="default"]) .desktop-tile:hover { background:var(--hover); border-color:var(--theme-accent); }
+:root[data-color-theme]:not([data-color-theme="default"]) .desktop-icon { background:var(--theme-subtle); color:var(--primary-link); }
+:root[data-color-theme]:not([data-color-theme="default"]) .native-app :is(.btn,input,select):focus-visible { outline-color:var(--theme-accent); }
+:root[data-color-theme]:not([data-color-theme="default"]) .pf-contacts { --contacts-accent:var(--primary); }
+:root[data-color-theme]:not([data-color-theme="default"]) .pf-karaoke .karaoke-stage:not(:has(video:not([hidden]))) {
+  background:radial-gradient(ellipse at 28% 26%,var(--theme-nav-active),var(--theme-nav) 72%);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) .toast.err { background:#a8262b; color:#fff; }
+:root:is([data-color-theme="whatsapp-escuro"],[data-color-theme="spotify-escuro"]) .desktop-home:is([data-background="forest"],[data-background="sand"]) .desktop-main :is(h1,h2) { color:#192722; }
+
+.interface-theme-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.45rem; }
+.interface-theme-option {
+  display:flex !important; align-items:center; gap:.5rem; padding:.45rem .55rem;
+  margin:0 !important; color:var(--text) !important; border:1px solid var(--border);
+  border-radius:.45rem; cursor:pointer;
+}
+.interface-theme-option:has(input:checked) { box-shadow:inset 0 0 0 1px var(--primary); background:var(--hover); }
+.interface-theme-option input { flex:none; }
+.interface-theme-swatches {
+  flex:none; width:1.75rem; height:1rem; border-radius:.2rem;
+  background:linear-gradient(to right,var(--theme-nav,#173543) 33%,var(--theme-accent,#2563eb) 33% 66%,var(--theme-paper,#f4f6f9) 66%);
+  border:1px solid var(--border);
+}

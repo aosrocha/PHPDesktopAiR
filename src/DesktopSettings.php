@@ -105,9 +105,14 @@ final class DesktopSettings
         return $blocked;
     }
 
+    private const COLOR_THEMES = [
+        'default','mercado-livre','shopee','amazon','nubank','itau','ifood','magalu','whatsapp',
+        'youtube','spotify','discord','bradesco','banco-do-brasil','globo','whatsapp-escuro','spotify-escuro',
+    ];
+
     public function appearance(int $user): array
     {
-        return $this->load($user,'appearance') + ['background'=>'sky','density'=>'comfortable','showCreate'=>true,'wallpaper'=>null];
+        return $this->load($user,'appearance') + ['background'=>'sky','density'=>'comfortable','showCreate'=>true,'wallpaper'=>null,'colorTheme'=>'default'];
     }
 
     public function saveAppearance(int $user, array $data): array
@@ -116,8 +121,10 @@ final class DesktopSettings
         $density = $data['density'] ?? null;
         $showCreate = $data['showCreate'] ?? null;
         $wallpaper = $data['wallpaper'] ?? null;
+        $colorTheme = $data['colorTheme'] ?? $this->appearance($user)['colorTheme'];
         if (!in_array($background,['sky','forest','sand','night','custom'],true) ||
-            !in_array($density,['comfortable','compact'],true) || !is_bool($showCreate)) {
+            !in_array($density,['comfortable','compact'],true) || !is_bool($showCreate) ||
+            !in_array($colorTheme,self::COLOR_THEMES,true)) {
             throw new FileManagerException('Escolha opções válidas para a área de trabalho.',400);
         }
         if ($background === 'custom') {
@@ -134,7 +141,7 @@ final class DesktopSettings
         } else {
             $wallpaper = null;
         }
-        $settings = compact('background','density','showCreate','wallpaper');
+        $settings = compact('background','density','showCreate','wallpaper','colorTheme');
         $this->save($user,'appearance',$settings);
         return $settings;
     }
