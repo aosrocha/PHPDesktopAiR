@@ -5,7 +5,10 @@ const videoKinds = {
   series:{name:'Séries', symbol:'▤', intro:'Séries, temporadas e episódios', placeholder:'Série / Temporada 01 / Episódio 01.mp4'},
   anime:{name:'Animes', symbol:'✦', intro:'Animação e temporadas', placeholder:'Anime / Temporada 01 / Episódio 01.mp4'},
   clips:{name:'Clipes', symbol:'♫', intro:'Vídeos musicais', placeholder:'Artista / Clipe.mp4'},
-  vod:{name:'VOD', symbol:'▷', intro:'Filmes e séries sob demanda'}
+  vod:{name:'VOD', symbol:'▷', intro:'Filmes e séries sob demanda', remote:true},
+  tv:{name:'TV', symbol:'▣', intro:'Canais ao vivo', remote:true},
+  private:{name:'XXX', symbol:'🔒', intro:'Biblioteca de acesso restrito', placeholder:'Coleção / Vídeo.mp4'},
+  'home-videos':{name:'Vídeos Caseiros', symbol:'⌂', intro:'Gravações pessoais e de família', placeholder:'Ano / Evento.mp4'}
 };
 
 function videoButton(label, callback, primary = false) {
@@ -34,7 +37,7 @@ async function renderVideoSettings(host) {
     <div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button></div>
   </form>`;
   const form = host.querySelector('form'), save = form.querySelector('[type=submit]');
-  for (const [kind, info] of Object.entries(videoKinds).filter(([key]) => key !== 'vod')) {
+  for (const [kind, info] of Object.entries(videoKinds).filter(([,info]) => !info.remote)) {
     const field = document.createElement('fieldset');
     const label = document.createElement('legend');
     label.textContent = info.name;
@@ -67,7 +70,7 @@ async function renderVideoVodSettings(host) {
       <label>Arquivo local <input name="file" type="file" accept=".m3u,.m3u8" required></label>
       <button type="submit" class="btn primary">Importar arquivo</button>
     </form>
-    <p>A importação substitui o catálogo VOD atual após validar a nova lista.</p>`;
+    <p>Uma importação válida substitui os catálogos de VOD e TV da lista anterior.</p>`;
   const status = host.querySelector('[data-vod-status]');
   const online = host.querySelector('[data-vod-online]');
   const upload = host.querySelector('[data-vod-upload]');
@@ -76,7 +79,7 @@ async function renderVideoVodSettings(host) {
   function display(result) {
     refresh.hidden = !result.online;
     const date = result.updated ? new Date(result.updated * 1000).toLocaleString('pt-BR') : '';
-    status.textContent = result.count ? `${result.count} vídeos cadastrados · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
+    status.textContent = result.count || result.channels ? `${result.count} vídeos VOD · ${result.channels || 0} canais de TV · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
   }
   async function importList(options) {
     if (busy) return;
@@ -203,7 +206,7 @@ function bindVideoMetadata(dialog, selected, onSave) {
     save.disabled = false;
     form.querySelector('[data-import]').disabled = false;
     dialog.querySelector('h2').textContent = 'Informações · ' + item.name;
-    form.querySelector('[data-lookup]').hidden = kind === 'clips';
+    form.querySelector('[data-lookup]').hidden = !['movies','series','anime'].includes(kind);
     form.querySelector('[data-anidb-field]').hidden = kind !== 'anime';
     form.elements.provider.querySelector('[value=anidb]').hidden = kind !== 'anime';
     status.textContent = '';
@@ -322,10 +325,10 @@ function openVideoLibrary() {
       dialog.showModal();
     }
     try {
-      if (target !== 'vod') {
+      if (!videoKinds[target].remote) {
         media.src = videoUrl('videoStream',target,item.path);
       } else {
-        const {url,hls} = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',path:item.path}));
+        const {url,hls} = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
         if (!dialog.open || version !== playbackRequest) return;
         if (hls && !media.canPlayType('application/vnd.apple.mpegurl')) {
           const Hls = await loadVideoHls();
@@ -388,7 +391,7 @@ function openVideoLibrary() {
     for (const item of matches) {
       const card = document.createElement('article');
       card.className = 'video-card';
-      if (kind === 'movies' || (kind === 'vod' && path === 'movies') || (kind !== 'clips' && item.folder)) card.dataset.dvd = '';
+      if (kind === 'movies' || (kind === 'vod' && path === 'movies') || (!['clips','tv','home-videos','private'].includes(kind) && item.folder)) card.dataset.dvd = '';
       const title = document.createElement('strong');
       title.textContent = item.details?.title || item.name;
       const hint = document.createElement('small');
@@ -439,10 +442,10 @@ function openVideoLibrary() {
     status.dataset.feedback = 'Carregando…';
     status.textContent = status.dataset.feedback;
     try {
-      const data = await fetchJson('?' + new URLSearchParams({action:target === 'vod' ? 'videoVodCatalog' : 'videoCatalog',kind:target,path:directory}));
+      const data = await fetchJson('?' + new URLSearchParams({action:videoKinds[target].remote ? 'videoVodCatalog' : 'videoCatalog',kind:target,path:directory}));
       if (closed || version !== request) return;
       items = data.items;
-      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (target === 'vod' ? 'Nenhum vídeo nesta seção da lista.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
+      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (videoKinds[target].remote ? 'Nenhuma entrada disponível nesta seção.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
       renderItems();
     } catch (error) {
       if (!closed && version === request) status.textContent = error.message;
@@ -458,15 +461,19 @@ function openVideoLibrary() {
     try {
       const {categories} = await api('videoHome');
       if (closed || version !== request) return;
-      home.replaceChildren(...categories.map(entry => {
+      const visible = categories.filter(entry => entry.available && Object.hasOwn(videoKinds,entry.kind));
+      if (!visible.length) {
+        home.textContent = 'Nenhuma biblioteca configurada e liberada para esta conta.';
+        return;
+      }
+      home.replaceChildren(...visible.map(entry => {
         const info = videoKinds[entry.kind];
         const button = videoButton('',() => navigate(entry.kind));
         button.dataset.videoKind = entry.kind;
         button.classList.add('video-category');
-        button.disabled = !entry.available;
         const title = document.createElement('strong'), description = document.createElement('span');
         title.textContent = info.name;
-        description.textContent = entry.available ? info.intro : entry.kind === 'vod' ? 'Lista VOD indisponível para esta conta' : 'Pasta indisponível para esta conta';
+        description.textContent = info.intro;
         button.append(videoArtwork(entry.kind,{path:'',cover:entry.cover}),title,description);
         return button;
       }));

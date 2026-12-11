@@ -305,25 +305,30 @@ try {
             } elseif (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
                 throw new FileManagerException('Método não permitido.',405);
             }
-            echo json_encode(['ok'=>true,'count'=>count($catalog['links']),'ignored'=>$catalog['ignored'],
+            echo json_encode(['ok'=>true,'count'=>count($catalog['links'])-count($catalog['channels']),
+                'channels'=>count($catalog['channels']),'ignored'=>$catalog['ignored'],
                 'online'=>$catalog['source'] !== '', 'updated'=>$catalog['updated']],JSON_THROW_ON_ERROR);
             break;
         }
 
         case 'videoVodCatalog':
         case 'videoVodSource': {
-            if (!$desktopAccess->canUseVod($userId,Auth::isAdmin())) {
-                throw new FileManagerException('O acesso ao VOD não foi liberado para esta conta.',403);
+            $section = $_GET['kind'] ?? 'vod';
+            if (!is_string($section)) throw new FileManagerException('Entrada de vídeo inválida.',400);
+            if (!$desktopAccess->canUseVideoSource($userId,Auth::isAdmin(),$section)) {
+                throw new FileManagerException('Esta entrada não foi liberada para sua conta.',403);
             }
             $catalog = $desktopAccess->videoVod();
             $path = $_GET['path'] ?? '';
             if (!is_string($path) || strlen($path) > 200) throw new FileManagerException('Item VOD inválido.',400);
             if ($action === 'videoVodCatalog') {
-                echo json_encode(['ok'=>true,'items'=>VideoVod::items($catalog,$path)],JSON_THROW_ON_ERROR);
+                echo json_encode(['ok'=>true,'items'=>VideoVod::items($catalog,$path,$section)],JSON_THROW_ON_ERROR);
             } else {
                 $link = $catalog['links'][$path] ?? null;
-                if ($link === null) throw new FileManagerException('Vídeo indisponível na lista atual.',404);
-                echo json_encode(['ok'=>true] + $link,JSON_THROW_ON_ERROR);
+                if ($link === null || ($link['section'] ?? 'vod') !== $section) {
+                    throw new FileManagerException('Vídeo indisponível nesta entrada da lista.',404);
+                }
+                echo json_encode(['ok'=>true,'url'=>$link['url'],'hls'=>$link['hls']],JSON_THROW_ON_ERROR);
             }
             break;
         }
@@ -343,10 +348,16 @@ try {
                         // A user may have access to only some of the configured libraries.
                     }
                 }
-                $categories[] = compact('kind','label','available','cover');
+                if ($available) $categories[] = compact('kind','label','available','cover');
             }
-            $vod = $desktopAccess->canUseVod($userId,Auth::isAdmin());
-            $categories[] = ['kind'=>'vod','label'=>'VOD','available'=>$vod && !empty($desktopAccess->videoVod()['links']),'cover'=>false];
+            $catalog = $desktopAccess->videoVod();
+            $administrator = Auth::isAdmin();
+            if ((!empty($catalog['movies']) || !empty($catalog['series'])) && $desktopAccess->canUseVideoSource($userId,$administrator,'vod')) {
+                $categories[] = ['kind'=>'vod','label'=>'VOD','available'=>true,'cover'=>false];
+            }
+            if (!empty($catalog['channels']) && $desktopAccess->canUseVideoSource($userId,$administrator,'tv')) {
+                $categories[] = ['kind'=>'tv','label'=>'TV','available'=>true,'cover'=>false];
+            }
             echo json_encode(['ok'=>true,'categories'=>$categories],JSON_THROW_ON_ERROR);
             break;
         }

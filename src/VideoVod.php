@@ -78,6 +78,7 @@ final class VideoVod
         $source = $base === '' ? null : self::url($base);
         $movies = [];
         $series = [];
+        $channels = [];
         $links = [];
         $ignored = 0;
         $entry = null;
@@ -97,13 +98,18 @@ final class VideoVod
             $url = self::url($line);
             $kind = $url ? self::kind($attrs,$url['path'] ?? '',$title) : '';
             if ($kind === '' || $title === '') { $ignored++; continue; }
-            $id = hash('sha256',$line);
+            $section = $kind === 'tv' ? 'tv' : 'vod';
+            $id = hash('sha256', $section . ':' . $line);
             if (isset($links[$id])) continue;
-            if (count($links) >= self::MAX_ITEMS) throw new FileManagerException('A lista tem mais de 10.000 vídeos VOD. Divida-a antes de importar.',413);
+            if (count($links) >= self::MAX_ITEMS) throw new FileManagerException('A lista tem mais de 10.000 vídeos. Divida-a antes de importar.',413);
             $path = $url['path'] ?? '';
             $hls = (bool)preg_match('/\.m3u8$/iD',$path) || preg_match('/(?:^|&)output=m3u8(?:&|$)/i',$url['query'] ?? '');
-            $links[$id] = ['url'=>$line,'hls'=>(bool)$hls];
+            $links[$id] = ['url'=>$line,'hls'=>(bool)$hls,'section'=>$section];
             $info = ['id'=>$id,'name'=>self::short($title)];
+            if ($kind === 'tv') {
+                $channels[] = $info;
+                continue;
+            }
             if ($kind === 'movies') {
                 $movies[] = $info;
                 continue;
@@ -120,8 +126,8 @@ final class VideoVod
             $series[$key]['name'] = self::short($name);
             $series[$key]['seasons'][$season][] = $info;
         }
-        if (!$links) throw new FileManagerException('Nenhum filme ou série foi identificado. Confira os grupos e URLs HTTPS da lista.',400);
-        return compact('movies','series','links','ignored');
+        if (!$links) throw new FileManagerException('Nenhum filme, série ou canal de TV foi identificado. Confira os grupos e URLs HTTPS da lista.',400);
+        return compact('movies','series','channels','links','ignored');
     }
 
     private static function short(string $value): string
@@ -144,23 +150,33 @@ final class VideoVod
     {
         $group = $attrs['group-title'] ?? '';
         $type = $attrs['tvg-type'] ?? $attrs['media-type'] ?? '';
-        if (preg_match('~(?:^|/)live(?:/|$)~i',$path) ||
-            preg_match('/\b(?:live|ao vivo|canais|channels|linear)\b/iu',$type . ' ' . $group) ||
-            preg_match('/^(?:tv|channel|canal|radio)$/iu',$type) ||
-            preg_match('/^(?:tv|rádio|radio)\s*(?:[|:–-]|$)/iu',$group)) return '';
-        if (preg_match('~(?:^|/)series(?:/|$)~i',$path) || preg_match('/\b(?:séries?|series?|episodes?|tv shows?|animes?)\b/iu',$group . ' ' . $type) ||
+        if (preg_match('/\b(?:radio|rádio)\b/iu',$type . ' ' . $group)) return '';
+        if (preg_match('~(?:^|/)live(?:/|$)~i',$path) || preg_match('/^(?:tv|channel|canal|live)$/iu',$type)) return 'tv';
+        if (preg_match('~(?:^|/)series(?:/|$)~i',$path) || preg_match('/^(?:series|episode)$/i',$type)) return 'series';
+        if (preg_match('~(?:^|/)movies?(?:/|$)~i',$path) || preg_match('/^movies?$/i',$type)) return 'movies';
+        if (preg_match('/\b(?:live|ao vivo|canais|channels|linear)\b/iu',$type . ' ' . $group) ||
+            preg_match('/^tv\s*(?:[|:–-]|$)/iu',$group)) return 'tv';
+        if (preg_match('/\b(?:séries?|series?|episodes?|tv shows?|animes?)\b/iu',$group . ' ' . $type) ||
             preg_match('/\b(?:S\d{1,3}E\d{1,4}|\d{1,3}x\d{1,4})\b/i',$title)) return 'series';
-        if (preg_match('~(?:^|/)movies?(?:/|$)~i',$path) ||
-            preg_match('/\b(?:filmes?|movies?|cinema|películas?|peliculas?)\b/iu',$group . ' ' . $type)) return 'movies';
+        if (preg_match('/\b(?:filmes?|movies?|cinema|películas?|peliculas?)\b/iu',$group . ' ' . $type)) return 'movies';
         return '';
     }
 
-    public static function items(array $catalog, string $path): array
+    public static function items(array $catalog, string $path, string $section): array
     {
         $folder = static fn(string $path,string $name): array => ['path'=>$path,'name'=>$name,'folder'=>true];
         $videos = static fn(array $entries): array => array_map(
             static fn(array $entry): array => ['path'=>$entry['id'],'name'=>$entry['name'],'folder'=>false],$entries);
-        if ($path === '') return [$folder('movies','Filmes'),$folder('series','Séries')];
+        if ($section === 'tv') {
+            if ($path !== '') throw new FileManagerException('Seção de TV indisponível.',404);
+            return $videos($catalog['channels'] ?? []);
+        }
+        if ($path === '') {
+            $sections = [];
+            if (!empty($catalog['movies'])) $sections[] = $folder('movies','Filmes');
+            if (!empty($catalog['series'])) $sections[] = $folder('series','Séries');
+            return $sections;
+        }
         if ($path === 'movies') return $videos($catalog['movies'] ?? []);
         if ($path === 'series') {
             $result = [];

@@ -70,3 +70,7 @@
 
 .video-library [data-video-kind="vod"] { --video-ink:#e6b8ff; --video-fade:#6c397b; --video-base:#201637; }
 .video-home [data-video-kind="vod"]:last-child:nth-child(odd) { grid-column:1/-1; }
+
+.video-library [data-video-kind="tv"] { --video-ink:#a8e4ff; --video-fade:#3c648b; --video-base:#102236; }
+.video-library [data-video-kind="private"] { --video-ink:#f4c0c9; --video-fade:#71374b; --video-base:#26121d; }
+.video-library [data-video-kind="home-videos"] { --video-ink:#ffe4a8; --video-fade:#88613e; --video-base:#2a1d22; }

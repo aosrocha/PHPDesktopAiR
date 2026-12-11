@@ -38,7 +38,7 @@ final class VideoMetadata
         if (($data['provider'] ?? '') === 'anidb' && $kind === 'anime') {
             return self::anime($query, $config, $db, $lockPath);
         }
-        if (($data['provider'] ?? '') !== 'imdb' || $kind === 'clips') throw new FileManagerException('Fonte indisponível nesta biblioteca.', 400);
+        if (($data['provider'] ?? '') !== 'imdb' || !in_array($kind,['movies','series','anime'],true)) throw new FileManagerException('Fonte indisponível nesta biblioteca.', 400);
         if (empty($config['omdb_key'])) throw new FileManagerException('Configure a chave OMDb em config/video-library.local.php.', 503);
         $params = preg_match('/^tt[0-9]{7,12}$/D', $query) ? ['i'=>$query]
             : ['t'=>$query,'type'=>$kind === 'movies' ? 'movie' : 'series'];

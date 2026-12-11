@@ -15,6 +15,7 @@ final class DesktopSettings
         'music' => 'Música',
         'video-library' => 'Central de Vídeos',
         'video-vod' => 'VOD da Central de Vídeos',
+        'video-tv' => 'TV da Central de Vídeos',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
@@ -128,7 +129,7 @@ final class DesktopSettings
 
     public function videoVod(): array
     {
-        return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];
+        return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'channels'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];
     }
 
     public function saveVideoVod(array $catalog, string $source): void
@@ -136,10 +137,14 @@ final class DesktopSettings
         $this->save(0, 'video-vod', $catalog + ['source'=>$source,'updated'=>time()]);
     }
 
-    public function canUseVod(int $user, bool $administrator): bool
+    public function canUseVideoSource(int $user, bool $administrator, string $kind): bool
     {
-        if (in_array('video-vod',$this->blocked($user),true)) return false;
-        return $administrator || ((new AccessRules($this->db))->effective($user,'app')['video-vod'] ?? null) === 'allow';
+        $app = match ($kind) {
+            'vod'=>'video-vod', 'tv'=>'video-tv',
+            default=>throw new FileManagerException('Entrada de vídeo inválida.',400),
+        };
+        if (in_array($app,$this->blocked($user),true)) return false;
+        return $administrator || ((new AccessRules($this->db))->effective($user,'app')[$app] ?? null) === 'allow';
     }
 
     public function legacyBlocked(int $user): array

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class VideoLibrary
 {
-    public const KINDS = ['movies'=>'Filmes','series'=>'Séries','anime'=>'Animes','clips'=>'Clipes'];
+    public const KINDS = ['movies'=>'Filmes','series'=>'Séries','anime'=>'Animes','clips'=>'Clipes','private'=>'XXX','home-videos'=>'Vídeos Caseiros'];
     private const VIDEO = ['mp4','m4v','webm','ogv','mov','mkv'];
 
     public function __construct(private PDO $db)
