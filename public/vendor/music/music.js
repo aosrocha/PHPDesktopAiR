@@ -469,7 +469,7 @@ function openMusic() {
     <div data-music-tool-content></div>
     <div class="music-tags-actions"><button type="button" class="btn" data-close-music-tool>Fechar</button></div>
   </dialog>
-  <dialog class="music-tags-dialog" aria-labelledby="music-tags-title">
+  <dialog class="music-tags-dialog" data-music-tag-editor aria-labelledby="music-tags-title">
     <form>
       <h2 id="music-tags-title">Editar tags</h2>
       <div class="music-tags-tabs" role="tablist" aria-label="Dados da faixa">
@@ -502,7 +502,7 @@ function openMusic() {
   const mini = document.getElementById('musicMiniPlayer');
   const audio = panel.querySelector('audio');
   const find = selector => panel.querySelector(selector);
-  const tagDialog = find('.music-tags-dialog');
+  const tagDialog = find('[data-music-tag-editor]');
   const editTags = bindMusicTagEditor(tagDialog, () => reloadLibrary(false));
   const list = find('[data-tracks]'), search = find('[data-search]'), status = find('[data-status]');
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
