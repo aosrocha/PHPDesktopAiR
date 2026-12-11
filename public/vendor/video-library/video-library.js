@@ -406,6 +406,7 @@ function openVideoLibrary() {
       <button class="btn office-window-button office-close" type="button" data-window-close aria-label="Fechar">×</button>
     </header>
     <main class="video-library-main">
+      <div class="video-home-backdrop" data-home-backdrop aria-hidden="true"><img alt="" referrerpolicy="no-referrer" hidden><span></span></div>
       <nav class="video-home" aria-label="Bibliotecas de vídeo" data-home></nav>
       <section class="video-browser" data-browser hidden>
         <div class="video-bar"><nav aria-label="Local atual" data-route></nav><button type="button" class="btn" data-refresh>Atualizar biblioteca</button></div>
@@ -1257,6 +1258,24 @@ function openVideoLibrary() {
     }
   }
 
+  const homeBackdrop = find('[data-home-backdrop]');
+  const backdropImage = homeBackdrop.querySelector('img');
+  const backdropSymbol = homeBackdrop.querySelector('span');
+  backdropImage.onload = () => { backdropImage.hidden = false; };
+  backdropImage.onerror = () => { backdropImage.hidden = true; };
+
+  function previewVideoCategory(button) {
+    const category = button?.dataset.videoKind;
+    if (category) homeBackdrop.dataset.videoKind = category;
+    else delete homeBackdrop.dataset.videoKind;
+    backdropSymbol.textContent = videoKinds[category]?.symbol || '';
+    const cover = button?.querySelector('.video-art img')?.getAttribute('src');
+    if (cover === backdropImage.getAttribute('src')) return;
+    backdropImage.hidden = true;
+    if (cover) backdropImage.src = cover;
+    else backdropImage.removeAttribute('src');
+  }
+
   let lastHomeCategory = '';
   function homeCategoryFocus(button) {
     if (!button) return;
@@ -1268,8 +1287,15 @@ function openVideoLibrary() {
     const button = event.target.closest('.video-category');
     if (!button) return;
     lastHomeCategory = button.dataset.videoKind;
+    previewVideoCategory(button);
     for (const category of home.querySelectorAll('.video-category')) category.tabIndex = category === button ? 0 : -1;
   });
+
+  home.addEventListener('pointerover',event => {
+    const button = event.target.closest('.video-category');
+    if (button && event.pointerType === 'mouse') previewVideoCategory(button);
+  });
+  home.addEventListener('pointerleave',() => previewVideoCategory(home.querySelector('.video-category[tabindex="0"]')));
 
   panel.addEventListener('keydown', event => {
     if (home.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1301,6 +1327,7 @@ function openVideoLibrary() {
     browser.hidden = true;
     home.hidden = false;
     home.textContent = 'Carregando bibliotecas…';
+    previewVideoCategory();
     try {
       const {categories} = await api('videoHome');
       if (closed || version !== request) return;
@@ -1328,6 +1355,7 @@ function openVideoLibrary() {
       const preferred = focusTv === true ? 'tv' : lastHomeCategory;
       const selected = buttons.find(button => button.dataset.videoKind === preferred) || buttons[0];
       selected.tabIndex = 0;
+      previewVideoCategory(selected);
       if (!panel.hidden) homeCategoryFocus(selected);
     } catch (error) { if (!closed && version === request) home.textContent = error.message; }
   }

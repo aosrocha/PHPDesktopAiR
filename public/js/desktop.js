@@ -27,6 +27,12 @@ function desktopButtons() {
   return [...layer.querySelectorAll('.desktop-tile:not([hidden]):not(:disabled)')];
 }
 
+function tintDesktop(button) {
+  const color = button && getComputedStyle(button).getPropertyValue('--tile-color').trim();
+  if (color) desktopHome.style.setProperty('--desktop-focus-color',color);
+  else desktopHome.style.removeProperty('--desktop-focus-color');
+}
+
 function focusDesktopLauncher(button = desktopFocus) {
   if (!desktopHome.getClientRects().length || desktopHome.inert || desktopStandby.open) return;
   const buttons = desktopButtons();
@@ -39,7 +45,8 @@ function focusDesktopLauncher(button = desktopFocus) {
 function showDesktopGroup(group) {
   const previous = desktopGroup;
   desktopGroup = group;
-  desktopGroups.hidden = Boolean(group);
+  desktopGroups.inert = Boolean(group);
+  desktopHome.toggleAttribute('data-desktop-overlay',Boolean(group));
   desktopBack.hidden = !group;
   for (const entry of desktopSections.values()) entry.section.classList.toggle('desktop-group-active',entry === group);
   desktopFocus = null;
@@ -53,6 +60,7 @@ function refreshDesktopGroups() {
   if (desktopGroup?.button.hidden) showDesktopGroup(null);
   const buttons = desktopButtons();
   if (!buttons.includes(desktopFocus)) desktopFocus = buttons[0] || null;
+  tintDesktop(desktopFocus);
   for (const button of buttons) button.tabIndex = button === desktopFocus ? 0 : -1;
 }
 
@@ -84,7 +92,17 @@ desktopHome.addEventListener('focusin',event => {
   const tile = event.target.closest('.desktop-tile');
   if (!tile) return;
   desktopFocus = tile;
+  tintDesktop(tile);
   for (const button of desktopButtons()) button.tabIndex = button === tile ? 0 : -1;
+});
+
+desktopHome.addEventListener('pointerover',event => {
+  const tile = event.target.closest('.desktop-tile');
+  if (tile && event.pointerType === 'mouse' && desktopButtons().includes(tile)) tintDesktop(tile);
+});
+desktopHome.addEventListener('pointerout',event => {
+  const tile = event.target.closest('.desktop-tile');
+  if (tile && !tile.contains(event.relatedTarget)) tintDesktop(desktopFocus);
 });
 
 function navigateDesktopKey(event) {

@@ -9,7 +9,22 @@
 .desktop-launch-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-height:2.4rem; }
 .desktop-profile { display:flex; align-items:center; gap:.5rem; margin-inline-start:auto; color:var(--text); }
 .desktop-home:is([data-background="night"],[data-background="custom"]) .desktop-profile { color:#fff; }
-.desktop-main [data-app-group].desktop-group-active { align-self:safe center; min-width:0; }
+.desktop-main > :is(.desktop-launch-strip,[data-app-group]) { grid-area:2 / 1; min-width:0; }
+.desktop-main .desktop-launch-header { position:relative; z-index:3; }
+.desktop-home[data-desktop-overlay] .desktop-launch-strip { filter:brightness(.43) saturate(.65); }
+.desktop-main [data-app-group].desktop-group-active {
+  position:relative; z-index:2; align-self:safe center; justify-self:center;
+  width:min(88%,56rem); margin-block-start:clamp(1.8rem,10dvh,5rem);
+  padding:.55rem 0 .25rem; background:color-mix(in srgb,#101a2d 85%,transparent);
+  box-shadow:0 14px 45px #0a10294f; color:#fff;
+}
+.desktop-main [data-app-group].desktop-group-active h2 { padding-inline:1rem; color:#fff; }
+.desktop-main .desktop-group-active .desktop-grid {
+  --desktop-tile-height:clamp(10.5rem,41dvh,23rem);
+}
+.desktop-home[data-density="compact"] .desktop-main .desktop-group-active .desktop-grid {
+  --desktop-tile-height:clamp(9rem,34dvh,19rem);
+}
 .desktop-main h2 { margin:0 0 .6rem; font-size:1.05rem; }
 .desktop-control h2 { margin:0 0 .75rem; font-size:1rem; }
 .desktop-control section + section { margin-top:1.7rem; }
@@ -18,7 +33,7 @@
   padding:.35rem calc(var(--desktop-tile-height) * .14);
 }
 #appView .desktop-main button.desktop-tile {
-  --tile-accent:#8cbdff;
+  --tile-accent:#8cbdff; --tile-color:#34557f;
   display:flex; flex-direction:column; justify-content:space-between; align-items:center; flex:1 0 9rem;
   gap:.65rem; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
   transform:skewX(-15deg); border:0; border-inline-end:1px solid #ffffff52; border-radius:0;
@@ -92,6 +107,10 @@
   --desktop-sky: radial-gradient(ellipse at 16% 8%, #dcecff, transparent 55%), linear-gradient(142deg,#f6faff,#e8eefb);
   --desktop-background: var(--desktop-sky);
   background: var(--desktop-background);
+}
+.desktop-home {
+  background:linear-gradient(121deg,color-mix(in srgb,var(--desktop-focus-color,transparent) 35%,transparent),transparent 78%),
+    var(--desktop-background);
 }
 [data-background="forest"] { --desktop-background: linear-gradient(145deg,#deefe0,#b7d4c5 52%,#8eb3a7); }
 [data-background="sand"] { --desktop-background: linear-gradient(145deg,#fff3d8,#e8ceb6 58%,#dbb19a); }
