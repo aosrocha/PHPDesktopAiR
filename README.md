@@ -990,14 +990,17 @@ ou WebM para maior compatibilidade; a reprodução depende dos codecs do navegad
 ### VOD e TV na Central de Vídeos
 
 Em **Painel de Controle → Configuração de aplicativos → Lista VOD e TV**, importe
-um arquivo M3U/M3U8 local ou a URL HTTPS pública da lista. O arquivo deve ser
+um arquivo M3U/M3U8 local ou a URL HTTP ou HTTPS pública da lista. O arquivo deve ser
 UTF-8, ter até 128 MiB e conter entradas `#EXTINF`. O envio local usa blocos
 de 512 KiB. A lista online pode ser atualizada pelo mesmo painel. O catálogo
 é indexado em lotes no banco e exibido em páginas de 100 entradas. Uma
 importação válida substitui os catálogos anteriores de VOD e TV.
 
 Em **Painel de Controle → Configuração de aplicativos → Guia de TV (EPG)**,
-envie um arquivo XMLTV. A importação usa as extensões PHP XMLReader e SimpleXML.
+informe uma URL HTTP ou HTTPS pública ou envie um arquivo XMLTV. A importação
+usa as extensões PHP XMLReader e SimpleXML. Ao salvar uma nova URL, o PHPFileMan
+baixa o guia na hora. É possível solicitar uma atualização manual ou deixar a
+URL em branco para desativar a atualização dessa fonte.
 O guia exibe o programa atual, a descrição e o próximo horário. O horário aparece
 no fuso do navegador. A associação usa `tvg-id` e, quando necessário, o nome do
 canal, desde que corresponda a um único canal do guia. Reimporte uma lista M3U
@@ -1006,6 +1009,15 @@ já cadastrada para registrar seus identificadores `tvg-id`.
 Abaixo do player, o painel mostra o formato em uso, a resolução detectada, os
 segundos disponíveis no buffer e as informações de áudio fornecidas pelo player.
 A barra de buffer usa 20 segundos como referência visual.
+
+Para atualizar as fontes com o navegador fechado, agende
+`php scripts/refresh-tv-guide.php` a cada hora pelo Agendador de Tarefas do
+Windows ou pelo cron. No Windows, use o caminho completo do PHP CLI e do script.
+O comando só baixa quando vence o intervalo de cada fonte. O padrão é de **7
+dias para o EPG** e **20 dias para a lista M3U/M3U8**, com ajuste de 1 a 365 dias
+nos respectivos painéis. Se o download ou a importação falhar, os dados
+anteriores continuam disponíveis. Os downloads são gravados em arquivo
+temporário e têm limite de 128 MiB após a descompressão HTTP.
 
 Para contas comuns, permita **VOD da Central de Vídeos** e/ou **TV da Central
 de Vídeos** no usuário ou em um grupo, junto do acesso à Central de Vídeos. O VOD exibe entradas

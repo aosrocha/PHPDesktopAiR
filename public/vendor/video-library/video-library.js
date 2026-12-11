@@ -62,9 +62,11 @@ async function renderVideoVodSettings(host) {
   host.className = 'admin-card admin-group-editor';
   host.innerHTML = `<p role="status" data-vod-status>Carregando lista…</p>
     <form data-vod-online>
-      <label>URL HTTPS da lista <input name="url" type="url" maxlength="2048" required></label>
+      <label>URL HTTP ou HTTPS da lista <input name="url" type="url" maxlength="2048" required></label>
+      <label>Atualizar a cada (dias) <input name="intervalDays" type="number" min="1" max="365" value="20" required></label>
       <button type="submit" class="btn primary">Importar URL</button>
       <button type="button" class="btn" data-vod-refresh hidden>Atualizar lista online</button>
+      <button type="button" class="btn" data-vod-interval>Salvar intervalo</button>
     </form>
     <form data-vod-upload>
       <label>Arquivo local <input name="file" type="file" accept=".m3u,.m3u8" required></label>
@@ -78,6 +80,7 @@ async function renderVideoVodSettings(host) {
   let busy = false;
   function display(result) {
     refresh.hidden = !result.online;
+    online.elements.intervalDays.value = result.intervalDays ?? 20;
     const date = result.updated ? new Date(result.updated * 1000).toLocaleString('pt-BR') : '';
     status.textContent = result.count || result.channels ? `${result.count} vídeos VOD · ${result.channels || 0} canais de TV · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
   }
@@ -89,7 +92,7 @@ async function renderVideoVodSettings(host) {
     status.textContent = 'Validando e importando a lista…';
     try {
       display(await run());
-      online.reset();
+      online.elements.url.value = '';
       upload.reset();
       fileWindows.get('app:video-library')?.reload();
     } catch (error) { status.textContent = error.message; }
@@ -100,7 +103,7 @@ async function renderVideoVodSettings(host) {
   }
   online.onsubmit = event => {
     event.preventDefault();
-    importList(() => api('videoVodSettings',{method:'POST',data:{url:online.elements.url.value.trim()}}));
+    importList(() => api('videoVodSettings',{method:'POST',data:{url:online.elements.url.value.trim(),intervalDays:online.elements.intervalDays.valueAsNumber}}));
   };
   upload.onsubmit = event => {
     event.preventDefault();
@@ -108,7 +111,11 @@ async function renderVideoVodSettings(host) {
     if (!file) return;
     importList(() => uploadVideoLibraryFile(file,'videoVodSettings',message => { status.textContent = message; }));
   };
-  refresh.onclick = () => importList(() => api('videoVodSettings',{method:'POST',data:{refresh:true}}));
+  refresh.onclick = () => importList(() => api('videoVodSettings',{method:'POST',data:{refresh:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
+  host.querySelector('[data-vod-interval]').onclick = () => {
+    if (!online.elements.intervalDays.reportValidity()) return;
+    importList(() => api('videoVodSettings',{method:'POST',data:{saveInterval:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
+  };
   try {
     const result = await api('videoVodSettings');
     if (host.isConnected && !busy) display(result);
@@ -138,34 +145,77 @@ async function uploadVideoLibraryFile(file, action, onProgress) {
   }
 }
 
-function renderVideoTvGuideSettings(host) {
+async function renderVideoTvGuideSettings(host) {
   host.className = 'admin-card admin-group-editor';
-  host.innerHTML = `<p>Importe um arquivo XMLTV para mostrar a programação atual e a próxima nos canais de TV. Uma importação válida substitui o guia anterior.</p>
-    <form>
+  host.innerHTML = `<p>Use uma URL online ou envie um arquivo XMLTV. Uma importação válida substitui o guia anterior.</p>
+    <form data-guide-online>
+      <label>URL HTTP ou HTTPS <input name="url" type="url" maxlength="2048"></label>
+      <label>Atualizar a cada (dias) <input name="intervalDays" type="number" min="1" max="365" value="7" required></label>
+      <button type="submit" class="btn primary">Salvar fonte</button>
+      <button type="button" class="btn" data-guide-refresh disabled>Atualizar agora</button>
+      <small>Deixe a URL em branco para desativar as atualizações automáticas.</small>
+    </form>
+    <p data-guide-last></p>
+    <form data-guide-file>
       <label>Arquivo XMLTV <input name="guide" type="file" accept=".xml,.xmltv" required></label>
-      <button type="submit" class="btn primary">Importar guia</button>
+      <button type="submit" class="btn">Importar arquivo</button>
     </form>
     <p role="status"></p>`;
-  const form = host.querySelector('form');
-  const button = form.querySelector('button');
+  const online = host.querySelector('[data-guide-online]');
+  const upload = host.querySelector('[data-guide-file]');
+  const refresh = host.querySelector('[data-guide-refresh]');
+  const last = host.querySelector('[data-guide-last]');
   const status = host.querySelector('[role=status]');
-  form.onsubmit = async event => {
-    event.preventDefault();
-    const file = form.elements.guide.files[0];
-    if (!file || button.disabled) return;
-    button.disabled = true;
-    status.textContent = 'Preparando importação…';
+  const controls = [...host.querySelectorAll('button,input')];
+  let settings;
+  function display(value) {
+    settings = value;
+    online.elements.url.value = value.url;
+    online.elements.intervalDays.value = value.intervalDays;
+    const date = value.lastSuccess ? new Date(value.lastSuccess * 1000).toLocaleString('pt-BR') : '';
+    last.textContent = (date ? 'Última atualização online · ' + date : 'Nenhuma atualização online registrada.')
+      + (value.failed ? ' A última tentativa falhou.' : '');
+  }
+  async function run(work, message) {
+    controls.forEach(control => { control.disabled = true; });
+    status.textContent = message;
     try {
-      const result = await uploadVideoLibraryFile(file,'videoTvGuideImport',message => { status.textContent = message; });
-      status.textContent = `Guia importado · ${result.channels} canais · ${result.programs} programas`;
-      form.reset();
+      const result = await work();
+      if (result.settings) display(result.settings);
+      status.textContent = result.programs ? `Guia importado · ${result.channels} canais · ${result.programs} programas` : 'Configuração salva.';
       fileWindows.get('app:video-library')?.refreshGuide?.();
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      button.disabled = false;
+      controls.forEach(control => { control.disabled = false; });
+      refresh.disabled = !settings?.url;
     }
+  }
+  online.onsubmit = event => {
+    event.preventDefault();
+    const data = {url:online.elements.url.value.trim(),intervalDays:online.elements.intervalDays.valueAsNumber};
+    run(() => api('videoTvGuideSource',{method:'POST',data}), 'Salvando fonte do guia…');
   };
+  refresh.onclick = () => run(() => api('videoTvGuideSource',{method:'POST',data:{refresh:true}}), 'Baixando e indexando o guia…');
+  upload.onsubmit = event => {
+    event.preventDefault();
+    const file = upload.elements.guide.files[0];
+    if (!file) return;
+    run(async () => {
+      const result = await uploadVideoLibraryFile(file,'videoTvGuideImport',message => { status.textContent = message; });
+      upload.reset();
+      return result;
+    },'Preparando importação…');
+  };
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    display((await api('videoTvGuideSource')).settings);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    refresh.disabled = !settings?.url;
+  }
 }
 
 function tvBufferAhead(media) {

@@ -43,48 +43,68 @@ final class VideoVod
         foreach ($addresses as $address) {
             if (!self::publicIp($address)) throw new FileManagerException('A origem de TV precisa ter endereço público.',400);
         }
-        $port = $parsed['port'] ?? ($parsed['scheme'] === 'https' ? 443 : 80);
+        $port = $parsed['port'] ?? (strtolower($parsed['scheme']) === 'https' ? 443 : 80);
         return [$parsed,$host . ':' . $port . ':' . $addresses[0]];
     }
 
-    public static function download(string $url, ?string $caFile = null)
+    public static function download(string $url, ?string $caFile = null, ?string &$effectiveUrl = null)
     {
-        $parsed = self::url($url);
-        if (!$parsed || ($parsed['port'] ?? 443) !== 443 || isset($parsed['fragment'])) {
-            throw new FileManagerException('Informe uma URL HTTPS pública na porta 443.', 400);
+        if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL no PHP para baixar a fonte.',503);
+        $out = tmpfile();
+        if ($out === false) throw new FileManagerException('Não foi possível preparar o arquivo temporário.',503);
+        try {
+            return self::downloadTo($url,$out,$caFile,$effectiveUrl);
+        } catch (Throwable $error) {
+            fclose($out);
+            throw $error;
         }
-        if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL para importar uma lista online.', 503);
-        $host = $parsed['host'];
-        $addresses = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [$host] : gethostbynamel($host);
-        if (!$addresses) throw new FileManagerException('A origem da lista não pôde ser resolvida.', 400);
-        foreach ($addresses as $address) {
-            if (!self::publicIp($address)) throw new FileManagerException('A origem da lista precisa ter endereço público.', 400);
+    }
+
+    private static function downloadTo(string $url,$out,?string $caFile,?string &$effectiveUrl)
+    {
+        $deadline = microtime(true) + 180;
+        for ($redirect = 0; $redirect <= 3; $redirect++) {
+            [$parts,$resolve] = self::pinned($url);
+            $timeout = (int)ceil($deadline - microtime(true));
+            if ($timeout <= 0) throw new FileManagerException('O download excedeu o tempo limite.',502);
+            if (!rewind($out) || !ftruncate($out,0)) throw new FileManagerException('Não foi possível preparar o arquivo temporário.',503);
+            $curl = curl_init($url);
+            $bytes = 0;
+            try {
+                $options = [
+                    CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>$timeout, CURLOPT_FOLLOWLOCATION=>false,
+                    CURLOPT_PROTOCOLS=>CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_PROXY=>'',
+                    CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
+                    CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use ($out,&$bytes): int {
+                        $bytes += strlen($chunk);
+                        if ($bytes > self::MAX_BYTES) return 0;
+                        return fwrite($out,$chunk) ?: 0;
+                    },
+                ];
+                if ($caFile) $options[CURLOPT_CAINFO] = $caFile;
+                curl_setopt_array($curl,$options);
+                $ok = curl_exec($curl);
+                $status = (int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+                $next = curl_getinfo($curl,CURLINFO_REDIRECT_URL);
+            } finally {
+                curl_close($curl);
+            }
+            if ($bytes > self::MAX_BYTES) throw new FileManagerException('O arquivo excede o limite de 128 MiB.',413);
+            if ($ok && $status === 200) {
+                rewind($out);
+                $effectiveUrl = $url;
+                return $out;
+            }
+            if ($ok && is_string($next) && $next !== '' && in_array($status,[301,302,303,307,308],true)) {
+                if (strtolower($parts['scheme']) === 'https' && !str_starts_with(strtolower($next),'https://')) {
+                    throw new FileManagerException('A origem redirecionou de HTTPS para uma conexão sem TLS.',502);
+                }
+                $url = $next;
+                continue;
+            }
+            break;
         }
-        $body = tmpfile();
-        if ($body === false) throw new FileManagerException('Não foi possível preparar a lista online.',503);
-        $bytes = 0;
-        $curl = curl_init($url);
-        $options = [
-            CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>180, CURLOPT_FOLLOWLOCATION=>false,
-            CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$host . ':443:' . $addresses[0]], CURLOPT_ENCODING=>'',
-            CURLOPT_WRITEFUNCTION=>static function ($handle, string $chunk) use ($body,&$bytes): int {
-                $bytes += strlen($chunk);
-                if ($bytes > self::MAX_BYTES) return 0;
-                return fwrite($body,$chunk) ?: 0;
-            },
-        ];
-        if ($caFile !== null && $caFile !== '') $options[CURLOPT_CAINFO] = $caFile;
-        curl_setopt_array($curl,$options);
-        $ok = curl_exec($curl);
-        $status = curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
-        if ($ok === false || $status !== 200) {
-            fclose($body);
-            if ($bytes > self::MAX_BYTES) throw new FileManagerException('A lista online excede o limite de 128 MiB.',413);
-            throw new FileManagerException('Não foi possível baixar a lista. Use o endereço HTTPS final.',502);
-        }
-        rewind($body);
-        return $body;
+        throw new FileManagerException('Não foi possível baixar o arquivo da URL informada.',502);
     }
 
     /**
@@ -99,7 +119,7 @@ final class VideoVod
         if (!preg_match('/^#EXTM3U(?:[ \t][^\r\n]*)?\r?\n?$/D',$header)) {
             throw new FileManagerException('O arquivo não tem um cabeçalho #EXTM3U válido.',400);
         }
-        $source = $base === '' ? null : self::url($base);
+        $source = $base === '' ? null : self::url($base,true);
         $ignored = 0;
         $accepted = 0;
         $entry = null;
@@ -122,9 +142,13 @@ final class VideoVod
             if ($line === '' || $line[0] === '#' || $entry === null) continue;
             [$title,$attrs] = $entry;
             $entry = null;
-            if ($source && !str_contains($line, '://') && !str_starts_with($line,'//') && !str_contains($line, ':')) {
+            if ($source && str_starts_with($line,'//')) {
+                $line = $source['scheme'] . ':' . $line;
+            } elseif ($source && !str_contains($line, ':')) {
                 $basePath = $source['path'] ?? '/';
-                $line = 'https://' . $source['host'] . (str_starts_with($line,'/') ? $line : rtrim(dirname($basePath), '/') . '/' . $line);
+                $port = isset($source['port']) ? ':' . $source['port'] : '';
+                $line = $source['scheme'] . '://' . $source['host'] . $port
+                    . (str_starts_with($line,'/') ? $line : rtrim(dirname($basePath), '/') . '/' . $line);
             }
             $url = self::url($line,true);
             $kind = $url ? self::kind($attrs,$url['path'] ?? '',$title) : '';

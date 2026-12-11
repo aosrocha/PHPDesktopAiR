@@ -302,24 +302,40 @@ try {
             break;
         }
 
+        case 'videoTvGuideSource':
         case 'videoTvGuideImport': {
+            needAdmin();
+            require_once dirname(__DIR__) . '/src/VideoTvGuideSource.php';
+            $db = Database::connect($DB);
+            $source = new VideoTvGuideSource($db,$DB);
+            if ($action === 'videoTvGuideSource' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+                echo json_encode(['ok'=>true,'settings'=>$source->settings()],JSON_THROW_ON_ERROR);
+                break;
+            }
             $data = adminJson();
-            $lock = fopen($DB . '.tv-guide.lock','c');
-            if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
-                if (is_resource($lock)) fclose($lock);
-                throw new FileManagerException('Já existe uma importação de guia em andamento.',409);
-            }
-            $file = null;
-            try {
-                @set_time_limit(240);
-                $file = VideoVodUpload::finish($userId,$data['upload'] ?? null);
+            @set_time_limit(300);
+            if ($action === 'videoTvGuideImport') {
+                $result = $source->withLock(static function () use ($db,$userId,$data): array {
+                    $file = VideoVodUpload::finish($userId,$data['upload'] ?? null);
+                    try {
+                        session_write_close();
+                        return (new VideoTvGuide($db))->import($file);
+                    } finally {
+                        @unlink($file);
+                    }
+                });
+            } else {
                 session_write_close();
-                $result = (new VideoTvGuide(Database::connect($DB)))->import($file);
-                echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
-            } finally {
-                if ($file !== null) @unlink($file);
-                fclose($lock);
+                if (($data['refresh'] ?? false) === true) {
+                    $result = $source->refresh(true);
+                } else {
+                    $url = $data['url'] ?? null;
+                    $days = $data['intervalDays'] ?? null;
+                    if (!is_string($url) || !is_int($days)) throw new FileManagerException('Configuração do guia inválida.',400);
+                    $result = $source->configure($url,$days);
+                }
             }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
             break;
         }
 
@@ -351,8 +367,11 @@ try {
             $desktop = new DesktopSettings($db);
             $feed = new VideoVodStore($db);
             $info = $feed->info();
+            $refreshSettings = $feed->refreshSettings();
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $data = adminJson();
+                $days = $data['intervalDays'] ?? $refreshSettings['intervalDays'];
+                if (!is_int($days) || $days < 1 || $days > 365) throw new FileManagerException('Informe um intervalo de 1 a 365 dias.',400);
                 $file = null;
                 $source = '';
                 $input = null;
@@ -363,21 +382,23 @@ try {
                 }
                 try {
                     @set_time_limit(240);
-                    if (array_key_exists('upload',$data)) {
+                    if (($data['saveInterval'] ?? false) === true) {
+                        $feed->saveRefreshSettings($days,$refreshSettings['lastAttempt']);
+                    } elseif (array_key_exists('upload',$data)) {
                         $file = VideoVodUpload::finish($userId,$data['upload']);
                         session_write_close();
                         $input = @fopen($file,'rb');
                         if ($input === false) throw new FileManagerException('Não foi possível abrir o arquivo enviado.',503);
+                        $info = $feed->import($input,'');
                     } else {
                         $source = ($data['refresh'] ?? false) === true ? ($info['source'] ?? $desktop->videoVod()['source']) : ($data['url'] ?? '');
                         if (!is_string($source)) throw new FileManagerException('Informe uma URL de catálogo válida.',400);
                         $source = trim($source);
                         session_write_close();
-                        $configFile = dirname(__DIR__) . '/config/video-library.local.php';
-                        $config = is_file($configFile) ? require $configFile : [];
-                        $input = VideoVod::download($source,$config['ca_file'] ?? null);
+                        $info = $feed->refreshOnline($source);
+                        $feed->saveRefreshSettings($days,time());
                     }
-                    $info = $feed->import($input,$source);
+                    $refreshSettings = $feed->refreshSettings();
                 } finally {
                     if (is_resource($input)) fclose($input);
                     if ($file !== null) @unlink($file);
@@ -392,7 +413,7 @@ try {
                     'tv_count'=>count($legacy['channels']),'ignored'=>$legacy['ignored'],'source'=>$legacy['source'],'updated'=>$legacy['updated']];
             }
             echo json_encode(['ok'=>true,'count'=>(int)$info['vod_count'],'channels'=>(int)$info['tv_count'],
-                'ignored'=>(int)$info['ignored'],'online'=>$info['source'] !== '', 'updated'=>$info['updated']],JSON_THROW_ON_ERROR);
+                'ignored'=>(int)$info['ignored'],'online'=>$info['source'] !== '', 'updated'=>$info['updated'],'intervalDays'=>$refreshSettings['intervalDays']],JSON_THROW_ON_ERROR);
             break;
         }
 

@@ -41,7 +41,36 @@ final class VideoVodStore
         return $row ?: null;
     }
 
-    public function import($stream, string $source): array
+    public function refreshSettings(): array
+    {
+        $this->db->exec('CREATE TABLE IF NOT EXISTS video_feed_refresh (
+            id INT PRIMARY KEY, interval_days INT NOT NULL, last_attempt BIGINT NOT NULL
+        )');
+        $row = $this->db->query('SELECT interval_days,last_attempt FROM video_feed_refresh WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+        return ['intervalDays'=>(int)($row['interval_days'] ?? 20),'lastAttempt'=>(int)($row['last_attempt'] ?? 0)];
+    }
+
+    public function saveRefreshSettings(int $days, int $attempt): void
+    {
+        if ($days < 1 || $days > 365) throw new FileManagerException('Informe um intervalo de 1 a 365 dias.',400);
+        $stmt = $this->db->prepare('REPLACE INTO video_feed_refresh (id,interval_days,last_attempt) VALUES (1,?,?)');
+        $stmt->execute([$days,$attempt]);
+    }
+
+    public function refreshOnline(string $url): array
+    {
+        $configFile = dirname(__DIR__) . '/config/video-library.local.php';
+        $config = is_file($configFile) ? require $configFile : [];
+        $effectiveUrl = null;
+        $input = VideoVod::download($url,$config['ca_file'] ?? null,$effectiveUrl);
+        try {
+            return $this->import($input,$url,$effectiveUrl);
+        } finally {
+            fclose($input);
+        }
+    }
+
+    public function import($stream, string $source, ?string $base = null): array
     {
         $rows = [];
         $art = [];
@@ -53,7 +82,7 @@ final class VideoVodStore
             $this->db->exec('DELETE FROM video_feed_artwork');
             $this->db->exec('DELETE FROM video_feed_tvg');
             $this->db->exec('DELETE FROM video_feed_info WHERE id=1');
-            $ignored = VideoVod::scan($stream, $source, function (
+            $ignored = VideoVod::scan($stream, $base ?? $source, function (
                 string $section, string $kind, string $id, string $title, string $url, bool $hls, string $show, string $season, string $group, string $logo, string $tvgId
             ) use (&$rows,&$folders,&$art,&$tvg): void {
                 $parent = '';

@@ -93,7 +93,7 @@
 .tv-workspace [aria-current="true"] { border-color:var(--video-fade); box-shadow:inset 3px 0 var(--video-fade); }
 .tv-center { display:grid; gap:.65rem; min-width:0; }
 .tv-screen { overflow:hidden; background:#0e1421; color:#eef7ff; }
-.tv-screen [data-tv-placeholder] {
+.tv-screen [data-tv-placeholder]:not([hidden]) {
   display:grid; place-content:center; justify-items:center; gap:.6rem; min-height:10rem; aspect-ratio:16/9;
   padding:.75rem; margin:0; text-align:center; background:radial-gradient(ellipse at 50% 0,#243d5c,#0e1421 72%);
 }
