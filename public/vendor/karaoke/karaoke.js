@@ -1,6 +1,6 @@
 'use strict';
 
-async function renderKaraokeSettings(host) {
+async function renderKaraokeSettings(host,section) {
   host.textContent='Carregando opções…';
   let settings;
   try { ({settings}=await api('karaokeSettings')); }
@@ -8,36 +8,40 @@ async function renderKaraokeSettings(host) {
   if (!host.isConnected) return;
   host.className='admin-card admin-group-editor';
   host.innerHTML=`<form class="karaoke-admin-form">
-    <p>Escolha um local ou uma subpasta. Para aparecer na lista, o local e o aplicativo Karaokê precisam estar permitidos no mesmo grupo em Painel de Controle → Grupos.</p>
+    <div data-section="folders"><p>Escolha um local ou uma subpasta. Para aparecer na lista, o local e o aplicativo Karaokê precisam estar permitidos no mesmo grupo em Painel de Controle → Grupos.</p>
     <div class="karaoke-folders">
       <fieldset data-karaoke-folder="songs"><legend>Pasta de músicas</legend></fieldset>
       <fieldset data-karaoke-folder="images"><legend>Imagens de fundo (opcional)</legend></fieldset>
     </div>
-    <fieldset class="karaoke-preferences"><legend>Reprodução</legend>
+    </div><fieldset data-section="player" class="karaoke-preferences"><legend>Reprodução</legend>
       <label>Espera após a fila (minutos) <input data-karaoke-wait type="number" min="0" max="120" step="1" required></label>
       <label>Recolher controles em tela cheia (segundos) <input data-karaoke-controls-delay type="number" min="0" max="120" step="1" required></label>
       <small>Use 0 para manter os controles visíveis.</small>
       <label>Dificuldade inicial <select data-karaoke-difficulty></select></label>
       <label><input type="checkbox" data-karaoke-scoring> Mostrar pontuação aleatória</label>
     </fieldset>
-    <fieldset class="karaoke-preferences"><legend>Biblioteca local</legend>
+    <fieldset data-section="folders" class="karaoke-preferences"><legend>Biblioteca local</legend>
       <label>Site de download <input data-karaoke-download-site type="text" maxlength="2048" placeholder="https://exemplo.com/?url={%video%}"></label>
       <small>Use {%video%} onde deve entrar o link do YouTube. Deixe vazio para ocultar o atalho.</small>
     </fieldset>
     <div class="admin-group-actions"><button type="submit" class="btn primary">Salvar</button></div>
     </form>`;
   const form=host.querySelector('form'), submit=form.querySelector('[type=submit]');
+  for (const block of form.querySelectorAll('[data-section]')) {
+    if (block.dataset.section===section) continue;
+    block.hidden=true;
+    for (const input of block.querySelectorAll('input,select,button')) input.disabled=true;
+  }
   form.onsubmit=async event=>{
     event.preventDefault();
     if (submit.disabled || !form.reportValidity()) return;
     submit.disabled=true;
-    settings.waitMinutes=Number(wait.value);
-    settings.controlsHideSeconds=Number(controlsDelay.value);
-    settings.difficulty=Number(difficulty.value);
-    settings.scoreEnabled=scoring.checked;
-    settings.downloadSite=downloadSite.value.trim();
+    const data=section==='folders'
+      ? {songs:settings.songs,images:settings.images,downloadSite:downloadSite.value.trim()}
+      : {waitMinutes:Number(wait.value),controlsHideSeconds:Number(controlsDelay.value),
+        difficulty:Number(difficulty.value),scoreEnabled:scoring.checked};
     try {
-      await api('karaokeSettings',{method:'POST',data:settings});
+      await api('karaokeSettings',{method:'POST',data});
       toast('Opções do Karaokê salvas.');
     } catch (error) {
       toast(error.message,true);
@@ -54,7 +58,7 @@ async function renderKaraokeSettings(host) {
   difficulty.replaceChildren(...karaokeDifficultyLabels.map((label,i)=>new Option(label,i+1)));
   difficulty.value=settings.difficulty ?? 3;
   scoring.checked=settings.scoreEnabled ?? false;
-  for (const group of form.querySelectorAll('[data-karaoke-folder]')) {
+  for (const group of section==='folders' ? form.querySelectorAll('[data-karaoke-folder]') : []) {
     const kind=group.dataset.karaokeFolder;
     group.insertAdjacentHTML('beforeend',`
       <output aria-live="polite"></output><div class="karaoke-folder-actions">
@@ -106,6 +110,99 @@ async function renderKaraokeSettings(host) {
     update();
     browse('');
   }
+}
+
+async function renderKaraokeMusicAdmin(host) {
+  host.innerHTML=`
+    <section class="admin-card">
+      <header class="admin-card-head"><div><h2>Biblioteca do Karaokê</h2><p data-music-count role="status"></p></div>
+        <div class="karaoke-folder-actions">
+          <button type="button" class="btn primary" data-admin-import>＋ Importar arquivo</button>
+          <button type="button" class="btn" data-admin-youtube>＋ YouTube</button>
+        </div>
+      </header>
+      <div class="admin-filters"><label>Buscar faixa <input type="search" data-music-search></label></div>
+      <div class="admin-table-wrap"><table class="admin-table"><thead><tr>
+        <th scope="col">Código</th><th scope="col">Faixa</th><th scope="col">Origem</th><th scope="col">Ações</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
+    <div data-admin-editor></div>`;
+  const tbody=host.querySelector('tbody'), filter=host.querySelector('[data-music-search]');
+  const status=host.querySelector('[data-music-count]');
+  let entries=[], revision=0;
+  async function refresh() {
+    const request=++revision;
+    status.textContent='Carregando músicas…';
+    try {
+      const data=await fetchJson('?action=karaokeLibrary');
+      if (!host.isConnected || request!==revision) return;
+      if (!data.configured || data.errors.songs) {
+        status.textContent=data.configured?'A pasta de músicas está indisponível para esta conta.':'Configure a pasta de músicas primeiro.';
+        entries=[];
+        tbody.replaceChildren();
+        return;
+      }
+      const local=data.songs.map(name=>({name,youtube:false,metadata:(data.catalog || {})[name]}));
+      const links=(data.youtube || []).map(row=>({name:row.filename,youtube:true,metadata:row}));
+      entries=local.concat(links).map(entry=>({
+        ...entry,code:/^([0-9]{6})-/.exec(entry.name)?.[1],
+        label:entry.metadata?entry.metadata.artist+' — '+entry.metadata.title:entry.name,
+      })).filter(entry=>entry.code).sort((a,b)=>a.code.localeCompare(b.code));
+      paint();
+    } catch (error) {
+      if (host.isConnected && request===revision) status.textContent=error.message;
+    }
+  }
+  function confirmRemoval(entry) {
+    openModal('Excluir faixa '+entry.code,`<p>${esc(entry.label)}</p><p>${entry.youtube
+      ?' O vínculo com o YouTube será removido da biblioteca.'
+      :' O arquivo local será excluído da pasta do Karaokê.'}</p>`,()=>{
+      openModal('Confirmar exclusão',`<label>Digite o código <strong>${entry.code}</strong> para excluir
+        <input type="text" inputmode="numeric" maxlength="6" autocomplete="off" data-delete-track-code required>
+        </label><p data-delete-track-status role="status"></p>`,async ()=>{
+        const input=document.querySelector('[data-delete-track-code]');
+        const feedback=document.querySelector('[data-delete-track-status]'), submit=document.querySelector('#modalOk');
+        if (input.value!==entry.code) { feedback.textContent='O código informado não confere.'; input.focus(); return true; }
+        if (submit.disabled) return true;
+        submit.disabled=true;
+        try {
+          await api('karaokeTrackDelete',{method:'POST',data:{name:entry.name,youtube:entry.youtube,code:input.value,confirmed:true}});
+          toast('Faixa excluída.');
+          await refresh();
+        } finally { submit.disabled=false; }
+      },'Excluir faixa');
+      return true;
+    },'Continuar');
+  }
+  function paint() {
+    const query=filter.value.trim().toLocaleLowerCase('pt-BR');
+    const rows=entries.filter(item=>(item.code+' '+item.label+' '+item.name).toLocaleLowerCase('pt-BR').includes(query));
+    status.textContent=rows.length+' faixa(s)';
+    const content=document.createDocumentFragment();
+    for (const entry of rows) {
+      const tr=document.createElement('tr');
+      for (const [column,text] of [['Código',entry.code],['Faixa',entry.label],['Origem',entry.youtube?'YouTube':'Local']]) {
+        const cell=document.createElement('td');
+        cell.dataset.column=column;
+        cell.textContent=text;
+        tr.append(cell);
+      }
+      const action=document.createElement('td'), button=document.createElement('button');
+      button.type='button';
+      button.className='btn danger';
+      button.textContent='Excluir';
+      button.setAttribute('aria-label','Excluir faixa '+entry.code);
+      button.onclick=()=>confirmRemoval(entry);
+      action.append(button);
+      tr.append(action);
+      content.append(tr);
+    }
+    tbody.replaceChildren(content);
+  }
+  host.querySelector('[data-admin-import]').onclick=()=>openKaraokeImport(refresh);
+  host.querySelector('[data-admin-youtube]').onclick=()=>openKaraokeYoutubeImport(refresh);
+  filter.oninput=paint;
+  await refresh();
 }
 
 function openKaraokeImport(onImported) {
@@ -279,8 +376,6 @@ function openKaraoke() {
           <div class="karaoke-toolbar">
             <button type="button" class="btn" data-music aria-keyshortcuts="M">Músicas</button>
             <button type="button" class="btn" data-queue aria-keyshortcuts="F">Fila</button>
-            <button type="button" class="btn" data-import>＋ Importar música</button>
-            <button type="button" class="btn" data-youtube-import>＋ YouTube</button>
             <form data-queue-form>
               <label>Código <input data-queue-code type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" placeholder="000001" required></label>
               <button type="submit" class="btn primary">Adicionar</button>
@@ -329,7 +424,6 @@ function openKaraoke() {
   const codeField=find('[data-queue-code]'), queuePeek=find('[data-queue-peek]'), queueStatus=find('[data-queue-status]');
   const dialog=find('dialog'), dialogItems=find('[data-dialog-list]'), dialogTitle=find('#karaoke-list-title');
   const idlePanel=find('[data-idle]'), scorePanel=find('[data-score]'), skip=find('[data-skip]'), speed=find('[data-speed]'), pitch=find('[data-pitch]');
-  const importButton=find('[data-import]');
   pitch.replaceChildren(...Array.from({length:13},(_,i)=>{
     const shift=i-6;
     return new Option(shift===0?'Original':(shift>0?'+':'')+shift+' st',shift);
@@ -615,6 +709,12 @@ function openKaraoke() {
         return {name:row.filename,code:row.filename.slice(0,6),videoId:row.videoId};
       });
       songs=local.concat(linked).sort((a,b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name,'pt-BR'));
+      if (!data.errors.songs) {
+        const names=new Set(songs.map(entry=>entry.name));
+        for (let i=queue.length-1;i>=0;i--) {
+          if (queue[i]!==activeEntry && !names.has(queue[i].name)) queue.splice(i,1);
+        }
+      }
       images=data.images;
       downloadSite=data.downloadSite || '';
       waitMinutes=data.playback?.waitMinutes ?? 5;
@@ -929,16 +1029,6 @@ function openKaraoke() {
 
   photo.onerror=()=>{ photo.hidden=true; };
   find('[data-reload]').onclick=library;
-  importButton.onclick=async ()=>{
-    if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
-    openKaraokeImport(async ()=>{
-      if (!closed) await library();
-    });
-  };
-  find('[data-youtube-import]').onclick=async ()=>{
-    if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
-    openKaraokeYoutubeImport(async ()=>{ if (!closed) await library(); });
-  };
   function updateVideoPosition() {
     if (!videoMode() || !Number.isFinite(video.duration)) return;
     slider.max=video.duration;

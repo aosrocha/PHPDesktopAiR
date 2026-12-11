@@ -16,7 +16,7 @@ function hideFileWindow(windowState) {
 
 function showFileWindow(windowState) {
   if (!appAvailable(windowApplication(windowState.key))) return false;
-  if (!$('#modal').classList.contains('hidden')) {
+  if (!$('#modal').classList.contains('hidden') && !$('#modal').classList.contains('admin-inline-editor')) {
     toast('Feche a janela atual antes de restaurar outra janela.', true);
     return false;
   }

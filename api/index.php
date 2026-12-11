@@ -205,7 +205,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'karaokeImport', 'karaokeYoutubeReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -247,9 +247,13 @@ try {
             } else {
                 $fm->selectKaraokeFolders();
                 $data = adminJson();
-                $settings = KaraokeLibrary::settings($fm,$userId,$data);
+                $previous = $desktop->karaokeSettings();
+                $settings = array_intersect_key($previous,array_flip(['songs','images']));
+                if (array_key_exists('songs',$data) || array_key_exists('images',$data)) {
+                    $settings = KaraokeLibrary::settings($fm,$userId,$data + $previous);
+                }
                 $playback = array_intersect_key($data,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']))
-                    + $desktop->karaokeSettings();
+                    + $previous;
                 if (!is_int($playback['waitMinutes']) || $playback['waitMinutes'] < 0 || $playback['waitMinutes'] > 120 ||
                     !is_int($playback['difficulty']) || $playback['difficulty'] < 1 || $playback['difficulty'] > 5 ||
                     !is_bool($playback['scoreEnabled']) || !is_int($playback['controlsHideSeconds']) ||
@@ -257,7 +261,7 @@ try {
                     throw new FileManagerException('Informe opções válidas de espera e pontuação.',400);
                 }
                 $settings += array_intersect_key($playback,array_flip(['waitMinutes','difficulty','scoreEnabled','controlsHideSeconds']));
-                $settings['downloadSite'] = KaraokeLibrary::downloadSite($data['downloadSite'] ?? $desktop->karaokeSettings()['downloadSite']);
+                $settings['downloadSite'] = KaraokeLibrary::downloadSite($data['downloadSite'] ?? $previous['downloadSite']);
                 $desktop->saveKaraokeSettings($settings);
             }
             echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
@@ -343,6 +347,22 @@ try {
             $catalog=new MusicCatalog(Database::connect($DB));
             $saved=$catalog->replaceYoutube($fm,$userId,$folder,$_POST['source'] ?? null,$_FILES['file'] ?? []);
             echo json_encode(['ok'=>true]+$saved,JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'karaokeTrackDelete': {
+            $data=adminJson();
+            $name=$data['name'] ?? null;
+            $code=$data['code'] ?? null;
+            if (!is_string($name) || !is_bool($data['youtube'] ?? null) ||
+                !is_string($code) || !preg_match('/^([0-9]{6})-/D',$name,$matches) ||
+                $matches[1]!==$code || ($data['confirmed'] ?? null)!==true) {
+                throw new FileManagerException('Confirme a exclusão com o código da faixa.',400);
+            }
+            $folder=$desktopAccess->karaokeSettings()['songs'];
+            if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
+            MusicCatalog::removeKaraoke(Database::connect($DB),$fm,$userId,$folder,$name,$data['youtube']);
+            echo json_encode(['ok'=>true],JSON_THROW_ON_ERROR);
             break;
         }
 

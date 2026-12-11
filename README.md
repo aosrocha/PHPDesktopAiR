@@ -731,7 +731,7 @@ Use `gcd(12;18)`, `lcm(12;18)`, `ncr(5;2)` ou `npr(5;2)` no visor.
 aceita inteiros sem sinal de 8, 16, 32 ou 64 bits em bases 2, 8, 10 e 16
 e oferece AND, OR, XOR, NOT e deslocamentos lógicos.
 
-Em **Painel de Controle → Configuração de aplicativos → Opções do Karaokê**, selecione a
+Em **Gerenciamento de pastas**, selecione a
 pasta virtual local de músicas e, opcionalmente, outra para as imagens. Os
 arquivos ficam diretamente nas pastas selecionadas. Na classificação do
 local, permita o aplicativo Karaokê e as extensões `kar, mid, midi, mk1, st3, mp4` usadas.
@@ -771,9 +771,20 @@ pastas configuradas e verifica, ao listar e reproduzir, se o usuário
 pertence a um grupo que habilita o Karaokê e o local, aplicando bloqueios
 individuais e herdados.
 
+### Páginas do Karaokê no Painel de Controle
+
+Em **Configuração de aplicativos → Opções do Karaokê**, as páginas
+**Gerenciamento de pastas**, **Opções do player** e **Gerenciamento de
+músicas** têm navegação de volta. A biblioteca administrativa permite
+enviar arquivos, consultar links do YouTube e excluir faixas. A exclusão
+pede primeiro que você prossiga e depois que digite o código da faixa.
+Para mídia local, o arquivo é removido da pasta. Para uma faixa do
+YouTube, é removido o vínculo da biblioteca. Os dados reutilizáveis do
+catálogo são preservados.
+
 ### Importação e catálogo musical
 
-Abra **Karaokê → Importar música**, selecione um arquivo compatível e
+Abra **Painel de Controle → Configuração de aplicativos → Opções do Karaokê → Gerenciamento de músicas → Importar arquivo**, selecione um arquivo compatível e
 informe artista ou banda e nome da música. Álbum, ano e gênero são opcionais.
 A pasta de músicas configurada precisa ter permissão RW para o importador,
 e a aplicação precisa estar usando MySQL. O upload respeita as extensões da
@@ -796,7 +807,7 @@ os dados preenchidos no formulário.
 
 ### Vídeos do YouTube
 
-Em **Karaokê → YouTube**, cole o link de um vídeo ou de uma playlist
+Em **Gerenciamento de músicas → YouTube**, cole o link de um vídeo ou de uma playlist
 pública, consulte o link e marque os vídeos desejados. Confirme o
 artista e o título de cada música antes de adicionar à coletânea.
 Álbum, ano e gênero são opcionais. A consulta oferece atalhos para o

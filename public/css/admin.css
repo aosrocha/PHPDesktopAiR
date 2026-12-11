@@ -151,3 +151,12 @@
 }
 
 #appView:has(.admin-window:not([hidden])) #modal .modal-box:has([data-user-matrix]) { width:min(53rem,92vw); }
+#appView .admin-main #modal.admin-inline-editor {
+  position:static; display:block; z-index:auto; margin-top:1rem; background:none;
+}
+#appView .admin-main #modal.admin-inline-editor.hidden { display:none; }
+#appView .admin-main #modal.admin-inline-editor .modal-box {
+  width:100%; max-width:none; max-height:none; box-shadow:none; overflow:visible;
+  border:1px solid var(--admin-border); border-radius:.6rem;
+}
+.karaoke-admin-form [hidden] { display:none; }

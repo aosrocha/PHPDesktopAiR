@@ -163,6 +163,8 @@ function joinV(base, name) {
 
 // ---------- modal ----------
 let remotePreviewRequest = null;
+const modalHome=document.createComment('modal-home');
+$('#modal').before(modalHome);
 
 function clearRemotePreview() {
   remotePreviewRequest?.abort();
@@ -171,6 +173,16 @@ function clearRemotePreview() {
 
 function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   clearRemotePreview();
+  const modal=$('#modal');
+  const adminMain=activeFileWindow?.key==='app:settings' ? activeFileWindow.panel.querySelector('.admin-main') : null;
+  if (adminMain) {
+    const host=adminMain.querySelector('[data-admin-editor]') || adminMain;
+    if (modal.parentElement!==host) host.append(modal);
+    modal.classList.add('admin-inline-editor');
+  } else if (modal.classList.contains('admin-inline-editor')) {
+    modalHome.after(modal);
+    modal.classList.remove('admin-inline-editor');
+  }
   $('#modalTitle').textContent = title;
   $('#modalBody').querySelector('audio, video')?.pause();
   $('#modalBody').innerHTML = bodyHtml;
@@ -195,13 +207,19 @@ function openModal(title, bodyHtml, onOk, okLabel = 'OK') {
   }
   const first = $('#modalBody').querySelector('input,textarea,select');
   if (first) first.focus();
+  else if (adminMain) $('#modalOk').focus();
   return true;
 }
 function closeModal() {
   clearRemotePreview();
   $('#modalBody').querySelector('audio, video')?.pause();
-  $('#modal').classList.add('hidden');
+  const modal=$('#modal');
+  modal.classList.add('hidden');
   $('#modalBody').innerHTML = '';
+  if (modal.classList.contains('admin-inline-editor')) {
+    modalHome.after(modal);
+    modal.classList.remove('admin-inline-editor');
+  }
 }
 
 // ---------- estado ----------
@@ -2642,6 +2660,15 @@ function openControlPanel(page = 'overview') {
       pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
       pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
       pages.karaokeSettings = {title:'Opções do Karaokê',icon:'♫',parent:'appSettings'};
+      pages.karaokeFolders = {title:'Gerenciamento de pastas',icon:'▤',parent:'karaokeSettings'};
+      pages.karaokePlayer = {title:'Opções do player',icon:'▶',parent:'karaokeSettings'};
+      pages.karaokeMusic = {title:'Gerenciamento de músicas',icon:'♫',parent:'karaokeSettings'};
+    }
+    for (const [id,item] of Object.entries(pages)) {
+      for (const buttonId of item.buttons || []) {
+        const source=document.getElementById(buttonId);
+        pages['option:'+buttonId]={title:source.textContent.trim(),icon:item.icon,parent:id,source};
+      }
     }
     const nav = panel.querySelector('nav');
     const main = panel.querySelector('main');
@@ -2662,8 +2689,11 @@ function openControlPanel(page = 'overview') {
     function navigateAdmin(id) {
       if (!Object.hasOwn(pages,id)) id = 'overview';
       const pageInfo = pages[id];
+      if (panel.contains($('#modal'))) closeModal();
+      let root=id;
+      while (pages[root].parent) root=pages[root].parent;
       for (const button of nav.querySelectorAll('button')) {
-        if (button.dataset.adminPage === (pageInfo.parent || id)) button.setAttribute('aria-current','page');
+        if (button.dataset.adminPage === root) button.setAttribute('aria-current','page');
         else button.removeAttribute('aria-current');
       }
       const title = document.createElement('h1');
@@ -2671,19 +2701,33 @@ function openControlPanel(page = 'overview') {
       const body = document.createElement('div');
       main.replaceChildren(title,body);
       main.scrollTop = 0;
-      if (id === 'appSettings') {
-        body.className='admin-shortcuts';
-        body.append(shortcut(pages.karaokeSettings.title,pages.karaokeSettings.icon,()=>navigateAdmin('karaokeSettings')));
-        return;
-      }
-      if (id === 'karaokeSettings') {
+      if (pageInfo.parent) {
         const back=document.createElement('button');
         back.type='button';
         back.className='btn admin-back';
         back.textContent='← Voltar';
-        back.onclick=()=>navigateAdmin('appSettings');
+        back.onclick=()=>navigateAdmin(pageInfo.parent);
         main.insertBefore(back,title);
-        renderKaraokeSettings(body);
+        back.focus({preventScroll:true});
+      }
+      if (pageInfo.source) {
+        body.dataset.adminEditor='';
+        if (!pageInfo.source.disabled && !pageInfo.source.classList.contains('hidden')) pageInfo.source.click();
+        return;
+      }
+      if (id === 'appSettings' || id === 'karaokeSettings') {
+        body.className='admin-shortcuts';
+        for (const [target,item] of Object.entries(pages)) {
+          if (item.parent===id) body.append(shortcut(item.title,item.icon,()=>navigateAdmin(target)));
+        }
+        return;
+      }
+      if (id === 'karaokeFolders' || id === 'karaokePlayer') {
+        renderKaraokeSettings(body,id==='karaokeFolders'?'folders':'player');
+        return;
+      }
+      if (id === 'karaokeMusic') {
+        renderKaraokeMusicAdmin(body);
         return;
       }
       if (id === 'groups') {
@@ -2707,7 +2751,7 @@ function openControlPanel(page = 'overview') {
         for (const buttonId of pageInfo.buttons) {
           const source = document.getElementById(buttonId);
           if (source.classList.contains('hidden') || source.disabled) continue;
-          const card = shortcut(source.textContent.trim(),pageInfo.icon,() => source.click());
+          const card = shortcut(source.textContent.trim(),pageInfo.icon,() => navigateAdmin('option:'+buttonId));
           const image = source.querySelector('img');
           if (image) card.firstElementChild.replaceChildren(image.cloneNode(true));
           body.append(card);
@@ -2722,6 +2766,7 @@ function openControlPanel(page = 'overview') {
     }
     const windowState = registerFileWindow(key, { name:'Painel de Controle' }, panel);
     windowState.navigateAdmin = navigateAdmin;
+    windowState.onHide=()=>{ if (panel.contains($('#modal'))) closeModal(); };
     navigateAdmin(page);
   } catch (error) {
     toast(error.message,true);

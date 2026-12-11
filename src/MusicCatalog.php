@@ -40,6 +40,53 @@ final class MusicCatalog
         }
     }
 
+    public static function removeKaraoke(PDO $db,FileManager $files,int $user,string $folder,string $name,bool $youtube): void
+    {
+        $directory=$files->transferPath($folder,$user,true);
+        $original=null;
+        $staged=null;
+        $mysql=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+        if ($youtube && !$mysql) throw new FileManagerException('Faixa do YouTube indisponível.',404);
+        if (!$youtube) {
+            $virtual=KaraokeLibrary::media($files,$user,['songs'=>$folder],'songs',$name);
+            $original=$files->transferPath($virtual,$user,true);
+        } elseif (!preg_match('/^[0-9]{6}-.+\.youtube$/D',$name)) {
+            throw new FileManagerException('Selecione uma faixa válida do YouTube.',400);
+        }
+        if ($mysql) $db->beginTransaction();
+        try {
+            if ($mysql) {
+                try {
+                    $query=$db->prepare("SELECT id FROM music_assets WHERE app='karaoke' AND BINARY folder=BINARY ?
+                        AND BINARY filename=BINARY ? AND ".($youtube ? "extension='youtube'" : "extension<>'youtube'")." FOR UPDATE");
+                    $query->execute([$folder,$name]);
+                    $id=$query->fetchColumn();
+                } catch (PDOException $error) {
+                    if ($error->getCode()!=='42S02') throw $error;
+                    $id=false;
+                }
+                if ($youtube) {
+                    if ($id===false) throw new FileManagerException('Faixa do YouTube indisponível.',404);
+                    $link=$db->prepare('DELETE FROM music_youtube_assets WHERE asset_id=?');
+                    $link->execute([$id]);
+                    if (!$link->rowCount()) throw new FileManagerException('Faixa do YouTube indisponível.',404);
+                }
+                if ($id!==false) $db->prepare('DELETE FROM music_assets WHERE id=?')->execute([$id]);
+            }
+            if ($original!==null) {
+                $temp=rtrim($directory,'/\\').DIRECTORY_SEPARATOR.'.pfm-delete-'.bin2hex(random_bytes(16));
+                if (!@rename($original,$temp)) throw new FileManagerException('Não foi possível excluir o arquivo local.',500);
+                $staged=$temp;
+            }
+            if ($mysql) $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if ($staged!==null && !@rename($staged,$original)) error_log('PHPFileMan: falha ao restaurar arquivo de uma exclusão interrompida.');
+            throw $error;
+        }
+        if ($staged!==null && !@unlink($staged)) error_log('PHPFileMan: falha ao limpar arquivo de exclusão temporária.');
+    }
+
     public function replaceYoutube(FileManager $files,int $user,string $folder,mixed $source,array $file): array
     {
         if (!is_string($source) || !preg_match('/^[0-9]{6}-.+\.youtube$/D',$source)) {
