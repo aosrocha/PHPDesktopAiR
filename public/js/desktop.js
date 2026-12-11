@@ -261,7 +261,7 @@ function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setV
 function setDesktopPermissions(blocked) {
   blockedDesktopApps = new Set(blocked || []);
   for (const tile of document.querySelectorAll('[data-desktop-app]')) {
-    tile.hidden = !appAvailable(tile.dataset.desktopApp) || tile.dataset.categoryAvailable === 'false';
+    tile.hidden = !appAvailable(tile.dataset.desktopApp) || tile.dataset.categoryAvailable === 'false' || (tile.hasAttribute('data-admin-launch') && !state.isAdmin);
   }
   refreshDesktopGroups();
   for (const windowState of fileWindows.values()) {

@@ -1241,3 +1241,74 @@ para abrir ou acionar, **Voltar/Esc** para subir uma pasta e **Início/Home**
 para minimizar e voltar aos grupos do desktop. No teclado, **Espaço** marca o
 item focado e **Shift+F10** abre seu menu. No MCE, **Info** abre o menu quando
 o navegador recebe a tecla, e o controle pode marcar itens pelo checkbox.
+
+
+### Terminal local e SSH
+
+Abra **Sistemas → Terminal** com uma conta administradora. O aplicativo usa
+xterm.js e abre uma janela nativa que ocupa a área disponível do desktop.
+O serviço vem desativado. Cada nova conexão exige a senha atual do
+administrador. A senha padrão não libera o terminal.
+
+Prepare os arquivos na raiz do projeto com Node.js 22 ou superior:
+
+```sh
+npm --prefix terminal ci
+npm --prefix terminal run setup
+```
+
+A preparação gera o cliente do xterm.js e um par de chaves. O PHP precisa
+ler a chave privada, que deve ficar **fora do DocumentRoot**. Restrinja a
+permissão de leitura dessa chave à conta que roda o PHP. O processo do
+terminal precisa ler apenas a chave pública e deve rodar com uma conta
+dedicada do sistema, sem privilégios administrativos. A sessão local tem
+as permissões dessa conta. O serviço não usa a conta do usuário PHPDesktopAiR
+como conta do Windows ou Linux.
+
+Em `config/terminal.local.json`, informe a origem exata do navegador em
+`origin`, inclusive a porta quando houver, e habilite `enabled`. Use HTTPS.
+Para teste local, HTTP só é aceito com `localhost` ou `127.0.0.1`.
+`enableLocal` controla a opção **Terminal local**. Configure o proxy WebSocket
+no mesmo virtual host do aplicativo. Exemplo para Apache/LampRabit com
+`mod_proxy` e suporte a WebSocket:
+
+```apache
+ProxyPass "/terminal/" "ws://127.0.0.1:8771/terminal/" retry=0
+```
+
+Se usar outro caminho público, ajuste `webSocketPath` e o primeiro argumento
+de `ProxyPass`. O destino interno continua terminando em `/terminal/`.
+A porta do serviço deve ficar no loopback do servidor. Inicie-o com a conta
+dedicada após configurar:
+
+```sh
+npm --prefix terminal start
+```
+
+O Windows precisa do suporte a ConPTY para a sessão local. Em instalações
+em que o node-pty não tem binário pronto, o npm pode precisar das ferramentas
+de compilação do sistema.
+
+Para oferecer SSH, instale o cliente OpenSSH no servidor e declare os
+destinos acessíveis no aplicativo em `sshTargets`. Exemplo de configuração:
+
+```json
+{
+  "manutencao": {
+    "label": "Servidor de manutenção",
+    "host": "servidor.example.com",
+    "user": "operador",
+    "port": 22
+  }
+}
+```
+
+O OpenSSH verifica a chave do host com `StrictHostKeyChecking=yes`.
+Prepare o `known_hosts` da conta do serviço com as chaves verificadas dos
+destinos. Use as chaves dessa conta ou digite a senha SSH no terminal quando
+o OpenSSH solicitar. O aplicativo não armazena senhas SSH.
+
+A autorização é renovada durante a conexão. A sessão encerra ao fechar o
+app, ao perder autorização, após 15 minutos sem entrada ou ao atingir
+uma hora. O serviço registra início e fim da sessão com o ID da conta e o
+destino, sem registrar comandos ou conteúdo do terminal.

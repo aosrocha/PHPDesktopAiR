@@ -907,6 +907,33 @@ try {
             break;
         }
 
+        case 'terminalConfig':
+        case 'terminalTicket':
+        case 'terminalRenew': {
+            needAdmin();
+            require_once dirname(__DIR__) . '/src/TerminalAccess.php';
+            $settings = TerminalAccess::settings();
+            if ($action === 'terminalConfig') {
+                echo json_encode(['ok'=>true,'enabled'=>$settings !== [],
+                    'socketPath'=>$settings['webSocketPath'] ?? null,'targets'=>(object)TerminalAccess::targets($settings)],JSON_THROW_ON_ERROR);
+                break;
+            }
+            $data = adminJson();
+            if ($settings === []) throw new FileManagerException('O terminal está desativado no servidor.',503);
+            TerminalAccess::requireOrigin($settings);
+            if ($action === 'terminalTicket') {
+                if (!is_string($data['target'] ?? null)) throw new FileManagerException('Escolha um destino.',400);
+                confirmAccountPassword($auth,$userId,$data);
+                if (($data['password'] ?? '') === 'admin123') throw new FileManagerException('Altere a senha padrão do administrador antes de usar o terminal.',403);
+                $result = TerminalAccess::issue($settings,$userId,$data['target']);
+            } else {
+                if (!is_string($data['grant'] ?? null)) throw new FileManagerException('Sessão do terminal inválida.',400);
+                $result = TerminalAccess::renew($settings,$userId,$data['grant']);
+            }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'systemMonitorSettings': {
             needAdmin();
             $desktop = new DesktopSettings(Database::connect($DB));

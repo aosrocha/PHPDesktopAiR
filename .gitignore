@@ -35,3 +35,9 @@
 /config/*.anidb.lock
 /config/*.vod-import.lock
 /config/*.tv-guide.lock
+
+/config/terminal.local.json
+/config/terminal-private.pem
+/config/terminal-public.pem
+/terminal/node_modules/
+/public/vendor/terminal/assets/
