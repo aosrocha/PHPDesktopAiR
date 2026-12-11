@@ -85,8 +85,19 @@ const interfaceThemes={
   'whatsapp-escuro':'WhatsApp escuro', 'spotify-escuro':'Spotify escuro',
   facebook:'Facebook', 'windows-mce':'Windows Media Center (MCE)', 'youtube-escuro':'YouTube escuro',
   flamengo:'Flamengo', palmeiras:'Palmeiras', corinthians:'Corinthians', 'sao-paulo':'São Paulo',
+  'atletico-mg':'Atlético Mineiro', 'botafogo':'Botafogo', 'cruzeiro':'Cruzeiro',
+  'fluminense':'Fluminense', 'gremio':'Grêmio', 'internacional':'Internacional',
+  'santos':'Santos', 'vasco':'Vasco da Gama', 'boca-juniors':'Boca Juniors',
+  'barcelona':'Barcelona', 'dortmund':'Borussia Dortmund', 'real-madrid':'Real Madrid',
   'figma-lavanda':'Campos de lavanda', 'figma-lago':'Lago congelado',
   'figma-oliveiras':'Bosque de oliveiras', 'figma-melancia':'Explosão de melancia',
+  'figma-trufa':'Trufa de chocolate', 'figma-tinta':'Lavagem de tinta', 'figma-deserto':'Crepúsculo do deserto',
+  'figma-cacto':'Flor de cacto', 'figma-cerejeira':'Flor de cerejeira', 'figma-limao':'Limão vibrante',
+  'figma-manga':'Picolé de manga', 'figma-chiclete':'Chiclete pop', 'figma-reacao':'Reação química',
+  'figma-selva-neon':'Selva neon', 'figma-arte-pop':'Arte pop', 'figma-neon-noir':'Neon noir',
+  'figma-cobalto':'Céu de cobalto', 'figma-joias':'Caixa de joias', 'figma-luxo':'Luxo discreto',
+  'figma-loft':'Loft urbano', 'figma-luar':'À luz da lua', 'figma-menta':'Frescor mentolado',
+  'figma-mare':'Maré oceânica', 'figma-tropical':'Floresta tropical',
 };
 
 function applyDesktopAppearance(settings) {
@@ -162,10 +173,18 @@ async function renderInterfaceThemes(host) {
   catch (error) { host.textContent=error.message; return; }
   if (!host.isConnected) return;
   const selected=Object.hasOwn(interfaceThemes,settings.colorTheme)?settings.colorTheme:'default';
-  const groups={'Marcas e sistemas':[], 'Times brasileiros':[], 'Combinações do Figma':[]};
-  const teams=new Set(['flamengo','palmeiras','corinthians','sao-paulo']);
+  const groups={'Marcas e sistemas':[], 'Times brasileiros':[], 'Times internacionais':[], 'Combinações do Figma':[]};
+  const brazilianTeams=new Set([
+    'flamengo','palmeiras','corinthians','sao-paulo',
+    'atletico-mg', 'botafogo', 'cruzeiro', 'fluminense',
+    'gremio', 'internacional', 'santos', 'vasco',
+  ]);
+  const internationalTeams=new Set(['boca-juniors','barcelona','dortmund','real-madrid']);
   for (const [id,label] of Object.entries(interfaceThemes)) {
-    const group=id.startsWith('figma-')?'Combinações do Figma':teams.has(id)?'Times brasileiros':'Marcas e sistemas';
+    let group='Marcas e sistemas';
+    if (id.startsWith('figma-')) group='Combinações do Figma';
+    else if (brazilianTeams.has(id)) group='Times brasileiros';
+    else if (internationalTeams.has(id)) group='Times internacionais';
     groups[group].push('<label class="interface-theme-option"><input type="radio" name="interfaceTheme" value="'+id+'"'+
       (id===selected?' checked':'')+'><span class="interface-theme-swatches" data-color-theme="'+id+
       '" aria-hidden="true"></span><span>'+label+'</span></label>');

@@ -912,8 +912,9 @@ decomposição em números primos.
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
-e clique em **Salvar**. São 27 paletas inspiradas em marcas, sistemas, times brasileiros e
-combinações de cores do Figma, além do tema PHPFileMan. WhatsApp,
+e clique em **Salvar tema**. A galeria tem 60 opções, incluindo o tema PHPFileMan,
+12 clubes brasileiros, quatro internacionais e 24 paletas inspiradas nas combinações
+de cores do Figma. WhatsApp,
 Spotify e YouTube têm versões claras e escuras. A configuração é individual e vale para a área de
 trabalho, o Painel de Controle, o Gerenciador de Arquivos, o Calendário,
 o E-mail, os Contatos, a Calculadora e o Karaokê. O pano de fundo e o

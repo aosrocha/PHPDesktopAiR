@@ -112,15 +112,57 @@
 [data-color-theme="palmeiras"] { --theme-action:#136242; --theme-accent:#61bd95; --theme-nav:#143e2d; --theme-paper:#f2fbf5; }
 [data-color-theme="corinthians"] { --theme-action:#343a49; --theme-accent:#a0a5b3; --theme-nav:#20222a; --theme-paper:#f5f6f8; }
 [data-color-theme="sao-paulo"] { --theme-action:#b32232; --theme-accent:#e4696d; --theme-nav:#26232b; --theme-paper:#fff6f5; }
+[data-color-theme="atletico-mg"] { --theme-action:#343133; --theme-accent:#d8be82; --theme-nav:#171617; --theme-paper:#f6f3ee; }
+[data-color-theme="botafogo"] { --theme-action:#353b43; --theme-accent:#cdd3dc; --theme-nav:#171b21; --theme-paper:#f0f3f6; }
+[data-color-theme="cruzeiro"] { --theme-action:#134b9a; --theme-accent:#70a6fa; --theme-nav:#142d65; --theme-paper:#ecf4ff; }
+[data-color-theme="fluminense"] { --theme-action:#7a2442; --theme-accent:#6daf97; --theme-nav:#143e34; --theme-paper:#f9f1f5; }
+[data-color-theme="gremio"] { --theme-action:#194878; --theme-accent:#58c4f2; --theme-nav:#172a38; --theme-paper:#eefaff; }
+[data-color-theme="internacional"] { --theme-action:#a01931; --theme-accent:#fa6d68; --theme-nav:#651425; --theme-paper:#fff1ef; }
+[data-color-theme="santos"] { --theme-action:#42413c; --theme-accent:#d7d2c2; --theme-nav:#292721; --theme-paper:#fcfaf3; }
+[data-color-theme="vasco"] { --theme-action:#4d3740; --theme-accent:#c15c64; --theme-nav:#252429; --theme-paper:#f6f4f3; }
+[data-color-theme="boca-juniors"] { --theme-action:#1c448c; --theme-accent:#ffce28; --theme-nav:#102956; --theme-paper:#fff9df; }
+[data-color-theme="barcelona"] { --theme-action:#87274d; --theme-accent:#f1b540; --theme-nav:#20396d; --theme-paper:#fcf1f8; }
+[data-color-theme="dortmund"] { --theme-action:#514000; --theme-accent:#ffda27; --theme-nav:#24221b; --theme-paper:#fffbe4; }
+[data-color-theme="real-madrid"] { --theme-action:#594179; --theme-accent:#cdb56d; --theme-nav:#29233d; --theme-paper:#faf7ff; }
 [data-color-theme="figma-lavanda"] { --theme-action:#604488; --theme-accent:#c1a7e6; --theme-nav:#483858; --theme-paper:#fcf7ff; }
 [data-color-theme="figma-lago"] { --theme-action:#365b75; --theme-accent:#9bd3e8; --theme-nav:#2c475e; --theme-paper:#f2faff; }
 [data-color-theme="figma-oliveiras"] { --theme-action:#445f2b; --theme-accent:#a8bf7f; --theme-nav:#344b29; --theme-paper:#f6f8ed; }
 [data-color-theme="figma-melancia"] { --theme-action:#a62946; --theme-accent:#a9d663; --theme-nav:#343940; --theme-paper:#fff4f6; }
-:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"]) {
+[data-color-theme="figma-trufa"] { --theme-action:#744429; --theme-accent:#cb9059; --theme-nav:#3b2620; --theme-paper:#fbf0e3; }
+[data-color-theme="figma-tinta"] { --theme-action:#425166; --theme-accent:#a9b8c9; --theme-nav:#202934; --theme-paper:#f4f4ed; }
+[data-color-theme="figma-deserto"] { --theme-action:#864232; --theme-accent:#f2a270; --theme-nav:#52405e; --theme-paper:#fff0e7; }
+[data-color-theme="figma-cacto"] { --theme-action:#386c58; --theme-accent:#eda592; --theme-nav:#2e5045; --theme-paper:#fef2ee; }
+[data-color-theme="figma-cerejeira"] { --theme-action:#934568; --theme-accent:#b9d8a7; --theme-nav:#633e51; --theme-paper:#fff0f6; }
+[data-color-theme="figma-limao"] { --theme-action:#53630f; --theme-accent:#d4ed43; --theme-nav:#334313; --theme-paper:#f9ffd5; }
+[data-color-theme="figma-manga"] { --theme-action:#91400c; --theme-accent:#ffbd32; --theme-nav:#6d321d; --theme-paper:#fff4cf; }
+[data-color-theme="figma-chiclete"] { --theme-action:#a52b72; --theme-accent:#ff7cb9; --theme-nav:#682552; --theme-paper:#ffe9f7; }
+[data-color-theme="figma-reacao"] { --theme-action:#693093; --theme-accent:#f19a55; --theme-nav:#482653; --theme-paper:#f5f8e8; }
+[data-color-theme="figma-selva-neon"] { --theme-action:#6236a7; --theme-accent:#c7f047; --theme-nav:#352153; --theme-paper:#f0ffe3; }
+[data-color-theme="figma-arte-pop"] { --theme-action:#2349ba; --theme-accent:#f74c98; --theme-nav:#272372; --theme-paper:#fff9c9; }
+[data-color-theme="figma-neon-noir"] { --theme-action:#6936b4; --theme-accent:#a9fc42; --theme-nav:#171022; --theme-paper:#120e1c;
+  --theme-surface:#21162e; --theme-ink:#f8f0ff; --theme-secondary:#d2c0df; --theme-link:#d9a7ff;
+}
+[data-color-theme="figma-cobalto"] { --theme-action:#184fc3; --theme-accent:#5598ff; --theme-nav:#112e76; --theme-paper:#0e1b37;
+  --theme-surface:#16284f; --theme-ink:#f1f6ff; --theme-secondary:#bdcef0; --theme-link:#a3c3ff;
+}
+[data-color-theme="figma-joias"] { --theme-action:#7c275b; --theme-accent:#55d0b0; --theme-nav:#243b59; --theme-paper:#202136;
+  --theme-surface:#2d2d45; --theme-ink:#faf2ff; --theme-secondary:#d8c6da; --theme-link:#8de6d2;
+}
+[data-color-theme="figma-luxo"] { --theme-action:#775b4e; --theme-accent:#d4aa9d; --theme-nav:#4e3b37; --theme-paper:#fcf5e8; }
+[data-color-theme="figma-loft"] { --theme-action:#813f32; --theme-accent:#c28674; --theme-nav:#2d3033; --theme-paper:#ece9e5; }
+[data-color-theme="figma-luar"] { --theme-action:#4b4c9a; --theme-accent:#a7a9f8; --theme-nav:#26284f; --theme-paper:#191c33;
+  --theme-surface:#232641; --theme-ink:#f5f4ff; --theme-secondary:#c7c9e8; --theme-link:#c3c3ff;
+}
+[data-color-theme="figma-menta"] { --theme-action:#236973; --theme-accent:#83e0c5; --theme-nav:#194f54; --theme-paper:#e1fff5; }
+[data-color-theme="figma-mare"] { --theme-action:#11626d; --theme-accent:#35b8bf; --theme-nav:#123d4a; --theme-paper:#dbf6fa; }
+[data-color-theme="figma-tropical"] { --theme-action:#28563d; --theme-accent:#dfb74e; --theme-nav:#152d24; --theme-paper:#172a20;
+  --theme-surface:#243a2e; --theme-ink:#f3f8df; --theme-secondary:#c8d6b6; --theme-link:#e6d58b;
+}
+:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"],[data-color-theme="figma-neon-noir"],[data-color-theme="figma-cobalto"],[data-color-theme="figma-joias"],[data-color-theme="figma-luar"],[data-color-theme="figma-tropical"]) {
   color-scheme:dark;
   --danger:#ff989b;
 }
-:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"]) .desktop-home:is([data-background="forest"],[data-background="sand"]) .desktop-main :is(h1,h2) { color:#192722; }
+:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"],[data-color-theme="figma-neon-noir"],[data-color-theme="figma-cobalto"],[data-color-theme="figma-joias"],[data-color-theme="figma-luar"],[data-color-theme="figma-tropical"]) .desktop-home:is([data-background="forest"],[data-background="sand"]) .desktop-main :is(h1,h2) { color:#192722; }
 .interface-theme-gallery { display:grid; gap:1rem; }
 .interface-theme-gallery fieldset { min-width:0; margin:0; padding:.6rem; border:1px solid var(--border); border-radius:.55rem; }
 .interface-theme-gallery legend { font-weight:650; }

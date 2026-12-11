@@ -109,7 +109,15 @@ final class DesktopSettings
         'default','mercado-livre','shopee','amazon','nubank','itau','ifood','magalu','whatsapp',
         'youtube','spotify','discord','bradesco','banco-do-brasil','globo','whatsapp-escuro','spotify-escuro',
         'facebook','windows-mce','youtube-escuro','flamengo','palmeiras','corinthians','sao-paulo',
+        'atletico-mg', 'botafogo', 'cruzeiro', 'fluminense',
+        'gremio', 'internacional', 'santos', 'vasco',
+        'boca-juniors', 'barcelona', 'dortmund', 'real-madrid',
         'figma-lavanda','figma-lago','figma-oliveiras','figma-melancia',
+        'figma-trufa', 'figma-tinta', 'figma-deserto', 'figma-cacto',
+        'figma-cerejeira', 'figma-limao', 'figma-manga', 'figma-chiclete',
+        'figma-reacao', 'figma-selva-neon', 'figma-arte-pop', 'figma-neon-noir',
+        'figma-cobalto', 'figma-joias', 'figma-luxo', 'figma-loft',
+        'figma-luar', 'figma-menta', 'figma-mare', 'figma-tropical',
     ];
 
     public function appearance(int $user): array
