@@ -56,52 +56,120 @@ function createMusicVisualizer(audio, control) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   const bands = 30;
   const levels = [0, 0];
+  const modes = ['VU digital estéreo', 'Espectro estéreo', 'VU analógico estéreo'];
+  const leds = [
+    {limit:0.30, color:'#329fff'},
+    {limit:0.68, color:'#50e46c'},
+    {limit:0.87, color:'#ffdc50'},
+    {limit:1, color:'#ff5355'}
+  ];
   let context, channels;
-  let frame = 0, visible = true, spectrum = false;
+  let frame = 0, visible = true, mode = 0;
+
+  function levelOf(channel) {
+    // Byte PCM is centered on 128. RMS over the analyser window gives dBFS.
+    channel.analyser.getByteTimeDomainData(channel.samples);
+    let energy = 0;
+    for (const value of channel.samples) {
+      const sample = (value - 128) / 128;
+      energy += sample * sample;
+    }
+    const db = 10 * Math.log10(energy / channel.samples.length);
+    return Math.max(0, Math.min(1, (db + 54) / 54));
+  }
+
+  function drawAnalog(index, level, width, height) {
+    const x = index * width / 2 + 2;
+    const faceWidth = width / 2 - 4;
+    const center = x + faceWidth / 2;
+    const base = height - 16;
+    const radius = Math.min(faceWidth * 0.47, height * 0.78);
+    const dial = paint.createRadialGradient(center, height * 0.5, 5, center, height * 0.55, faceWidth * 0.68);
+    dial.addColorStop(0, '#fff0b7');
+    dial.addColorStop(0.65, '#efc870');
+    dial.addColorStop(1, '#9a632d');
+    paint.fillStyle = '#452d22';
+    paint.fillRect(x, 2, faceWidth, height - 4);
+    paint.fillStyle = dial;
+    paint.fillRect(x + 4, 6, faceWidth - 8, height - 12);
+    const angleAt = position => -2.48 + position * 1.82;
+    function line(angle, inner, outer, color, weight) {
+      paint.beginPath();
+      paint.strokeStyle = color;
+      paint.lineWidth = weight;
+      paint.moveTo(center + Math.cos(angle) * inner, base + Math.sin(angle) * inner);
+      paint.lineTo(center + Math.cos(angle) * outer, base + Math.sin(angle) * outer);
+      paint.stroke();
+    }
+    paint.textAlign = 'center';
+    paint.font = '10px system-ui';
+    const scale = {0:'−54', 3:'−36', 6:'−18', 8:'−6', 9:'0'};
+    for (let tick = 0; tick <= 9; tick++) {
+      const angle = angleAt(tick / 9);
+      const major = Object.hasOwn(scale, tick);
+      const color = tick >= 8 ? '#a62b20' : '#4f301e';
+      line(angle, radius - (major ? 8 : 5), radius, color, major ? 1.6 : 1);
+      if (major) {
+        paint.fillStyle = color;
+        paint.fillText(scale[tick], center + Math.cos(angle) * (radius - 18), base + Math.sin(angle) * (radius - 18));
+      }
+    }
+    paint.fillStyle = '#54351f';
+    paint.font = 'bold 12px system-ui';
+    paint.fillText(index === 0 ? 'VU L' : 'VU R', center, base - 12);
+    line(angleAt(level), 0, radius - 3, '#952326', 2);
+    paint.fillStyle = '#3b291e';
+    paint.beginPath();
+    paint.arc(center, base, 4, 0, Math.PI * 2);
+    paint.fill();
+    paint.textAlign = 'start';
+  }
 
   function draw() {
-    if (!paint) return;
     const {width, height} = canvas;
-    paint.clearRect(0, 0, width, height);
     const active = channels && context?.state === 'running' && !audio.paused && !audio.ended;
-    const colors = getComputedStyle(control);
-    const ink = colors.color;
-    const track = colors.getPropertyValue('--music-meter-track').trim();
-    const accent = colors.getPropertyValue('--music-meter-accent').trim();
+    paint.clearRect(0, 0, width, height);
+    if (mode !== 2) {
+      paint.fillStyle = '#111722';
+      paint.fillRect(0, 0, width, height);
+    }
     for (let index = 0; index < 2; index++) {
-      const y = index * height / 2;
       const channel = channels?.[index];
-      paint.fillStyle = ink;
-      paint.font = '600 16px system-ui';
-      paint.fillText(index === 0 ? 'L' : 'R', 2, y + 26);
-      const span = width - 24;
-      if (spectrum) {
+      if (mode !== 1) {
+        const level = active ? levelOf(channel) : 0;
+        const speed = mode === 2 ? (level > levels[index] ? 0.28 : 0.12) : (level > levels[index] ? 0.8 : 0.18);
+        levels[index] = active ? levels[index] + (level - levels[index]) * speed : 0;
+      }
+      if (mode === 2) {
+        drawAnalog(index, levels[index], width, height);
+        continue;
+      }
+      const row = height / 2;
+      const y = index * row;
+      const bar = (width - 25) / bands;
+      paint.fillStyle = '#e1e9f8';
+      paint.font = '600 14px system-ui';
+      paint.fillText(index === 0 ? 'L' : 'R', 6, y + row / 2 + 5);
+      if (mode === 1) {
         if (active) channel.analyser.getByteFrequencyData(channel.frequency);
-        const bar = span / bands;
+        const step = (row - 8) / 12;
         for (let band = 0; band < bands; band++) {
           let peak = 0;
           if (active) {
             const [start, end] = channel.bounds[band];
             for (let bin = start; bin < end; bin++) peak = Math.max(peak, channel.frequency[bin]);
           }
-          const size = Math.max(2, peak / 255 * 32);
-          paint.fillStyle = peak ? ink : track;
-          paint.fillRect(23 + band * bar, y + 38 - size, bar - 2, size);
+          const lit = Math.round(peak / 255 * 12);
+          for (let segment = 0; segment < 12; segment++) {
+            paint.fillStyle = segment < lit ? leds.find(led => (segment + 1) / 12 <= led.limit).color : '#263145';
+            paint.fillRect(23 + band * bar, y + row - 4 - (segment + 1) * step, bar - 2, step - 1.1);
+          }
         }
       } else {
-        let level = 0;
-        if (active) {
-          channel.analyser.getFloatTimeDomainData(channel.samples);
-          let energy = 0;
-          for (const sample of channel.samples) energy += sample * sample;
-          const db = 10 * Math.log10(energy / channel.samples.length);
-          level = Math.max(0, Math.min(1, (db + 60) / 60));
-        }
-        levels[index] = active ? Math.max(level, levels[index] * 0.86) : 0;
-        const bar = span / bands;
+        const lit = Math.round(levels[index] * bands);
         for (let band = 0; band < bands; band++) {
-          paint.fillStyle = levels[index] * bands >= band + 1 ? (band >= 25 ? accent : ink) : track;
-          paint.fillRect(23 + band * bar, y + 13, bar - 2, 17);
+          paint.fillStyle = band < lit ? leds.find(led => (band + 1) / bands <= led.limit).color : '#263145';
+          paint.fillRect(23 + band * bar, y + (row - 18) / 2, bar - 2, 18);
         }
       }
     }
@@ -110,13 +178,18 @@ function createMusicVisualizer(audio, control) {
 
   function refresh() {
     cancelAnimationFrame(frame);
-    if (visible) draw();
+    if (visible && paint) draw();
+  }
+
+  function updateModeLabel() {
+    label.textContent = modes[mode];
+    control.setAttribute('aria-label', modes[mode] + '. Alternar para ' + modes[(mode + 1) % modes.length]);
   }
 
   function toggleMode() {
-    spectrum = !spectrum;
-    label.textContent = spectrum ? 'Espectro estéreo' : 'VU estéreo';
-    control.setAttribute('aria-label', label.textContent + '. Alternar para ' + (spectrum ? 'VU' : 'espectro'));
+    if (control.disabled) return;
+    mode = (mode + 1) % modes.length;
+    updateModeLabel();
     refresh();
   }
 
@@ -127,7 +200,7 @@ function createMusicVisualizer(audio, control) {
     label.textContent = 'Visualizador indisponível';
     return {prepare() {}, refresh() {}, setVisible() {}, close() {}};
   }
-  control.setAttribute('aria-label', 'VU estéreo. Alternar para espectro');
+  updateModeLabel();
   refresh();
 
   return {
@@ -146,7 +219,7 @@ function createMusicVisualizer(audio, control) {
             analyser.fftSize = 2048;
             splitter.connect(analyser, index);
             const frequency = new Uint8Array(analyser.frequencyBinCount);
-            const samples = new Float32Array(analyser.fftSize);
+            const samples = new Uint8Array(analyser.fftSize);
             const binFor = band => Math.floor(45 * (Math.min(16000, context.sampleRate / 2) / 45) ** (band / bands)
               * analyser.fftSize / context.sampleRate);
             const bounds = Array.from({length:bands}, (_, band) => {
@@ -209,8 +282,8 @@ function openMusic() {
             <button type="button" class="btn primary music-playlist-play" data-playlist-play aria-label="Reproduzir playlist" title="Reproduzir playlist" disabled>▶</button>
           </div><p data-count></p>
         </div>
-        <button type="button" class="music-meter" data-meter title="Clique duas vezes para alternar entre VU e espectro">
-          <span data-meter-mode>VU estéreo</span><canvas width="336" height="84" aria-hidden="true"></canvas>
+        <button type="button" class="music-meter" data-meter title="Clique duas vezes para alternar entre VU digital, espectro e VU analógico">
+          <span data-meter-mode>VU digital estéreo</span><canvas width="336" height="108" aria-hidden="true"></canvas>
         </button>
       </header>
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>

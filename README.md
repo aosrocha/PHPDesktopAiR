@@ -923,7 +923,8 @@ da pasta selecionada e de toda a sua árvore. Cada subpasta é também uma
 playlist que inclui suas próprias descendentes. Use **Atualizar biblioteca**
 depois de adicionar ou mover arquivos no Gerenciador de Arquivos. O ícone
 ▶ ao lado do título inicia a playlist. Clique duas vezes no visualizador
-para alternar entre o VU e o espectro estéreo. Pelo teclado, use Enter ou Espaço.
+para alternar entre VU digital, espectro e VU analógico, todos estéreo. Pelo
+teclado, use Enter ou Espaço.
 Use o botão de repetição para alternar entre desativada, playlist e faixa,
 e o botão de reprodução aleatória para embaralhar a fila. Para exibir uma
 capa, salve um arquivo `cover.png` na própria pasta da playlist.
