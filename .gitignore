@@ -30,3 +30,6 @@
 /config/installation.local.php
 
 /config/music.local.php
+
+/config/video-library.local.php
+/config/*.anidb.lock

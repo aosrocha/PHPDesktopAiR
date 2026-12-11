@@ -37,6 +37,8 @@ require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/AppLibraryFolders.php';
 require_once dirname(__DIR__) . '/src/MusicLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCollection.php';
+require_once dirname(__DIR__) . '/src/VideoLibrary.php';
+require_once dirname(__DIR__) . '/src/VideoMetadata.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -243,6 +245,102 @@ try {
     }
     if ($publicShare) $fm->useApplication('media');
     switch ($action) {
+        case 'videoSettings': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                $data = adminJson();
+                if (!is_array($data['folders'] ?? null)) throw new FileManagerException('Informe as pastas da Central de Vídeos.',400);
+                $fm->selectLibraryFolders('video-library');
+                $folders = [];
+                foreach (VideoLibrary::KINDS as $kind=>$label) {
+                    $folders[$kind] = AppLibraryFolders::setting($fm, $userId, $data['folders'][$kind] ?? '');
+                }
+                $configured = array_filter(array_map([AppLibraryFolders::class,'comparable'], $folders));
+                if (count($configured) !== count(array_unique($configured))) {
+                    throw new FileManagerException('Escolha uma pasta diferente para cada biblioteca.',400);
+                }
+                $desktop->saveVideoFolders($folders);
+            }
+            echo json_encode(['ok'=>true,'folders'=>$desktop->videoFolders()],JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'videoFolders': {
+            needAdmin();
+            $fm->selectLibraryFolders('video-library');
+            echo json_encode(['ok'=>true] + AppLibraryFolders::folders($fm,$userId,(string)($_GET['path'] ?? '')),
+                JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'videoHome': {
+            $folders = $desktopAccess->videoFolders();
+            $categories = [];
+            foreach (VideoLibrary::KINDS as $kind=>$label) {
+                $available = false;
+                $cover = false;
+                if ($folders[$kind] !== '') {
+                    try {
+                        [, $root] = VideoLibrary::item($fm,$userId,$folders[$kind],'');
+                        $available = is_dir($root);
+                        $cover = $available && VideoLibrary::artwork($root) !== null;
+                    } catch (FileManagerException) {
+                        // A user may have access to only some of the configured libraries.
+                    }
+                }
+                $categories[] = compact('kind','label','available','cover');
+            }
+            echo json_encode(['ok'=>true,'categories'=>$categories],JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'videoCatalog':
+        case 'videoArtwork':
+        case 'videoStream':
+        case 'videoMetadataSave':
+        case 'videoMetadataLookup': {
+            $write = in_array($action,['videoMetadataSave','videoMetadataLookup'],true);
+            $data = $write ? jsonPost() : $_GET;
+            $kind = VideoLibrary::kind($data['kind'] ?? null);
+            if (!is_string($data['path'] ?? null)) throw new FileManagerException('Informe um caminho de vídeo válido.',400);
+            $relative = $data['path'];
+            $folders = $desktopAccess->videoFolders();
+            [$location,$file,$vpath] = VideoLibrary::item($fm,$userId,$folders[$kind],$relative);
+            $administrator = Auth::isAdmin();
+            if ($write && $location->isReadOnly() && !$administrator) {
+                throw new FileManagerException('O local é somente leitura.',403);
+            }
+            session_write_close();
+            if ($action === 'videoCatalog') {
+                if (!is_dir($file)) throw new FileManagerException('Pasta indisponível.',404);
+                $result = (new VideoLibrary(Database::connect($DB)))->listing($kind,$location,$file,$vpath,$relative);
+                if ($administrator && $location->isReadOnly()) {
+                    foreach ($result['items'] as &$item) $item['canEdit'] = true;
+                    unset($item);
+                }
+                echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            } elseif ($action === 'videoArtwork') {
+                $art = VideoLibrary::artwork($file);
+                if ($art === null) http_response_code(204);
+                else $fm->streamPreview($art[0],$art[1],basename($art[0]),($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD',null);
+            } elseif ($action === 'videoStream') {
+                if (!is_file($file)) throw new FileManagerException('Selecione um vídeo.',404);
+                [$real,$mime,$name] = $fm->previewFile($vpath,$userId);
+                if (!str_starts_with($mime, 'video/') || $real !== $file) {
+                    throw new FileManagerException('Formato de vídeo indisponível.',415);
+                }
+                $fm->streamPreview($real,$mime,$name,($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD',$_SERVER['HTTP_RANGE'] ?? null);
+            } else {
+                if ($relative === '') throw new FileManagerException('Escolha um item do catálogo.',400);
+                $db = Database::connect($DB);
+                $details = $action === 'videoMetadataSave' ? (new VideoLibrary($db))->save($kind,$vpath,$data)
+                    : VideoMetadata::lookup($kind,$data,$db,$DB . '.anidb.lock');
+                echo json_encode(['ok'=>true,'details'=>$details],JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+            break;
+        }
+
         case 'musicSettings': {
             needAdmin();
             $desktop = new DesktopSettings(Database::connect($DB));

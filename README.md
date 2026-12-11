@@ -953,6 +953,38 @@ o player prioriza um arquivo UTF-8 `.lrc` ao lado da faixa, com o mesmo nome
 base (por exemplo, `Faixa.mp3` e `Faixa.lrc`). A linha ativa acompanha a
 reprodução. Sem esse arquivo, o app usa a letra embutida no MP3, quando houver.
 
+## Central de Vídeos
+
+Em **Painel de Controle → Grupos**, permita o app **Central de Vídeos** e
+os locais no mesmo grupo. Se o local usar uma classificação, inclua
+**Central de Vídeos** e permita as extensões dos vídeos. Em **Configuração
+de aplicativos → Opções da Central de Vídeos**, escolha uma pasta distinta
+para cada biblioteca. Só as bibliotecas autorizadas na conta podem ser abertas.
+
+| Biblioteca | Organização de exemplo |
+| --- | --- |
+| Filmes | `Filmes/Filme (2024).mp4` ou `Filmes/Filme (2024)/Filme.mp4` |
+| Séries | `Séries/Nome da Série/Temporada 01/Episódio 01.mp4` |
+| Animes | `Animes/Nome do Anime/Temporada 01/Episódio 01.mp4` |
+| Clipes | `Clipes/Artista/Nome do Clipe.mp4` |
+
+O catálogo relê a pasta ao abrir, navegar ou clicar em **Atualizar biblioteca**.
+Use `cover.png`, `cover.jpg`, `cover.webp` ou `poster.jpg` dentro de cada
+biblioteca, filme, série ou temporada; um vídeo avulso pode usar imagem
+com o mesmo nome base, como `Filme.mp4` e `Filme.jpg`. As capas locais têm
+prioridade sobre as importadas. **Editar informações** salva metadados no
+banco, preservando os arquivos originais. Clipes têm avanço automático,
+anterior, próximo e reprodução aleatória.
+
+Para importar, copie `config/video-library.example.php` para
+`config/video-library.local.php`. Em `omdb_key`, informe sua chave do OMDb
+e pesquise por título ou ID IMDb. Para AniDB, cadastre um cliente próprio,
+informe o nome e a versão no arquivo e pesquise pelo número AniDB.
+A consulta AniDB usa o endpoint HTTP na porta 9001 com cache de sete dias.
+A configuração de certificados CA do cURL pode ser indicada em `ca_file`.
+O servidor entrega os vídeos com suporte a intervalos. Use MP4 com H.264/AAC
+ou WebM para maior compatibilidade; a reprodução depende dos codecs do navegador.
+
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema

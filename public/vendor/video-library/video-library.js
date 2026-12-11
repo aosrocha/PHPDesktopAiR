@@ -1,0 +1,383 @@
+'use strict';
+
+const videoKinds = {
+  movies:{name:'Filmes', symbol:'🎬', intro:'Cinema em casa', placeholder:'Filme (ano).mp4'},
+  series:{name:'Séries', symbol:'▤', intro:'Séries, temporadas e episódios', placeholder:'Série / Temporada 01 / Episódio 01.mp4'},
+  anime:{name:'Animes', symbol:'✦', intro:'Animação e temporadas', placeholder:'Anime / Temporada 01 / Episódio 01.mp4'},
+  clips:{name:'Clipes', symbol:'♫', intro:'Vídeos musicais', placeholder:'Artista / Clipe.mp4'}
+};
+
+function videoButton(label, callback, primary = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = primary ? 'btn primary' : 'btn';
+  button.textContent = label;
+  button.onclick = callback;
+  return button;
+}
+
+function videoUrl(action, kind, path) {
+  return API + '?' + new URLSearchParams({action,kind,path});
+}
+
+async function renderVideoSettings(host) {
+  host.textContent = 'Carregando pastas…';
+  let folders;
+  try { ({folders} = await api('videoSettings')); }
+  catch (error) { host.textContent = error.message; return; }
+  if (!host.isConnected) return;
+  host.className = 'admin-card admin-group-editor';
+  host.innerHTML = `<form class="karaoke-admin-form">
+    <p>Escolha uma pasta por biblioteca. Em Grupos, permita o local e a Central de Vídeos no mesmo grupo.</p>
+    <div class="karaoke-folders" data-video-folders></div>
+    <div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button></div>
+  </form>`;
+  const form = host.querySelector('form'), save = form.querySelector('[type=submit]');
+  for (const [kind, info] of Object.entries(videoKinds)) {
+    const field = document.createElement('fieldset');
+    const label = document.createElement('legend');
+    label.textContent = info.name;
+    field.append(label);
+    form.querySelector('[data-video-folders]').append(field);
+    bindLibraryFolderPicker(field, 'videoFolders', 'Central de Vídeos', () => folders[kind], path => { folders[kind] = path; });
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    try {
+      await api('videoSettings', {method:'POST', data:{folders}});
+      toast('Pastas da Central de Vídeos salvas.');
+      fileWindows.get('app:video-library')?.reload();
+    } catch (error) { toast(error.message, true); }
+    finally { save.disabled = false; }
+  };
+}
+
+function videoArtwork(kind, item) {
+  const cover = document.createElement('span');
+  cover.className = 'video-art';
+  cover.setAttribute('aria-hidden','true');
+  const fallback = document.createElement('span');
+  fallback.textContent = videoKinds[kind].symbol;
+  cover.append(fallback);
+  const url = item.cover ? videoUrl('videoArtwork',kind,item.path) : item.details?.poster;
+  if (url) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => image.remove();
+    image.src = url;
+    cover.append(image);
+  }
+  return cover;
+}
+
+function bindVideoMetadata(dialog, selected, onSave) {
+  const form = dialog.querySelector('form');
+  const status = dialog.querySelector('[role=status]');
+  const save = form.querySelector('[type=submit]');
+  let current = null;
+  const fields = ['title','year','genre','plot','artist','imdb','anidb','poster'];
+  const apply = details => {
+    for (const key of fields) if (key in details) form.elements[key].value = details[key];
+  };
+
+  form.querySelector('[data-import]').onclick = async event => {
+    const button = event.currentTarget;
+    const target = current;
+    const {kind,item} = target;
+    const provider = form.elements.provider.value;
+    const query = form.elements.query.value.trim();
+    if (!query) { status.textContent = 'Digite um título ou identificador.'; return; }
+    button.disabled = true;
+    save.disabled = true;
+    status.textContent = 'Consultando…';
+    try {
+      const {details} = await api('videoMetadataLookup', {method:'POST', data:{kind,path:item.path,provider,query,
+        season:form.elements.season.value,episode:form.elements.episode.value}});
+      if (!dialog.open || current !== target) return;
+      apply(details);
+      status.textContent = 'Confira os dados e clique em Salvar.';
+    } catch (error) {
+      if (dialog.open && current === target) status.textContent = error.message;
+    } finally {
+      if (current === target) { button.disabled = false; save.disabled = false; }
+    }
+  };
+  form.elements.provider.onchange = () => {
+    form.elements.query.value = form.elements.provider.value === 'anidb' ? form.elements.anidb.value || ''
+      : form.elements.imdb.value || form.elements.title.value;
+    form.querySelector('[data-episode-lookup]').hidden = current.kind === 'movies' || form.elements.provider.value !== 'imdb';
+    form.elements.query.placeholder = form.elements.provider.value === 'anidb' ? 'Número AniDB' : 'Título ou ID IMDb';
+  };
+  form.querySelector('[data-cancel]').onclick = () => dialog.close();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled || !current) return;
+    const target = current;
+    const {kind,item} = target;
+    const data = {kind,path:item.path};
+    for (const field of fields) data[field] = form.elements[field].value;
+    save.disabled = true;
+    try {
+      const {details} = await api('videoMetadataSave', {method:'POST', data});
+      if (!dialog.open || current !== target || selected() !== kind) return;
+      item.details = details;
+      dialog.close();
+      onSave();
+    } catch (error) { if (dialog.open && current === target) status.textContent = error.message; }
+    finally { if (current === target) save.disabled = false; }
+  };
+  return (kind,item) => {
+    current = {kind,item};
+    form.reset();
+    save.disabled = false;
+    form.querySelector('[data-import]').disabled = false;
+    dialog.querySelector('h2').textContent = 'Informações · ' + item.name;
+    form.querySelector('[data-lookup]').hidden = kind === 'clips';
+    form.querySelector('[data-anidb-field]').hidden = kind !== 'anime';
+    form.elements.provider.querySelector('[value=anidb]').hidden = kind !== 'anime';
+    status.textContent = '';
+    apply({title:item.name,...item.details});
+    form.elements.provider.onchange();
+    if (kind === 'series' || kind === 'anime') {
+      const season = item.path.match(/(?:temporada|season)[ ._-]*(\d{1,4})/i);
+      const episode = item.path.match(/(?:episódio|episodio|episode)[ ._-]*(\d{1,4})/i);
+      if (season) {
+        form.elements.season.value = season[1];
+        form.elements.query.value = item.path.split('/')[0];
+      }
+      if (episode) form.elements.episode.value = episode[1];
+    }
+    dialog.showModal();
+  };
+}
+
+function openVideoLibrary() {
+  const key = 'app:video-library';
+  if (!appAvailable('video-library')) return;
+  if (fileWindows.has(key)) { showFileWindow(fileWindows.get(key)); return; }
+  const panel = document.createElement('section');
+  panel.hidden = true;
+  panel.className = 'office-document native-app video-library';
+  panel.setAttribute('role','dialog');
+  panel.setAttribute('aria-label','Central de Vídeos');
+  panel.innerHTML = `
+    <header class="office-titlebar">
+      <span class="office-brand"><span aria-hidden="true">▶</span><strong>Central de Vídeos</strong></span><span class="office-filename"></span>
+      <button class="btn office-window-button" type="button" data-window-minimize aria-label="Minimizar">−</button>
+      <button class="btn office-window-button office-expand" type="button" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
+      <button class="btn office-window-button office-close" type="button" data-window-close aria-label="Fechar">×</button>
+    </header>
+    <main class="video-library-main">
+      <div class="video-home" data-home></div>
+      <section class="video-browser" data-browser hidden>
+        <div class="video-bar"><nav aria-label="Local atual" data-route></nav><button type="button" class="btn" data-refresh>Atualizar biblioteca</button></div>
+        <h2 data-title></h2>
+        <label class="video-search">Buscar nesta pasta <input type="search" data-search></label>
+        <p role="status" data-status></p>
+        <div class="video-items" data-items></div>
+      </section>
+    </main>
+    <dialog class="video-dialog video-player" aria-labelledby="video-track-title">
+      <header><h2 id="video-track-title"></h2><button type="button" class="btn" data-close-player>Voltar</button></header>
+      <video controls playsinline preload="metadata"></video>
+      <p data-player-message role="status"></p>
+      <div class="video-transport">
+        <button type="button" class="btn" data-prev-video>Anterior</button>
+        <button type="button" class="btn" data-next-video>Próximo</button>
+        <button type="button" class="btn" data-random-video aria-pressed="false">Aleatório</button>
+      </div>
+    </dialog>
+    <dialog class="video-dialog video-edit" aria-labelledby="video-edit-title">
+      <h2 id="video-edit-title"></h2>
+      <form>
+        <div class="video-meta-grid">
+          <label>Título<input name="title" maxlength="240"></label>
+          <label>Ano<input name="year" maxlength="48"></label>
+          <label>Gênero<input name="genre" maxlength="240"></label>
+          <label>Artista<input name="artist" maxlength="240"></label>
+          <label>ID IMDb<input name="imdb" maxlength="20" placeholder="tt…"></label>
+          <label data-anidb-field>ID AniDB<input name="anidb" maxlength="10"></label>
+          <label>URL da capa importada<input name="poster" type="url" maxlength="2048"></label>
+        </div>
+        <label>Sinopse<textarea name="plot" rows="4" maxlength="6000"></textarea></label>
+        <fieldset data-lookup>
+          <legend>Importar metadados</legend>
+          <select name="provider" aria-label="Fonte"><option value="imdb">IMDb via OMDb</option><option value="anidb">AniDB</option></select>
+          <input name="query" aria-label="Título ou identificador" maxlength="240">
+          <div class="video-meta-grid" data-episode-lookup>
+            <label>Temporada (opcional)<input name="season" inputmode="numeric" maxlength="4"></label>
+            <label>Episódio (opcional)<input name="episode" inputmode="numeric" maxlength="4"></label>
+          </div>
+          <button type="button" class="btn" data-import>Buscar dados</button>
+        </fieldset>
+        <p role="status"></p>
+        <div class="video-transport"><button type="button" class="btn" data-cancel>Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
+      </form>
+    </dialog>`;
+
+  const find = selector => panel.querySelector(selector);
+  const home = find('[data-home]'), browser = find('[data-browser]'), results = find('[data-items]');
+  const search = find('[data-search]'), status = find('[data-status]');
+  const dialog = find('.video-player'), media = dialog.querySelector('video');
+  const editor = find('.video-edit');
+  const next = find('[data-next-video]'), prev = find('[data-prev-video]'), random = find('[data-random-video]');
+  let kind = '', path = '', items = [], current = -1, queue = [], clipOrder = [], request = 0, closed = false, shuffle = false, lastFocus;
+  let breadcrumbs = [];
+  const edit = bindVideoMetadata(editor, () => kind, renderItems);
+
+  function showVideo(index) {
+    const item = queue[index];
+    if (!item) return;
+    current = index;
+    find('#video-track-title').textContent = item.details?.title || item.name;
+    find('[data-player-message]').textContent = '';
+    media.src = videoUrl('videoStream',kind,item.path);
+    prev.disabled = index === 0;
+    next.disabled = index >= queue.length - 1;
+    random.hidden = kind !== 'clips';
+    if (!dialog.open) {
+      lastFocus = document.activeElement;
+      dialog.showModal();
+    }
+    media.play().catch(() => {});
+  }
+  function stopVideo() {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+    if (dialog.open) dialog.close();
+  }
+  find('[data-close-player]').onclick = stopVideo;
+  dialog.onclose = () => {
+    if (media.hasAttribute('src')) stopVideo();
+    if (lastFocus?.isConnected) lastFocus.focus();
+  };
+  media.onerror = () => {
+    if (media.hasAttribute('src')) find('[data-player-message]').textContent = 'O navegador não conseguiu reproduzir o formato ou codec deste vídeo.';
+  };
+  media.onended = () => { if (kind === 'clips') showVideo(current + 1); };
+  prev.onclick = () => showVideo(current - 1);
+  next.onclick = () => showVideo(current + 1);
+  random.onclick = () => {
+    shuffle = !shuffle;
+    random.setAttribute('aria-pressed',String(shuffle));
+    if (shuffle) queue = queue.slice(0,current + 1).concat(shuffleMusicTracks(queue.slice(current + 1)));
+    else {
+      const currentPath = queue[current]?.path;
+      queue = clipOrder.slice();
+      current = queue.findIndex(item => item.path === currentPath);
+    }
+    next.disabled = current >= queue.length - 1;
+    prev.disabled = current <= 0;
+  };
+
+  function renderItems() {
+    const query = search.value.trim().toLocaleLowerCase('pt-BR');
+    const matches = items.filter(item => [item.name,item.details?.title,item.details?.genre,item.details?.artist]
+      .some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
+    const fragment = document.createDocumentFragment();
+    for (const item of matches) {
+      const card = document.createElement('article');
+      card.className = 'video-card';
+      if (kind === 'movies' || (kind !== 'clips' && item.folder)) card.dataset.dvd = '';
+      const title = document.createElement('strong');
+      title.textContent = item.details?.title || item.name;
+      const hint = document.createElement('small');
+      hint.textContent = [item.details?.year,item.details?.genre,item.details?.artist].filter(Boolean).join(' · ');
+      const open = videoButton('', () => {
+        if (item.folder) {
+          navigate(kind,item.path,[...breadcrumbs,{path:item.path,title:title.textContent}]);
+        } else {
+          clipOrder = matches.filter(entry => !entry.folder);
+          queue = clipOrder.slice();
+          if (kind === 'clips' && shuffle) queue = [item,...shuffleMusicTracks(queue.filter(entry => entry !== item))];
+          showVideo(queue.indexOf(item));
+        }
+      });
+      open.classList.add('video-card-open');
+      open.append(videoArtwork(kind,item),title,hint);
+      card.append(open);
+      if (item.details?.plot) {
+        const about = document.createElement('details'), summary = document.createElement('summary'), plot = document.createElement('p');
+        summary.textContent = 'Sinopse';
+        plot.textContent = item.details.plot;
+        about.append(summary,plot);
+        card.append(about);
+      }
+      if (item.canEdit) card.append(videoButton('Editar informações',() => edit(kind,item)));
+      fragment.append(card);
+    }
+    results.replaceChildren(fragment);
+    if (!matches.length && items.length) status.textContent = 'Nenhum resultado para a busca.';
+    else status.textContent = status.dataset.feedback || '';
+  }
+
+  async function navigate(target, directory = '', route = [], keepSearch = false) {
+    const version = ++request;
+    kind = target;
+    path = directory;
+    breadcrumbs = route;
+    home.hidden = true;
+    browser.hidden = false;
+    browser.dataset.videoKind = kind;
+    if (!keepSearch) search.value = '';
+    find('[data-title]').textContent = route.at(-1)?.title || videoKinds[kind].name;
+    find('[data-route]').replaceChildren(videoButton('Bibliotecas',loadHome),
+      videoButton(videoKinds[kind].name,() => navigate(kind)),
+      ...route.slice(0,-1).map((parent,index) => videoButton(parent.title,() => navigate(kind,parent.path,route.slice(0,index+1)))));
+    results.replaceChildren();
+    items = [];
+    status.dataset.feedback = 'Carregando…';
+    status.textContent = status.dataset.feedback;
+    try {
+      const data = await fetchJson('?' + new URLSearchParams({action:'videoCatalog',kind:target,path:directory}));
+      if (closed || version !== request) return;
+      items = data.items;
+      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder : '';
+      renderItems();
+    } catch (error) {
+      if (!closed && version === request) status.textContent = error.message;
+    }
+  }
+
+  async function loadHome() {
+    const version = ++request;
+    kind = '';
+    browser.hidden = true;
+    home.hidden = false;
+    home.textContent = 'Carregando bibliotecas…';
+    try {
+      const {categories} = await api('videoHome');
+      if (closed || version !== request) return;
+      home.replaceChildren(...categories.map(entry => {
+        const info = videoKinds[entry.kind];
+        const button = videoButton('',() => navigate(entry.kind));
+        button.dataset.videoKind = entry.kind;
+        button.classList.add('video-category');
+        button.disabled = !entry.available;
+        const title = document.createElement('strong'), description = document.createElement('span');
+        title.textContent = info.name;
+        description.textContent = entry.available ? info.intro : 'Pasta indisponível para esta conta';
+        button.append(videoArtwork(entry.kind,{path:'',cover:entry.cover}),title,description);
+        return button;
+      }));
+    } catch (error) { if (!closed && version === request) home.textContent = error.message; }
+  }
+
+  search.oninput = renderItems;
+  find('[data-refresh]').onclick = () => navigate(kind,path,breadcrumbs,true);
+  const state = registerFileWindow(key,{name:'Central de Vídeos'},panel);
+  state.reload = loadHome;
+  state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
+  state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true); else loadHome(); };
+  state.onClose = () => { closed = true; stopVideo(); if (editor.open) editor.close(); };
+  loadHome();
+}
+
+document.querySelector('[data-open-video-library]').onclick = () => {
+  try { openVideoLibrary(); } catch (error) { toast(error.message,true); }
+};

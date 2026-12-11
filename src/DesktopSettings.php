@@ -13,6 +13,7 @@ final class DesktopSettings
         'calculator' => 'Calculadora',
         'karaoke' => 'Karaokê',
         'music' => 'Música',
+        'video-library' => 'Central de Vídeos',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
@@ -26,6 +27,7 @@ final class DesktopSettings
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
         'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics','musicTrackArtwork'],
+        'video-library' => ['videoHome','videoCatalog','videoArtwork','videoStream','videoMetadataSave','videoMetadataLookup'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -111,6 +113,16 @@ final class DesktopSettings
     public function saveMusicCollection(int $user, array $collection): void
     {
         $this->save($user, 'music-collection', $collection);
+    }
+
+    public function videoFolders(): array
+    {
+        return $this->load(0, 'video-folders') + array_fill_keys(array_keys(VideoLibrary::KINDS), '');
+    }
+
+    public function saveVideoFolders(array $folders): void
+    {
+        $this->save(0, 'video-folders', $folders);
     }
 
     public function legacyBlocked(int $user): array
