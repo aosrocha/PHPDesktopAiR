@@ -8,11 +8,11 @@ async function renderGamesSettings(host) {
   if (!host.isConnected) return;
   host.className = 'admin-card admin-group-editor';
   host.innerHTML = `<form class="karaoke-admin-form">
-    <p>Escolha a pasta que contém as subpastas dos consoles. Em Grupos, permita o aplicativo Jogos e Emuladores e o local no mesmo grupo.</p>
+    <p>Escolha a pasta que contém as subpastas dos consoles. Em Grupos, permita o aplicativo Emuladores e o local no mesmo grupo.</p>
     <div class="karaoke-folders"><fieldset><legend>Biblioteca de ROMs</legend></fieldset></div>
     <div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button></div>
   </form>`;
-  bindLibraryFolderPicker(host.querySelector('fieldset'), 'gamesFolders', 'Jogos e Emuladores', () => folder, value => { folder = value; });
+  bindLibraryFolderPicker(host.querySelector('fieldset'), 'gamesFolders', 'Emuladores', () => folder, value => { folder = value; });
   const form = host.querySelector('form'), save = form.querySelector('[type=submit]');
   form.onsubmit = async event => {
     event.preventDefault();
@@ -35,12 +35,12 @@ function openGames() {
   panel.className = 'office-document native-app games-window';
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Jogos e Emuladores');
+  panel.setAttribute('aria-label', 'Emuladores');
   panel.innerHTML = `<header class="office-titlebar">
-    <span class="office-brand"><span aria-hidden="true">🎮</span><strong>Jogos e Emuladores</strong></span><span class="office-filename"></span>
+    <span class="office-brand"><span aria-hidden="true">🎮</span><strong>Emuladores</strong></span><span class="office-filename"></span>
     <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
     <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
-    <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar Jogos">×</button>
+    <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar Emuladores">×</button>
   </header>
   <section class="games-library">
     <aside class="games-consoles"><h2>Consoles</h2><nav aria-label="Consoles disponíveis"></nav></aside>
@@ -67,7 +67,7 @@ function openGames() {
   const library = find('.games-library'), session = find('.games-session'), stage = find('.games-stage');
   const consoles = find('nav'), games = find('.games-list'), status = find('[data-status]'), search = find('input');
   const details = find('.games-details'), artwork = details.querySelector('img');
-  const win = registerFileWindow(key, {name:'Jogos e Emuladores'}, panel);
+  const win = registerFileWindow(key, {name:'Emuladores'}, panel);
   win.remoteHome = true;
 
   let systems = [], selected = '', request = 0, lastGame = '';
@@ -232,4 +232,52 @@ function openGames() {
 document.querySelector('[data-open-games]').onclick = () => {
   try { openGames(); }
   catch (error) { toast(error.message, true); }
+};
+
+document.querySelector('[data-open-lhasa]').onclick = () => {
+  const key = 'app:lhasa';
+  if (!appAvailable('lhasa')) return;
+  const existing = fileWindows.get(key);
+  if (existing) { showFileWindow(existing); return; }
+
+  try {
+    const name = 'Aventura do Lhasa no Nepal';
+    const panel = document.createElement('section');
+    panel.className = 'office-document native-app';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', name);
+    panel.innerHTML = `<header class="office-titlebar">
+      <span class="office-brand"><img class="app-glyph" width="24" height="24" src="vendor/games/lhasa-icon.webp" alt=""><strong>Aventura do Lhasa no Nepal</strong></span>
+      <span class="office-filename"></span>
+      <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
+      <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
+      <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button>
+    </header>
+    <iframe title="Aventura do Lhasa no Nepal" sandbox="allow-scripts" allowfullscreen></iframe>`;
+    const frame = panel.querySelector('iframe');
+    const win = registerFileWindow(key, {name}, panel);
+    win.remoteHome = true;
+    const send = message => frame.contentWindow?.postMessage(message, '*');
+    win.onHide = () => send('pfm-lhasa-pause');
+    win.onShow = () => { send('pfm-lhasa-resume'); frame.focus(); };
+    frame.onload = () => {
+      if (activeFileWindow === win) frame.focus();
+      else send('pfm-lhasa-pause');
+    };
+    function onHome(event) {
+      if (event.origin !== 'null' || event.source !== frame.contentWindow ||
+          event.data !== 'pfm-lhasa-home' || activeFileWindow !== win) return;
+      if (document.fullscreenElement && panel.contains(document.fullscreenElement)) {
+        document.exitFullscreen().catch(() => {});
+      }
+      hideFileWindow(win);
+      showDesktopGroup(null);
+    }
+    window.addEventListener('message', onHome);
+    win.onClose = () => window.removeEventListener('message', onHome);
+    frame.src = 'vendor/games/aventura-lhasa-nepal.html';
+  } catch (error) {
+    toast(error.message, true);
+  }
 };

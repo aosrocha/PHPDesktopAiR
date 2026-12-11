@@ -6,7 +6,32 @@ const core = params.get('core');
 const folder = params.get('folder');
 const firmware = params.get('firmware');
 const status = document.querySelector('#game-status');
-const runtime = new URL('../emulatorjs/data/', location.href);
+const runtimePaths = ['../emulatorjs/data/', '../emulatorjs/', '../emulatorj/data/', '../emulatorj/'];
+
+async function locateRuntime() {
+  const diagnostics = [];
+  for (const path of runtimePaths) {
+    const runtime = new URL(path, location.href);
+    try {
+      const version = await fetch(new URL('version.json', runtime), {cache:'no-cache'});
+      if (!version.ok) {
+        diagnostics.push(runtime.pathname + ' (HTTP ' + version.status + ')');
+        continue;
+      }
+      const metadata = await version.json().catch(() => null);
+      if (typeof metadata?.version !== 'string' && typeof metadata?.current_version !== 'number') {
+        diagnostics.push(runtime.pathname + ' (version.json inválido)');
+        continue;
+      }
+      const loader = await fetch(new URL('loader.js', runtime), {method:'HEAD', cache:'no-cache'});
+      if (loader.ok && !loader.headers.get('Content-Type')?.includes('text/html')) return runtime;
+      diagnostics.push(runtime.pathname + ' (loader.js indisponível)');
+    } catch {
+      diagnostics.push(runtime.pathname + ' (falha de conexão)');
+    }
+  }
+  throw new Error('EmulatorJS indisponível. Confira onde estão loader.js e version.json. Caminhos testados: ' + diagnostics.join(', '));
+}
 const notify = message => {
   if (parent !== window) parent.postMessage(message, location.origin);
   else window.close();
@@ -49,11 +74,8 @@ async function setup() {
   if (threads && !crossOriginIsolated) {
     throw new Error('Este console precisa de HTTPS e do player aberto em uma aba própria.');
   }
+  const runtime = await locateRuntime();
   const loader = new URL('loader.js', runtime);
-  const runtimeCheck = await fetch(new URL('version.json', runtime));
-  if (!runtimeCheck.ok || !(await runtimeCheck.json().catch(() => null))) {
-    throw new Error('O motor EmulatorJS não foi instalado. Consulte a seção Jogos e Emuladores do README.');
-  }
   const [rom, bios] = await Promise.all([
     loadGameFile('gamesRom', file),
     firmware ? loadGameFile('gamesBios', firmware) : undefined,

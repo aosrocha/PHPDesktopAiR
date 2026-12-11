@@ -6,7 +6,7 @@ require_once __DIR__ . '/DesktopSettings.php';
 final class LocationTypes
 {
     public const APPS = DesktopSettings::APPS + [
-        'music'=>'Música (futuro)', 'videos'=>'Vídeos (futuro)', 'series'=>'Séries (futuro)', 'games'=>'Jogos e emuladores',
+        'music'=>'Música (futuro)', 'videos'=>'Vídeos (futuro)', 'series'=>'Séries (futuro)', 'games'=>'ROMs',
     ];
     public const ICONS = ['folder','documents','photos','music','videos','projects','work','archive','movies','series','karaoke','games'];
 

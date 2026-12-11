@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Aventura do Lhasa no Nepal</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 16 / 9;
+    background: #1e293b;
+    border: 4px solid #fbbf24;
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 800;
+    font-size: clamp(14px, 2vw, 20px);
+    text-shadow: 2px 2px 0 #000;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hud-group { display: flex; gap: 18px; align-items: center; }
+  #mute-btn {
+    pointer-events: auto;
+    background: rgba(15, 23, 42, 0.75);
+    border: 2px solid #fbbf24;
+    color: #fbbf24;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    z-index: 10;
+  }
+  #overlay h1 {
+    font-size: clamp(24px, 4.5vw, 44px);
+    color: #fbbf24;
+    text-shadow: 3px 3px 0 #7c2d12;
+    margin-bottom: 10px;
+  }
+  #overlay p {
+    font-size: clamp(14px, 2vw, 18px);
+    max-width: 560px;
+    line-height: 1.5;
+    color: #e2e8f0;
+    margin-bottom: 22px;
+  }
+  #start-btn {
+    background: linear-gradient(180deg, #f59e0b, #d97706);
+    color: #fff;
+    border: 3px solid #fef3c7;
+    padding: 14px 36px;
+    font-size: 20px;
+    font-weight: 900;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #92400e;
+    transition: transform 0.1s;
+  }
+  #start-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #92400e;
+  }
+  .controls-hint {
+    margin-top: 16px;
+    font-size: 13px;
+    color: #94a3b8;
+  }
+  #touch-controls {
+    display: none;
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    justify-content: space-between;
+    z-index: 8;
+    pointer-events: none;
+  }
+  .touch-group { display: flex; gap: 12px; pointer-events: auto; }
+  .t-btn {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    color: #fff;
+    font-size: 24px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+  }
+  .t-btn:active { background: rgba(251, 191, 36, 0.5); }
+  @media (pointer: coarse) {
+    #touch-controls { display: flex; }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="hud">
+    <div class="hud-group">
+      <span id="hud-score">PONTOS: 0000</span>
+      <span id="hud-flags">BANDEIRAS: 0</span>
+      <span id="hud-lives">VIDAS: 3</span>
+    </div>
+    <button id="mute-btn">SOM: ON</button>
+  </div>
+
+  <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+  <div id="touch-controls">
+    <div class="touch-group">
+      <button class="t-btn" id="btn-left">&#9664;</button>
+      <button class="t-btn" id="btn-right">&#9654;</button>
+    </div>
+    <div class="touch-group">
+      <button class="t-btn" id="btn-run">B</button>
+      <button class="t-btn" id="btn-jump">A</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlay-title">AVENTURA DO LHASA NO NEPAL</h1>
+    <p id="overlay-desc">
+      Guie o valente Lhasa Apso pelas montanhas do Himalaia! Colete bandeiras de oração, pule sobre os Iaques selvagens, bata nos blocos dourados por petiscos e chegue ao Monastério no topo!
+    </p>
+    <button id="start-btn">JOGAR AGORA</button>
+    <div class="controls-hint">Teclado: Setas ou A/D para mover &bull; Espaço / W / Seta Cima para pular &bull; Shift para correr</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlayDesc = document.getElementById('overlay-desc');
+const startBtn = document.getElementById('start-btn');
+const muteBtn = document.getElementById('mute-btn');
+
+// Audio Synthesizer (Web Audio API)
+let audioCtx = null;
+let muted = false;
+let bgmInterval = null;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+  if (muted || !audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if (slideTo) {
+    osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+  }
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+const sfx = {
+  jump: () => playTone(260, 'square', 0.18, 0.1, 560),
+  coin: () => {
+    playTone(987.77, 'sine', 0.08, 0.12);
+    setTimeout(() => playTone(1318.51, 'sine', 0.2, 0.12), 70);
+  },
+  stomp: () => playTone(180, 'sawtooth', 0.14, 0.15, 60),
+  powerup: () => {
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.12, 0.14), i * 65));
+  },
+  hurt: () => playTone(300, 'sawtooth', 0.35, 0.16, 90),
+  win: () => {
+    [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 'square', 0.16, 0.12), i * 110));
+  }
+};
+
+function startBGM() {
+  stopBGM();
+  const notes = [523.25, 659.25, 783.99, 659.25, 587.33, 783.99, 880.00, 783.99,
+                 659.25, 523.25, 587.33, 493.88, 523.25, 0, 392.00, 0];
+  let step = 0;
+  bgmInterval = setInterval(() => {
+    if (!muted && gameState === 'playing') {
+      const f = notes[step % notes.length];
+      if (f > 0) playTone(f, 'triangle', 0.16, 0.05);
+      step++;
+    }
+  }, 210);
+}
+
+function stopBGM() {
+  if (bgmInterval) clearInterval(bgmInterval);
+}
+
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  muteBtn.textContent = muted ? 'SOM: OFF' : 'SOM: ON';
+});
+
+// Input Handling
+const keys = { left: false, right: false, jump: false, run: false };
+let jumpPressedThisFrame = false;
+
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft', 'KeyA'].includes(e.code)) keys.left = true;
+  if (['ArrowRight', 'KeyD'].includes(e.code)) keys.right = true;
+  if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+    if (!keys.jump) jumpPressedThisFrame = true;
+    keys.jump = true;
+    e.preventDefault();
+  }
+  if (['ShiftLeft', 'ShiftRight', 'KeyZ'].includes(e.code)) keys.run = true;
+});
+
+window.addEventListener('keyup', e => {
+  if (['ArrowLeft', 'KeyA'].includes(e.code)) keys.left = false;
+  if (['ArrowRight', 'KeyD'].includes(e.code)) keys.right = false;
+  if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) keys.jump = false;
+  if (['ShiftLeft', 'ShiftRight', 'KeyZ'].includes(e.code)) keys.run = false;
+});
+
+function bindTouch(id, prop, isJump = false) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => {
+    e.preventDefault();
+    initAudio();
+    if (isJump && !keys[prop]) jumpPressedThisFrame = true;
+    keys[prop] = true;
+  });
+  el.addEventListener('touchend', e => {
+    e.preventDefault();
+    keys[prop] = false;
+  });
+}
+bindTouch('btn-left', 'left');
+bindTouch('btn-right', 'right');
+bindTouch('btn-jump', 'jump', true);
+bindTouch('btn-run', 'run');
+
+// Game Constants & State
+const TILE = 48;
+const GRAVITY = 0.62;
+const LEVEL_WIDTH = 135; // tiles
+const LEVEL_HEIGHT = 12;
+
+let gameState = 'menu';
+let score = 0;
+let flags = 0;
+let lives = 3;
+let cameraX = 0;
+let particles = [];
+let floatingTexts = [];
+
+// Level Data
+// Legend: G=Ground/SnowStone, B=Brick/Wood, ?=QuestionBlock, E=EmptyBlock, P=StupaPillar, M=MonasteryGoal
+let grid = [];
+let collectibles = [];
+let enemies = [];
+let goalX = (LEVEL_WIDTH - 6) * TILE;
+
+const player = {
+  x: 100,
+  y: 300,
+  w: 38,
+  h: 36,
+  vx: 0,
+  vy: 0,
+  onGround: false,
+  facing: 1,
+  big: false,
+  invuln: 0,
+  animTimer: 0
+};
+
+function buildLevel() {
+  grid = Array.from({ length: LEVEL_HEIGHT }, () => Array(LEVEL_WIDTH).fill('.'));
+  collectibles = [];
+  enemies = [];
+  particles = [];
+  floatingTexts = [];
+
+  // Ground with gaps (chasms)
+  const gaps = new Set([22, 23, 45, 46, 47, 74, 75, 102, 103]);
+  for (let x = 0; x < LEVEL_WIDTH; x++) {
+    if (!gaps.has(x)) {
+      grid[10][x] = 'G';
+      grid[11][x] = 'D';
+    }
+  }
+
+  // Platforms, Blocks & Stupas
+  const addPlatform = (x, y, len, type = 'B') => {
+    for (let i = 0; i < len; i++) grid[y][x + i] = type;
+  };
+
+  // Section 1: Village & Prayer Flags
+  grid[7][10] = '?';
+  addPlatform(14, 7, 5, 'B');
+  grid[7][16] = '?';
+  grid[4][16] = '?';
+  addPlatform(26, 7, 4, 'B');
+  grid[7][28] = '?';
+
+  // Stupa Pillars (like Mario pipes)
+  const addPillar = (x, height) => {
+    for (let h = 0; h < height; h++) {
+      grid[9 - h][x] = 'P';
+      grid[9 - h][x + 1] = 'P';
+    }
+  };
+  addPillar(33, 2);
+  addPillar(40, 3);
+
+  // Section 2: Mountain Ascent
+  addPlatform(50, 7, 6, 'B');
+  grid[7][52] = '?';
+  addPlatform(58, 5, 5, 'B');
+  grid[5][60] = '?';
+  addPlatform(66, 7, 4, 'B');
+
+  // Section 3: High Passes
+  addPillar(80, 2);
+  addPlatform(85, 6, 7, 'B');
+  grid[6][88] = '?';
+  grid[3][88] = '?';
+  addPlatform(95, 7, 4, 'B');
+
+  // Staircase before Monastery
+  for (let step = 0; step < 5; step++) {
+    for (let h = 0; h <= step; h++) {
+      grid[9 - h][112 + step] = 'G';
+    }
+  }
+
+  // Collectibles (Prayer Flags & Momos)
+  const flagCoords = [
+    [7,8],[8,8],[9,8],
+    [14,6],[15,6],[17,6],[18,6],
+    [22,5],[23,5],
+    [27,6],[28,6],[29,6],
+    [36,8],[37,8],
+    [46,4],[47,4],
+    [51,6],[53,6],[54,6],
+    [59,4],[61,4],
+    [67,6],[68,6],
+    [74,5],[75,5],
+    [86,5],[87,5],[89,5],[90,5],
+    [96,6],[97,6],
+    [105,8],[106,8],[107,8]
+  ];
+  flagCoords.forEach(([fx, fy], idx) => {
+    const colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#f8fafc'];
+    collectibles.push({
+      x: fx * TILE + 12,
+      y: fy * TILE + 10,
+      w: 24,
+      h: 24,
+      type: 'flag',
+      color: colors[idx % colors.length],
+      collected: false,
+      bob: idx * 0.5
+    });
+  });
+
+  // Enemies (Yaks & Snow Rollers)
+  const yakSpawns = [15, 29, 37, 53, 62, 70, 87, 98, 108];
+  yakSpawns.forEach((yx, i) => {
+    enemies.push({
+      x: yx * TILE,
+      y: 9 * TILE + 8,
+      w: 42,
+      h: 40,
+      vx: i % 2 === 0 ? -1.4 : 1.4,
+      vy: 0,
+      alive: true,
+      squished: 0
+    });
+  });
+
+  resetPlayer();
+}
+
+function resetPlayer() {
+  player.x = 96;
+  player.y = 7 * TILE;
+  player.vx = 0;
+  player.vy = 0;
+  player.big = false;
+  player.h = 36;
+  player.invuln = 60;
+  cameraX = 0;
+}
+
+function spawnParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 7,
+      vy: (Math.random() - 1) * 7,
+      life: 25 + Math.random() * 15,
+      color
+    });
+  }
+}
+
+function addFloatingText(x, y, text, color = '#fbbf24') {
+  floatingTexts.push({ x, y, text, color, life: 45 });
+}
+
+function updateHUD() {
+  document.getElementById('hud-score').textContent = `PONTOS: ${String(score).padStart(4, '0')}`;
+  document.getElementById('hud-flags').textContent = `BANDEIRAS: ${flags}`;
+  document.getElementById('hud-lives').textContent = `VIDAS: ${lives}`;
+}
+
+function isSolid(tx, ty) {
+  if (ty < 0) return false;
+  if (ty >= LEVEL_HEIGHT || tx < 0 || tx >= LEVEL_WIDTH) return tx < 0 || tx >= LEVEL_WIDTH;
+  const cell = grid[ty][tx];
+  return cell === 'G' || cell === 'D' || cell === 'B' || cell === '?' || cell === 'E' || cell === 'P';
+}
+
+function hitBlock(tx, ty) {
+  const cell = grid[ty][tx];
+  if (cell === '?') {
+    grid[ty][tx] = 'E';
+    sfx.powerup();
+    spawnParticles(tx * TILE + 24, ty * TILE, '#fbbf24', 12);
+    if (!player.big) {
+      player.big = true;
+      player.y -= 12;
+      player.h = 48;
+      score += 200;
+      addFloatingText(tx * TILE, ty * TILE - 10, 'MOMO GIGANTE!', '#34d399');
+    } else {
+      score += 150;
+      flags++;
+      addFloatingText(tx * TILE, ty * TILE - 10, '+150');
+    }
+    updateHUD();
+  } else if (cell === 'B') {
+    playTone(150, 'square', 0.08, 0.1);
+    spawnParticles(tx * TILE + 24, ty * TILE + 24, '#d97706', 5);
+    if (player.big) {
+      grid[ty][tx] = '.';
+      score += 50;
+      updateHUD();
+    }
+  }
+}
+
+function rectIntersect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function hurtPlayer() {
+  if (player.invuln > 0) return;
+  if (player.big) {
+    player.big = false;
+    player.h = 36;
+    player.invuln = 90;
+    sfx.hurt();
+    addFloatingText(player.x, player.y - 10, 'OPS!', '#f87171');
+  } else {
+    lives--;
+    sfx.hurt();
+    updateHUD();
+    if (lives <= 0) {
+      gameState = 'gameover';
+      stopBGM();
+      overlayTitle.textContent = 'FIM DE JOGO';
+      overlayDesc.textContent = `O Lhasa Apso descansou nas montanhas. Pontuação final: ${score} pontos!`;
+      startBtn.textContent = 'TENTAR NOVAMENTE';
+      overlay.style.display = 'flex';
+    } else {
+      resetPlayer();
+    }
+  }
+}
+
+function update() {
+  if (gameState !== 'playing') return;
+
+  if (player.invuln > 0) player.invuln--;
+
+  // Horizontal movement with classic inertia
+  const maxSpeed = keys.run ? 6.6 : 4.4;
+  const accel = player.onGround ? 0.45 : 0.3;
+  const friction = player.onGround ? 0.82 : 0.93;
+
+  if (keys.left) {
+    player.vx = Math.max(player.vx - accel, -maxSpeed);
+    player.facing = -1;
+  } else if (keys.right) {
+    player.vx = Math.min(player.vx + accel, maxSpeed);
+    player.facing = 1;
+  } else {
+    player.vx *= friction;
+    if (Math.abs(player.vx) < 0.1) player.vx = 0;
+  }
+
+  // Variable jump height
+  if (jumpPressedThisFrame && player.onGround) {
+    player.vy = -13.2;
+    player.onGround = false;
+    sfx.jump();
+  }
+  if (!keys.jump && player.vy < -4.5) {
+    player.vy *= 0.85;
+  }
+  jumpPressedThisFrame = false;
+
+  player.vy = Math.min(player.vy + GRAVITY, 15);
+
+  // Move X & Collide
+  player.x += player.vx;
+  if (player.x < 0) { player.x = 0; player.vx = 0; }
+
+  let leftTile = Math.floor(player.x / TILE);
+  let rightTile = Math.floor((player.x + player.w - 1) / TILE);
+  let topTile = Math.floor(player.y / TILE);
+  let bottomTile = Math.floor((player.y + player.h - 1) / TILE);
+
+  for (let ty = topTile; ty <= bottomTile; ty++) {
+    if (player.vx > 0 && isSolid(rightTile, ty)) {
+      player.x = rightTile * TILE - player.w;
+      player.vx = 0;
+    } else if (player.vx < 0 && isSolid(leftTile, ty)) {
+      player.x = (leftTile + 1) * TILE;
+      player.vx = 0;
+    }
+  }
+
+  // Move Y & Collide
+  player.y += player.vy;
+  player.onGround = false;
+
+  leftTile = Math.floor((player.x + 4) / TILE);
+  rightTile = Math.floor((player.x + player.w - 5) / TILE);
+  topTile = Math.floor(player.y / TILE);
+  bottomTile = Math.floor((player.y + player.h - 1) / TILE);
+
+  if (player.vy >= 0) {
+    for (let tx = leftTile; tx <= rightTile; tx++) {
+      if (isSolid(tx, bottomTile)) {
+        player.y = bottomTile * TILE - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+  } else {
+    for (let tx = leftTile; tx <= rightTile; tx++) {
+      if (isSolid(tx, topTile)) {
+        player.y = (topTile + 1) * TILE;
+        player.vy = 0;
+        hitBlock(tx, topTile);
+      }
+    }
+  }
+
+  // Pitfall check
+  if (player.y > LEVEL_HEIGHT * TILE + 40) {
+    player.big = false;
+    hurtPlayer();
+  }
+
+  // Animation timer
+  if (Math.abs(player.vx) > 0.3 && player.onGround) {
+    player.animTimer += Math.abs(player.vx) * 0.06;
+  } else {
+    player.animTimer = 0;
+  }
+
+  // Collectibles
+  collectibles.forEach(c => {
+    if (!c.collected) {
+      c.bob += 0.08;
+      if (rectIntersect(player, c)) {
+        c.collected = true;
+        flags++;
+        score += 100;
+        sfx.coin();
+        spawnParticles(c.x + 12, c.y + 12, c.color, 6);
+        addFloatingText(c.x, c.y, '+100', c.color);
+        updateHUD();
+      }
+    }
+  });
+
+  // Enemies (Yaks)
+  enemies.forEach(en => {
+    if (!en.alive) {
+      if (en.squished > 0) en.squished--;
+      return;
+    }
+    // Only activate when near camera
+    if (Math.abs(en.x - player.x) > 900) return;
+
+    en.vy = Math.min(en.vy + GRAVITY, 12);
+    en.x += en.vx;
+
+    const eLeft = Math.floor(en.x / TILE);
+    const eRight = Math.floor((en.x + en.w) / TILE);
+    const eMidY = Math.floor((en.y + en.h / 2) / TILE);
+    const eFootY = Math.floor((en.y + en.h + 4) / TILE);
+
+    if (en.vx < 0 && (isSolid(eLeft, eMidY) || !isSolid(eLeft, eFootY))) {
+      en.vx *= -1;
+    } else if (en.vx > 0 && (isSolid(eRight, eMidY) || !isSolid(eRight, eFootY))) {
+      en.vx *= -1;
+    }
+
+    en.y += en.vy;
+    const eBottom = Math.floor((en.y + en.h - 1) / TILE);
+    if (isSolid(Math.floor((en.x + en.w / 2) / TILE), eBottom)) {
+      en.y = eBottom * TILE - en.h;
+      en.vy = 0;
+    }
+
+    // Player collision with Yak
+    if (rectIntersect(player, en)) {
+      const stomping = player.vy > 0 && (player.y + player.h - player.vy) <= en.y + 16;
+      if (stomping) {
+        en.alive = false;
+        en.squished = 25;
+        player.vy = -9.5;
+        score += 200;
+        sfx.stomp();
+        spawnParticles(en.x + 20, en.y + 20, '#78350f', 10);
+        addFloatingText(en.x, en.y, '+200');
+        updateHUD();
+      } else {
+        hurtPlayer();
+      }
+    }
+  });
+
+  // Goal check (Monastery in Nepal)
+  if (player.x >= goalX) {
+    gameState = 'win';
+    score += 1000 + lives * 200;
+    updateHUD();
+    sfx.win();
+    stopBGM();
+    overlayTitle.textContent = 'NAMASTÊ! VOCÊ VENCEU!';
+    overlayDesc.textContent = `O Lhasa Apso alcançou o Monastério Sagrado no topo do Nepal! Bandeiras: ${flags} | Pontuação Total: ${score}`;
+    startBtn.textContent = 'JOGAR NOVAMENTE';
+    overlay.style.display = 'flex';
+  }
+
+  // Camera follow
+  const targetCam = player.x - canvas.width * 0.35;
+  cameraX += (targetCam - cameraX) * 0.12;
+  cameraX = Math.max(0, Math.min(cameraX, LEVEL_WIDTH * TILE - canvas.width));
+
+  // Particles & Floating Texts
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.3; p.life--; });
+  particles = particles.filter(p => p.life > 0);
+  floatingTexts.forEach(t => { t.y -= 1.2; t.life--; });
+  floatingTexts = floatingTexts.filter(t => t.life > 0);
+}
+
+// Drawing Helpers
+function drawBackground() {
+  // Himalayan Sky Gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, '#1e3a8a');
+  sky.addColorStop(0.55, '#3b82f6');
+  sky.addColorStop(1, '#bae6fd');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Sun
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(780 - cameraX * 0.03, 95, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Distant Himalayas (Parallax 0.15)
+  ctx.fillStyle = '#475569';
+  for (let i = -1; i < 8; i++) {
+    const mx = i * 320 - (cameraX * 0.15) % 320;
+    ctx.beginPath();
+    ctx.moveTo(mx, 480);
+    ctx.lineTo(mx + 160, 140);
+    ctx.lineTo(mx + 320, 480);
+    ctx.fill();
+
+    // Snow caps
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(mx + 160, 140);
+    ctx.lineTo(mx + 112, 240);
+    ctx.lineTo(mx + 140, 225);
+    ctx.lineTo(mx + 160, 248);
+    ctx.lineTo(mx + 185, 225);
+    ctx.lineTo(mx + 208, 240);
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+  }
+
+  // Closer Hills (Parallax 0.35)
+  ctx.fillStyle = '#334155';
+  for (let i = -1; i < 10; i++) {
+    const hx = i * 240 - (cameraX * 0.35) % 240;
+    ctx.beginPath();
+    ctx.moveTo(hx, 500);
+    ctx.lineTo(hx + 120, 260);
+    ctx.lineTo(hx + 240, 500);
+    ctx.fill();
+  }
+}
+
+function drawTiles() {
+  const startCol = Math.floor(cameraX / TILE);
+  const endCol = startCol + Math.ceil(canvas.width / TILE) + 2;
+
+  for (let y = 0; y < LEVEL_HEIGHT; y++) {
+    for (let x = startCol; x < endCol; x++) {
+      if (x < 0 || x >= LEVEL_WIDTH) continue;
+      const cell = grid[y][x];
+      if (cell === '.') continue;
+
+      const px = Math.floor(x * TILE - cameraX);
+      const py = y * TILE;
+
+      if (cell === 'G') {
+        // Snowy top + Himalayan stone
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(px, py, TILE, 12);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(px + 6, py + 18, 14, 10);
+        ctx.fillRect(px + 26, py + 28, 16, 12);
+      } else if (cell === 'D') {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#334155';
+        ctx.strokeRect(px, py, TILE, TILE);
+      } else if (cell === 'B') {
+        // Carved Tibetan Wood Brick
+        ctx.fillStyle = '#9a3412';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.strokeRect(px + 8, py + 8, TILE - 16, TILE - 16);
+      } else if (cell === '?') {
+        // Golden Prayer Wheel Block
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+        ctx.fillStyle = '#78350f';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText('?', px + 16, py + 34);
+      } else if (cell === 'E') {
+        ctx.fillStyle = '#78716c';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#44403c';
+        ctx.strokeRect(px, py, TILE, TILE);
+      } else if (cell === 'P') {
+        // Stone Stupa Pillar
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(px + 2, py, TILE - 4, TILE);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(px + 2, py + 10, TILE - 4, 8);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(px + 2, py + 22, TILE - 4, 6);
+      }
+    }
+  }
+}
+
+function drawMonastery() {
+  const mx = Math.floor(goalX - cameraX);
+  const my = 10 * TILE;
+
+  // Pole with Tibetan Flag
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(mx - 20, my - 210, 6, 210);
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.moveTo(mx - 14, my - 205);
+  ctx.lineTo(mx + 42, my - 185);
+  ctx.lineTo(mx - 14, my - 165);
+  ctx.fill();
+
+  // Monastery Building
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(mx + 30, my - 140, 140, 140);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(mx + 30, my - 115, 140, 22);
+
+  // Pagoda Golden Roofs
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.moveTo(mx + 15, my - 140);
+  ctx.lineTo(mx + 100, my - 185);
+  ctx.lineTo(mx + 185, my - 140);
+  ctx.fill();
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(mx + 40, my - 175);
+  ctx.lineTo(mx + 100, my - 215);
+  ctx.lineTo(mx + 160, my - 175);
+  ctx.fill();
+
+  // Door
+  ctx.fillStyle = '#451a03';
+  ctx.fillRect(mx + 82, my - 58, 36, 58);
+}
+
+function drawLhasaApso() {
+  if (player.invuln > 0 && Math.floor(player.invuln / 4) % 2 === 0) return;
+
+  const px = Math.floor(player.x - cameraX);
+  const py = Math.floor(player.y);
+  const scale = player.big ? 1.25 : 1.0;
+
+  ctx.save();
+  ctx.translate(px + player.w / 2, py + player.h);
+  ctx.scale(player.facing * scale, scale);
+
+  const legSwing = Math.sin(player.animTimer * 2.5) * 5;
+
+  // Fluffy Tail curled over back
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.arc(-14, -22, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(-13, -24, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Paws
+  ctx.fillStyle = '#fef3c7';
+  ctx.fillRect(-10 + legSwing, -8, 8, 8);
+  ctx.fillRect(4 - legSwing, -8, 8, 8);
+
+  // Fluffy Body (Cream & Honey Gold)
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.roundRect(-16, -24, 32, 18, 9);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.roundRect(-12, -21, 25, 14, 7);
+  ctx.fill();
+
+  // Tibetan Red Scarf
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(4, -23, 8, 14);
+
+  // Head
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(10, -24, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Long Floppy Lhasa Ears (Dark Honey/Brown)
+  ctx.fillStyle = '#92400e';
+  ctx.beginPath();
+  ctx.roundRect(0, -26, 8, 18, 4);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(12, -25, 7, 16, 4);
+  ctx.fill();
+
+  // Fluffy bangs & cute dark eyes + nose
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(14, -25, 2, 0, Math.PI * 2); // Eye
+  ctx.arc(20, -22, 2.5, 0, Math.PI * 2); // Nose
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawEnemies() {
+  enemies.forEach(en => {
+    if (!en.alive && en.squished <= 0) return;
+    const ex = Math.floor(en.x - cameraX);
+    const ey = Math.floor(en.y);
+
+    ctx.save();
+    if (!en.alive) {
+      ctx.translate(ex + en.w / 2, ey + en.h);
+      ctx.scale(1.2, 0.3);
+      ctx.translate(-(ex + en.w / 2), -(ey + en.h));
+    }
+
+    // Shaggy Yak Body
+    ctx.fillStyle = '#451a03';
+    ctx.beginPath();
+    ctx.roundRect(ex, ey + 6, en.w, en.h - 10, 10);
+    ctx.fill();
+
+    // Shaggy fur fringe
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(ex + 4, ey + 26, en.w - 8, 10);
+
+    // Horns
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ex + 10, ey + 10);
+    ctx.lineTo(ex + 4, ey);
+    ctx.moveTo(ex + en.w - 10, ey + 10);
+    ctx.lineTo(ex + en.w - 4, ey);
+    ctx.stroke();
+
+    // Eyes
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(ex + 10, ey + 14, 5, 5);
+    ctx.fillRect(ex + en.w - 15, ey + 14, 5, 5);
+
+    ctx.restore();
+  });
+}
+
+function drawCollectibles() {
+  collectibles.forEach(c => {
+    if (c.collected) return;
+    const cx = Math.floor(c.x - cameraX);
+    const cy = Math.floor(c.y + Math.sin(c.bob) * 4);
+
+    // Prayer flag string + pennant
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy);
+    ctx.lineTo(cx + 28, cy);
+    ctx.stroke();
+
+    ctx.fillStyle = c.color;
+    ctx.fillRect(cx + 2, cy, 20, 22);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.strokeRect(cx + 2, cy, 20, 22);
+  });
+}
+
+function drawEffects() {
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - cameraX, p.y, 6, 6);
+  });
+
+  ctx.font = 'bold 16px sans-serif';
+  floatingTexts.forEach(t => {
+    ctx.fillStyle = '#000';
+    ctx.fillText(t.text, t.x - cameraX + 1, t.y + 1);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, t.x - cameraX, t.y);
+  });
+}
+
+function render() {
+  drawBackground();
+  drawTiles();
+  drawMonastery();
+  drawCollectibles();
+  drawEnemies();
+  drawLhasaApso();
+  drawEffects();
+}
+
+let desktopPaused = false;
+
+window.addEventListener('message', event => {
+  if (event.source !== parent || parent === window || event.origin !== new URL(location.href).origin) return;
+  if (!['pfm-lhasa-pause', 'pfm-lhasa-resume'].includes(event.data)) return;
+  desktopPaused = event.data === 'pfm-lhasa-pause';
+  if (desktopPaused) {
+    for (const key of Object.keys(keys)) keys[key] = false;
+    jumpPressedThisFrame = false;
+    audioCtx?.suspend().catch(() => {});
+  } else {
+    audioCtx?.resume().catch(() => {});
+  }
+});
+
+window.addEventListener('keydown', event => {
+  if (parent === window || !['Home','BrowserHome','GoHome','Start'].includes(event.key) ||
+      event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  parent.postMessage('pfm-lhasa-home', new URL(location.href).origin);
+});
+
+function gameLoop() {
+  if (!desktopPaused) {
+    update();
+    render();
+  }
+  requestAnimationFrame(gameLoop);
+}
+
+startBtn.addEventListener('click', () => {
+  initAudio();
+  score = 0;
+  flags = 0;
+  lives = 3;
+  updateHUD();
+  buildLevel();
+  gameState = 'playing';
+  overlay.style.display = 'none';
+  startBGM();
+});
+
+// Initial draw
+buildLevel();
+render();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

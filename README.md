@@ -1339,11 +1339,11 @@ e HTTPS padrão. Um endereço interno pode ser preenchido manualmente.
 
 ## Jogos e Emuladores
 
-Na tela inicial, abra o grupo **Jogos e Emuladores** e entre na biblioteca. Escolha um console na faixa superior e um jogo na lista. A busca filtra o console selecionado. O painel lateral mostra os detalhes e a capa, quando disponível. Durante a partida, o menu do EmulatorJS oferece controles, tela cheia e opções de gravação de estado conforme o núcleo.
+Na tela inicial, abra o grupo **Jogos e Emuladores** e selecione **Emuladores**. O atalho **Aventura do Lhasa no Nepal** abre o jogo HTML diretamente. Na biblioteca, escolha um console na faixa superior e um jogo na lista. A busca filtra o console selecionado. O painel lateral mostra os detalhes e a capa, quando disponível. Durante a partida, o menu do EmulatorJS oferece controles, tela cheia e opções de gravação de estado conforme o núcleo.
 
-1. Baixe o [EmulatorJS 4.2.3](https://cdn.emulatorjs.org/releases/4.2.3.7z) e descompacte com 7-Zip ou ferramenta equivalente. Copie a pasta `data` da distribuição completa para `public/vendor/emulatorjs/data/` na instalação. Confira se `loader.js`, `version.json` e `cores/` estão diretamente nessa pasta. O motor e os núcleos são servidos pelo próprio PHPDesktopAiR.
-2. Cadastre um local no servidor apontando para a biblioteca de ROMs. Se o local tiver uma classificação, permita **Jogos e Emuladores** nessa classificação. Se houver um filtro de extensões, inclua todos os formatos que pretende usar, inclusive os arquivos de BIOS necessários.
-3. Em **Painel de Controle → Grupos**, permita **Jogos e Emuladores** e o local no mesmo grupo. Em **Configuração de aplicativos → Opções de Jogos e Emuladores**, selecione a pasta que contém as subpastas abaixo.
+1. Baixe o [EmulatorJS 4.2.3](https://cdn.emulatorjs.org/releases/4.2.3.7z) e descompacte com 7-Zip ou ferramenta equivalente. Copie a pasta `data` da distribuição completa para `public/vendor/emulatorjs/data/` na instalação. Confira se `loader.js`, `version.json` e `cores/` estão diretamente nessa pasta. O motor também é detectado se os arquivos estiverem diretamente em `public/vendor/emulatorjs/`. Para instalações existentes, o nome `emulatorj` também é reconhecido, com ou sem a subpasta `data/`. O motor e os núcleos são servidos pelo próprio PHPDesktopAiR.
+2. Cadastre um local no servidor apontando para a biblioteca de ROMs. Se o local tiver uma classificação, permita **Emuladores** nessa classificação. Se houver um filtro de extensões, inclua todos os formatos que pretende usar, inclusive os arquivos de BIOS necessários.
+3. Em **Painel de Controle → Grupos**, permita **Emuladores** e o local no mesmo grupo. Em **Configuração de aplicativos → Opções de Emuladores**, selecione a pasta que contém as subpastas abaixo.
 4. Coloque os jogos diretamente na subpasta de cada sistema. Uma subpasta só aparece no catálogo quando contém pelo menos um arquivo de jogo legível com extensão compatível. A lista é relida em **Atualizar**.
 
 | Subpasta | Sistema | Extensões além de ZIP e 7Z |
