@@ -287,7 +287,11 @@ function openMusic() {
         </button>
       </header>
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>
-      <p data-status role="status"></p><ol class="music-tracks" data-tracks></ol>
+      <p data-status role="status"></p>
+      <div class="music-track-table"><table class="music-tracks">
+        <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th></tr></thead>
+        <tbody data-tracks></tbody>
+      </table></div>
     </section>
   </div>
   <footer class="music-controls">
@@ -360,7 +364,9 @@ function openMusic() {
 
   const state = registerFileWindow(key, {name:'Música'}, panel);
   mini.innerHTML = `<button type="button" class="btn music-mini-title" data-restore title="Abrir Música">♫ <span data-now></span></button>${musicTransport()}`;
-  mini.querySelector('[data-restore]').onclick = () => showFileWindow(state);
+  const miniRestore = mini.querySelector('[data-restore]');
+  miniRestore.onclick = () => showFileWindow(state);
+  state.minimizedFocus = miniRestore;
   const clock = seconds => {
     seconds = Number.isFinite(seconds) ? Math.floor(seconds) : 0;
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -374,11 +380,11 @@ function openMusic() {
       button.textContent = playing ? '⏸' : '▶';
       button.title = playing ? 'Pausar' : 'Reproduzir';
       button.setAttribute('aria-label', button.title);
-      button.disabled = !track && (scope === mini || !playlistTracks.length);
+      button.disabled = !track && !playlistTracks.length;
       scope.querySelector('[data-prev]').disabled = !track || (current === 0 && audio.currentTime < 3 && repeat !== 'playlist');
       scope.querySelector('[data-next]').disabled = nextMusicTrack(queue.length, current, repeat) === -1;
     }
-    mini.hidden = closed || !panel.hidden || !track;
+    syncTaskbar(panel.hidden);
     const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
     seek.disabled = duration === 0;
     seek.max = duration;
@@ -387,10 +393,17 @@ function openMusic() {
     find('[data-duration]').textContent = clock(duration);
   }
 
+  function syncTaskbar(minimized) {
+    mini.hidden = closed || !minimized;
+    state.task.hidden = minimized;
+  }
+
   function markTrack() {
     for (const button of list.querySelectorAll('button')) {
-      if (button.dataset.path === queue[current]?.path) button.setAttribute('aria-current', 'true');
+      const playing = button.dataset.path === queue[current]?.path;
+      if (playing) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
+      button.closest('tr').classList.toggle('music-current-track', playing);
     }
   }
 
@@ -483,23 +496,22 @@ function openMusic() {
     const playlist = playlists.find(item => item.path === selected);
     playlistTracks = tracks.filter(track => !selected || track.path.startsWith(selected + '/'));
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
-    const visibleTracks = playlistTracks.filter(track => track.path.toLocaleLowerCase('pt-BR').includes(query));
+    const visibleTracks = playlistTracks.filter(track =>
+      [track.path, track.name, track.artist, track.album, track.year].some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
     find('[data-title]').textContent = playlist?.name || 'Biblioteca';
     find('[data-count]').textContent = playlist ? `${visibleTracks.length} de ${playlistTracks.length} faixas` : '';
     find('[data-playlist-play]').disabled = !playlistTracks.length;
     const rows = document.createDocumentFragment();
-    for (const track of visibleTracks) {
-      const row = document.createElement('li');
+    for (const [index, track] of visibleTracks.entries()) {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = String(index + 1);
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.path = track.path;
-      const title = document.createElement('strong');
-      title.textContent = track.name;
-      const folder = document.createElement('small');
-      folder.textContent = track.path.split('/').slice(0, -1).join(' / ');
-      button.append(title, folder);
-      button.onclick = () => startPlaylist(track);
-      row.append(button);
+      button.textContent = track.name;
+      row.insertCell().append(button);
+      for (const value of [track.artist, track.album, track.year]) row.insertCell().textContent = value || '';
+      row.onclick = () => startPlaylist(track);
       rows.append(row);
     }
     list.replaceChildren(rows);
@@ -561,9 +573,9 @@ function openMusic() {
   find('[data-playlist-play]').onclick = () => startPlaylist();
   find('[data-reload]').onclick = () => reloadLibrary(false);
   state.reloadLibrary = reloadLibrary;
-  state.onHide = () => { mini.hidden = !queue[current]; visualizer.setVisible(false); };
+  state.onHide = () => { syncTaskbar(true); visualizer.setVisible(false); };
   state.onShow = () => {
-    mini.hidden = true;
+    syncTaskbar(false);
     visualizer.setVisible(true);
     search.focus({preventScroll:true});
     loadCover(playlists.find(item => item.path === selected));

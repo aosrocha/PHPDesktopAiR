@@ -929,8 +929,12 @@ Use o botão de repetição para alternar entre desativada, playlist e faixa,
 e o botão de reprodução aleatória para embaralhar a fila. Para exibir uma
 capa, salve um arquivo `cover.png` na própria pasta da playlist.
 
-Ao minimizar Música, a reprodução continua e a barra de tarefas mostra a
-faixa atual e controles de reprodução, pausa e troca de faixa. Fechar
+A lista numera as faixas pela ordem de exibição. Para MP3, o aplicativo
+lê título, artista, álbum e ano das tags ID3. Sem título na tag, aparece
+o nome do arquivo.
+
+Ao minimizar Música, a reprodução continua e o miniplayer ocupa o lugar
+do botão da janela na barra de tarefas, com reprodução, pausa e troca de faixa. Fechar
 Música encerra a reprodução. O aplicativo lê arquivos dos locais do servidor
 autorizados em Grupos.
 

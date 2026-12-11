@@ -223,7 +223,7 @@ function registerFileWindow(key, item, panel) {
   };
   panel.querySelector('[data-window-minimize]').onclick = () => {
     hideFileWindow(state);
-    task.focus();
+    (state.minimizedFocus ?? task).focus();
   };
   const fullscreen = panel.querySelector('[data-window-fullscreen]');
   fullscreen.disabled = !document.fullscreenEnabled;

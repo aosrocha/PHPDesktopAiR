@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/Mp3Tags.php';
+
 final class MusicLibrary
 {
     private const MAX_ENTRIES = 100000;
@@ -50,7 +52,8 @@ final class MusicLibrary
                     if (is_dir($resolved)) {
                         $pending[] = [$resolved, $path, $name];
                     } elseif (is_file($resolved) && self::supported($name) && $location->acceptsFile($name)) {
-                        $tracks[] = ['path'=>$path, 'name'=>pathinfo($name, PATHINFO_FILENAME)];
+                        $tags = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'mp3' ? Mp3Tags::read($resolved) : [];
+                        $tracks[] = ['path'=>$path, 'name'=>$tags['title'] ?? $name] + $tags;
                     }
                 }
             } finally {
