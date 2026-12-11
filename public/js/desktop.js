@@ -18,6 +18,7 @@ const desktopBack = document.getElementById('desktopBack');
 const desktopStandby = document.getElementById('desktopStandby');
 const desktopStandbyButton = document.getElementById('desktopStandbyButton');
 const desktopSections = new Map();
+const desktopCarousels = new Map();
 let desktopGroup = null;
 let desktopFocus = null;
 let standbyClockTimer, standbyBlankTimer;
@@ -33,19 +34,62 @@ function tintDesktop(button) {
   else desktopHome.style.removeProperty('--desktop-focus-color');
 }
 
+function centerDesktopTile(tile) {
+  const track = tile.closest('.desktop-carousel-track');
+  if (!track || track.scrollWidth <= track.clientWidth) return;
+  const left = tile.offsetLeft + (tile.offsetWidth - track.clientWidth) / 2;
+  track.scrollTo({left:Math.max(0,Math.min(left,track.scrollWidth-track.clientWidth))});
+}
+
+function setupDesktopCarousel(track) {
+  const frame = document.createElement('div');
+  frame.className = 'desktop-carousel';
+  track.before(frame);
+  frame.append(track);
+  track.classList.add('desktop-carousel-track');
+  const controls = [-1,1].map(direction => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'desktop-carousel-arrow';
+    button.dataset.direction = direction < 0 ? 'previous' : 'next';
+    button.textContent = direction < 0 ? '‹' : '›';
+    button.setAttribute('aria-label',direction < 0 ? 'Item anterior' : 'Próximo item');
+    button.tabIndex = -1;
+    button.hidden = true;
+    button.onpointerdown = event => event.preventDefault();
+    button.onclick = () => {
+      const tiles = desktopButtons();
+      const current = tiles.indexOf(desktopFocus);
+      focusDesktopLauncher(tiles[Math.max(0,Math.min(current + direction,tiles.length-1))]);
+    };
+    frame.append(button);
+    return button;
+  });
+  const update = () => {
+    const overflow = track.clientWidth > 0 && track.scrollWidth > track.clientWidth + 2;
+    for (const button of controls) button.hidden = !overflow;
+    const tiles = [...track.querySelectorAll('.desktop-tile:not([hidden]):not(:disabled)')];
+    const active = tiles.indexOf(desktopFocus);
+    controls[0].disabled = active <= 0;
+    controls[1].disabled = active === tiles.length - 1;
+  };
+  desktopCarousels.set(track,{frame,update});
+  if ('ResizeObserver' in window) new ResizeObserver(update).observe(track);
+}
+
 function focusDesktopLauncher(button = desktopFocus) {
   if (!desktopHome.getClientRects().length || desktopHome.inert || desktopStandby.open) return;
   const buttons = desktopButtons();
   const target = buttons.includes(button) ? button : buttons[0];
   if (!target) return;
   target.focus({preventScroll:true});
-  target.scrollIntoView({block:'nearest',inline:'nearest'});
+  centerDesktopTile(target);
 }
 
 function showDesktopGroup(group) {
   const previous = desktopGroup;
   desktopGroup = group;
-  desktopGroups.inert = Boolean(group);
+  desktopCarousels.get(desktopGroups).frame.inert = Boolean(group);
   desktopHome.toggleAttribute('data-desktop-overlay',Boolean(group));
   desktopBack.hidden = !group;
   for (const entry of desktopSections.values()) entry.section.classList.toggle('desktop-group-active',entry === group);
@@ -63,6 +107,7 @@ function refreshDesktopGroups() {
   if (!buttons.includes(desktopFocus)) desktopFocus = buttons[0] || null;
   tintDesktop(desktopFocus);
   for (const button of buttons) button.tabIndex = button === desktopFocus ? 0 : -1;
+  for (const {update} of desktopCarousels.values()) update();
 }
 
 for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
@@ -88,6 +133,7 @@ function formatDesktopTile(tile) {
   tile.append(text);
 }
 for (const tile of desktopHome.querySelectorAll('.desktop-tile')) formatDesktopTile(tile);
+for (const track of desktopHome.querySelectorAll('.desktop-launch-strip,.desktop-grid')) setupDesktopCarousel(track);
 refreshDesktopGroups();
 desktopBack.onclick = () => showDesktopGroup(null);
 desktopHome.addEventListener('focusin',event => {
@@ -96,6 +142,8 @@ desktopHome.addEventListener('focusin',event => {
   desktopFocus = tile;
   tintDesktop(tile);
   for (const button of desktopButtons()) button.tabIndex = button === tile ? 0 : -1;
+  centerDesktopTile(tile);
+  desktopCarousels.get(tile.closest('.desktop-carousel-track'))?.update();
 });
 
 desktopHome.addEventListener('pointerover',event => {
