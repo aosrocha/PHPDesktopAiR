@@ -571,6 +571,8 @@ function openVideoLibrary() {
   }
 
   const vodPlayButton = find('[data-vod-play]');
+  const vodSurface = document.createElement('div');
+  vodSurface.className = 'vod-player-surface';
   function toggleVodPlayback() {
     if (media.paused) media.play().catch(() => {});
     else media.pause();
@@ -583,7 +585,7 @@ function openVideoLibrary() {
 
   function syncVodFullscreen() {
     if (!dialog.hasAttribute('data-vod-expanded')) return;
-    if (document.fullscreenElement === dialog) dialog.setAttribute('data-vod-native','');
+    if (document.fullscreenElement === vodSurface) dialog.setAttribute('data-vod-native','');
     else if (dialog.hasAttribute('data-vod-native') && dialog.open) stopVideo();
   }
 
@@ -1016,10 +1018,14 @@ function openVideoLibrary() {
       lastFocus = document.activeElement;
       if (target === 'tv') dialog.show();
       else {
-        dialog.toggleAttribute('data-vod-expanded',target === 'vod');
+        if (target === 'vod') {
+          dialog.setAttribute('data-vod-expanded','');
+          vodSurface.append(...dialog.childNodes);
+          dialog.append(vodSurface);
+        }
         dialog.showModal();
         if (target === 'vod') {
-          dialog.requestFullscreen?.().catch(() => {});
+          vodSurface.requestFullscreen?.().catch(() => {});
           vodPlayButton.focus();
         }
       }
@@ -1076,13 +1082,14 @@ function openVideoLibrary() {
   function stopVideo() {
     dialog.removeAttribute('data-vod-native');
     dialog.removeAttribute('data-vod-expanded');
-    if (document.fullscreenElement === dialog) document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === dialog || document.fullscreenElement === vodSurface) document.exitFullscreen().catch(() => {});
     dialog.removeAttribute('data-tv-expanded');
     tvFocusBeforeFullscreen = null;
     tvFullscreen.textContent = 'Tela cheia';
     playbackRequest++;
     clearVideoSource();
     if (dialog.open) dialog.close();
+    if (vodSurface.parentNode === dialog) vodSurface.replaceWith(...vodSurface.childNodes);
     if (tvChannel) {
       tvChannel = '';
       tvFormat = '';
