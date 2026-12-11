@@ -280,7 +280,7 @@ function openMusic() {
         <div class="music-playlist-heading">
           <div class="music-playlist-title"><h2 data-title>Biblioteca</h2>
             <button type="button" class="btn primary music-playlist-play" data-playlist-play aria-label="Reproduzir playlist" title="Reproduzir playlist" disabled>▶</button>
-          </div><p data-count></p>
+          </div><p data-count></p><p data-cover-status role="status" hidden></p>
         </div>
         <button type="button" class="music-meter" data-meter title="Clique duas vezes para alternar entre VU digital, espectro e VU analógico">
           <span data-meter-mode>VU digital estéreo</span><canvas width="336" height="108" aria-hidden="true"></canvas>
@@ -309,7 +309,49 @@ function openMusic() {
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
   const visualizer = createMusicVisualizer(audio, find('[data-meter]'));
   const cover = find('[data-cover]'), shuffleButton = find('[data-shuffle]'), repeatButton = find('[data-repeat]');
-  cover.onerror = () => { cover.hidden = true; };
+  const coverStatus = find('[data-cover-status]');
+  let coverRequest, coverUrl;
+  function coverError(message) {
+    cover.hidden = true;
+    coverStatus.textContent = message;
+    coverStatus.hidden = false;
+  }
+  cover.onerror = () => {
+    if (coverUrl && cover.getAttribute('src') === coverUrl) coverError('O navegador não conseguiu abrir a capa.');
+  };
+
+  function clearCover() {
+    coverRequest?.abort();
+    cover.removeAttribute('src');
+    if (coverUrl) URL.revokeObjectURL(coverUrl);
+    coverUrl = null;
+    cover.hidden = true;
+    coverStatus.hidden = true;
+  }
+
+  async function loadCover(playlist) {
+    clearCover();
+    if (!playlist) return;
+    const request = new AbortController();
+    coverRequest = request;
+    const params = new URLSearchParams({action:'musicCover', path:playlist.path});
+    try {
+      const response = await fetch(API + '?' + params, {signal:request.signal, cache:'no-store'});
+      if (request.signal.aborted || response.status === 204) return;
+      if (!response.ok) {
+        const details = await response.json().catch(() => null);
+        throw new Error(details?.error || 'Não foi possível carregar a capa (HTTP ' + response.status + ').');
+      }
+      const image = await response.blob();
+      if (request.signal.aborted) return;
+      if (image.type !== 'image/png') throw new Error('O servidor não retornou uma imagem PNG para a capa.');
+      coverUrl = URL.createObjectURL(image);
+      cover.src = coverUrl;
+      cover.hidden = false;
+    } catch (error) {
+      if (!request.signal.aborted) coverError(error.message);
+    }
+  }
   let playlists = [], tracks = [], selected = '', queue = [], current = -1, playlistTracks = [];
   let libraryRequest = 0, closed = false;
   let shuffle = false, repeat = 'off', naturalOrder = [];
@@ -443,14 +485,6 @@ function openMusic() {
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
     const visibleTracks = playlistTracks.filter(track => track.path.toLocaleLowerCase('pt-BR').includes(query));
     find('[data-title]').textContent = playlist?.name || 'Biblioteca';
-    const coverUrl = playlist?.hasCover ? API + '?' + new URLSearchParams({action:'musicCover', path:playlist.path}) : '';
-    if (!coverUrl) {
-      cover.hidden = true;
-      cover.removeAttribute('src');
-    } else if (cover.getAttribute('src') !== coverUrl) {
-      cover.hidden = false;
-      cover.src = coverUrl;
-    }
     find('[data-count]').textContent = playlist ? `${visibleTracks.length} de ${playlistTracks.length} faixas` : '';
     find('[data-playlist-play]').disabled = !playlistTracks.length;
     const rows = document.createDocumentFragment();
@@ -483,6 +517,7 @@ function openMusic() {
       button.onclick = () => {
         selected = playlist.path;
         search.value = '';
+        loadCover(playlist);
         renderPlaylists();
         renderTracks();
         [...nav.children].find(item => item.hasAttribute('aria-current'))?.focus();
@@ -507,7 +542,6 @@ function openMusic() {
       const library = await api('musicLibrary');
       if (closed || request !== libraryRequest) return;
       ({playlists, tracks} = library);
-      cover.removeAttribute('src');
       if (!playlists.some(item => item.path === selected)) selected = '';
       status.textContent = !playlists.length ? 'Configure a pasta em Painel de Controle → Configuração de aplicativos → Opções de Música.'
         : library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'
@@ -518,6 +552,7 @@ function openMusic() {
       tracks = [];
       status.textContent = error.message;
     }
+    loadCover(playlists.find(item => item.path === selected));
     renderPlaylists();
     renderTracks();
   }
@@ -527,9 +562,15 @@ function openMusic() {
   find('[data-reload]').onclick = () => reloadLibrary(false);
   state.reloadLibrary = reloadLibrary;
   state.onHide = () => { mini.hidden = !queue[current]; visualizer.setVisible(false); };
-  state.onShow = () => { mini.hidden = true; visualizer.setVisible(true); search.focus({preventScroll:true}); };
+  state.onShow = () => {
+    mini.hidden = true;
+    visualizer.setVisible(true);
+    search.focus({preventScroll:true});
+    loadCover(playlists.find(item => item.path === selected));
+  };
   state.onClose = () => {
     closed = true;
+    clearCover();
     visualizer.close();
     audio.pause();
     audio.removeAttribute('src');

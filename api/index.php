@@ -280,7 +280,11 @@ try {
             }
             $path = MusicLibrary::cover($fm, $userId, $desktopAccess->musicFolder(), (string)($_GET['path'] ?? ''));
             session_write_close();
-            $fm->streamPreview($path, 'image/png', 'cover.png', $method === 'HEAD', null);
+            if ($path === null) {
+                http_response_code(204);
+            } else {
+                $fm->streamPreview($path, 'image/png', 'cover.png', $method === 'HEAD', null);
+            }
             break;
         }
 
