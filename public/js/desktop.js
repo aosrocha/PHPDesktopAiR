@@ -12,52 +12,131 @@ function windowApplication(key) {
   return kind === 'app' ? name : kind === 'preview' ? 'media' : kind;
 }
 
-function refreshAccountApps() {
-  const host = document.querySelector('[data-account-app-groups]');
-  const groups = [];
-  for (const section of document.querySelectorAll('#desktopHome [data-app-group]')) {
-    const launches = [...section.querySelectorAll('button[data-desktop-app],button[data-open-settings]')]
-      .filter(button => appAvailable(button.dataset.desktopApp));
-    if (!launches.length) continue;
+const desktopHome = document.getElementById('desktopHome');
+const desktopGroups = document.getElementById('desktopGroups');
+const desktopBack = document.getElementById('desktopBack');
+const desktopStandby = document.getElementById('desktopStandby');
+const desktopStandbyButton = document.getElementById('desktopStandbyButton');
+const desktopSections = new Map();
+let desktopGroup = null;
+let desktopFocus = null;
+let standbyClockTimer, standbyBlankTimer;
 
-    const group = document.createElement('details');
-    group.className = 'account-app-group';
-    const summary = document.createElement('summary');
-    summary.className = 'btn';
-    const icon = document.createElement('img');
-    icon.src = 'icones/' + (section.dataset.appGroupIcon || 'ui-grupos.png');
-    icon.alt = '';
-    icon.className = 'desktop-menu-icon';
-    const arrow = document.createElement('span');
-    arrow.className = 'account-menu-arrow';
-    arrow.setAttribute('aria-hidden','true');
-    arrow.textContent = '›';
-    summary.append(icon,section.dataset.appGroup,arrow);
-    const buttons = document.createElement('div');
-    for (const launch of launches) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn';
-      button.textContent = [...launch.childNodes]
-        .filter(node => node.nodeType !== Node.ELEMENT_NODE || node.getAttribute('aria-hidden') !== 'true')
-        .map(node => node.textContent).join('').trim();
-      const tileIcon = launch.querySelector('.desktop-icon');
-      if (tileIcon) {
-        const appIcon = tileIcon.cloneNode(true);
-        appIcon.classList.add('desktop-menu-icon');
-        button.prepend(appIcon);
-      }
-      button.onclick = () => {
-        if (appAvailable(launch.dataset.desktopApp)) launch.click();
-      };
-      buttons.append(button);
-    }
-    group.append(summary,buttons);
-    groups.push(group);
-  }
-  host.replaceChildren(...groups);
-  document.getElementById('accountApps').hidden = !groups.length;
+function desktopButtons() {
+  const layer = desktopGroup?.section || desktopGroups;
+  return [...layer.querySelectorAll('.desktop-tile:not([hidden]):not(:disabled)')];
 }
+
+function focusDesktopLauncher(button = desktopFocus) {
+  if (!desktopHome.getClientRects().length || desktopHome.inert || desktopStandby.open) return;
+  const buttons = desktopButtons();
+  const target = buttons.includes(button) ? button : buttons[0];
+  if (!target) return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+function showDesktopGroup(group) {
+  const previous = desktopGroup;
+  desktopGroup = group;
+  desktopGroups.hidden = Boolean(group);
+  desktopBack.hidden = !group;
+  for (const entry of desktopSections.values()) entry.section.classList.toggle('desktop-group-active',entry === group);
+  desktopFocus = null;
+  focusDesktopLauncher(previous && !group ? previous.button : undefined);
+}
+
+function refreshDesktopGroups() {
+  for (const {section,button} of desktopSections.values()) {
+    button.hidden = section.hidden || !section.querySelector('.desktop-tile:not([hidden])');
+  }
+  if (desktopGroup?.button.hidden) showDesktopGroup(null);
+  const buttons = desktopButtons();
+  if (!buttons.includes(desktopFocus)) desktopFocus = buttons[0] || null;
+  for (const button of buttons) button.tabIndex = button === desktopFocus ? 0 : -1;
+}
+
+for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'desktop-tile';
+  button.setAttribute('aria-controls',section.id || (section.id = section.querySelector('h2').id + 'Group'));
+  const icon = document.createElement('img');
+  icon.src = 'icones/' + section.dataset.appGroupIcon;
+  icon.alt = '';
+  icon.className = 'desktop-icon';
+  button.append(icon,section.dataset.appGroup);
+  const entry = {section,button};
+  desktopSections.set(section.dataset.appGroup,entry);
+  button.onclick = () => showDesktopGroup(entry);
+  desktopGroups.insertBefore(button,desktopStandbyButton);
+}
+
+for (const tile of desktopHome.querySelectorAll('.desktop-tile')) {
+  const text = document.createElement('span');
+  text.className = 'desktop-tile-label';
+  for (const node of [...tile.childNodes]) if (node.nodeType === Node.TEXT_NODE) text.append(node);
+  tile.append(text);
+}
+refreshDesktopGroups();
+desktopBack.onclick = () => showDesktopGroup(null);
+desktopHome.addEventListener('focusin',event => {
+  const tile = event.target.closest('.desktop-tile');
+  if (!tile) return;
+  desktopFocus = tile;
+  for (const button of desktopButtons()) button.tabIndex = button === tile ? 0 : -1;
+});
+
+function navigateDesktopKey(event) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || desktopHome.inert || desktopStandby.open) return;
+  const buttons = desktopButtons();
+  const index = buttons.indexOf(document.activeElement);
+  const {key} = event;
+  if (['ArrowLeft','ArrowRight','Home','End'].includes(key)) {
+    event.preventDefault();
+    const next = key === 'Home' ? 0 : key === 'End' ? buttons.length-1 :
+      index < 0 ? Math.max(0,buttons.indexOf(desktopFocus)) : Math.max(0,Math.min(buttons.length-1,index+(key === 'ArrowRight' ? 1 : -1)));
+    focusDesktopLauncher(buttons[next]);
+  } else if (desktopGroup && ['Escape','Backspace','BrowserBack','GoBack','Back','NavigateBackward'].includes(key)) {
+    event.preventDefault();
+    if (!event.repeat) showDesktopGroup(null);
+  } else if (['OK','Select','Accept'].includes(key) || (key === 'Enter' && event.repeat)) {
+    event.preventDefault();
+    if (!event.repeat) document.activeElement?.closest('button')?.click();
+  }
+}
+desktopHome.addEventListener('keydown',navigateDesktopKey);
+
+desktopStandbyButton.onclick = () => {
+  if (desktopStandby.open) return;
+  const clock = desktopStandby.querySelector('time');
+  const format = new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const update = () => { clock.textContent = format.format(new Date()); };
+  clock.hidden = false;
+  update();
+  desktopStandby.showModal();
+  standbyClockTimer = setInterval(update,1000);
+  standbyBlankTimer = setTimeout(() => {
+    clearInterval(standbyClockTimer);
+    clock.hidden = true;
+  },600000);
+};
+
+function wakeDesktop(event) {
+  if (!desktopStandby.open) return;
+  if (event.cancelable) event.preventDefault();
+  event.stopImmediatePropagation();
+  desktopStandby.close();
+}
+for (const event of ['keydown','pointermove','pointerdown','wheel']) {
+  desktopStandby.addEventListener(event,wakeDesktop);
+}
+desktopStandby.oncancel = wakeDesktop;
+desktopStandby.onclose = () => {
+  clearInterval(standbyClockTimer);
+  clearTimeout(standbyBlankTimer);
+  focusDesktopLauncher(desktopStandbyButton);
+};
 
 function bindLibraryFolderPicker(group, action, applicationLabel, getValue, setValue, canUse = path => !!path) {
   group.insertAdjacentHTML('beforeend',`
@@ -116,7 +195,7 @@ function setDesktopPermissions(blocked) {
   for (const tile of document.querySelectorAll('[data-desktop-app]')) {
     tile.hidden = !appAvailable(tile.dataset.desktopApp);
   }
-  refreshAccountApps();
+  refreshDesktopGroups();
   for (const windowState of fileWindows.values()) {
     const allowed = appAvailable(windowApplication(windowState.key));
     if (!allowed && windowState.key === 'app:music') {
@@ -170,6 +249,7 @@ function applyDesktopAppearance(settings) {
     desktop.style.removeProperty('--desktop-wallpaper');
   }
   $('#desktopCreateGroup').hidden = !settings.showCreate;
+  refreshDesktopGroups();
 }
 
 async function openDesktopAppearance() {

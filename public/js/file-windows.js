@@ -1,6 +1,7 @@
 const fileWindows = new Map();
 const fileWindowLimit = 8;
 const fileTasks = document.getElementById('fileTasks');
+const desktopDock = document.getElementById('desktopDock');
 const fileWindowLayer = document.getElementById('fileWindowLayer');
 let activeFileWindow = null;
 let fileWindowBackground = [];
@@ -42,8 +43,11 @@ function removeFileWindow(windowState) {
   else windowState.panel.remove();
   windowState.task.remove();
   fileWindows.delete(windowState.key);
+  desktopDock.toggleAttribute('data-has-windows',fileWindows.size > 0);
   fileTasks.hidden = fileWindows.size === 0;
-  if (windowState.previousFocus?.isConnected) windowState.previousFocus.focus({ preventScroll: true });
+  if (windowState.previousFocus?.getClientRects().length && !windowState.previousFocus.closest('[inert]')) {
+    windowState.previousFocus.focus({preventScroll:true});
+  } else if (!activeFileWindow) focusDesktopLauncher();
 }
 
 const closeFileDialog = document.getElementById('closeFileDialog');
@@ -231,6 +235,7 @@ function registerFileWindow(key, item, panel) {
   panel.querySelector('[data-window-close]').onclick = () => closeFileWindow(state);
   task.onclick = () => showFileWindow(state);
   fileWindows.set(key, state);
+  desktopDock.setAttribute('data-has-windows','');
   // Keep viewers at a fixed position in the DOM to preserve their state while minimized.
   fileWindowLayer.append(panel);
   fileTasks.append(task);

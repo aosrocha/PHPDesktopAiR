@@ -1,18 +1,54 @@
 #appView { --desktop-dock-height: 3rem; height: 100dvh; }
-.desktop-home {
-  flex: 1; min-height: 0; overflow: auto;
+.desktop-home { flex:1; min-height:0; overflow:auto; }
+.desktop-main {
+  --desktop-tile-height:clamp(14rem,52dvh,29rem);
+  display:grid; grid-template-rows:auto minmax(0,1fr); min-height:100%;
+  max-width:100rem; margin-inline:auto; padding:clamp(.65rem,3vw,2rem); box-sizing:border-box;
 }
-.desktop-main { width: min(70rem, 100%); margin-inline: auto; padding: clamp(1.15rem, 5vw, 3rem); }
-.desktop-main h2,.desktop-control h2 { margin: 0 0 .75rem; font-size: 1rem; }
-.desktop-main section + section,.desktop-control section + section { margin-top: 1.7rem; }
-.desktop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: .65rem; }
-.desktop-tile {
-  display: grid; justify-items: start; align-content: start; gap: .6rem; min-height: 6.4rem;
-  padding: .85rem; border: 1px solid #d7e2ee; border-radius: .85rem; background: #ffffffd9;
-  font: 600 .9rem/1.35 system-ui, sans-serif; color: var(--text); text-align: start; cursor: pointer;
+.desktop-main [hidden],.desktop-main [data-app-group]:not(.desktop-group-active) { display:none; }
+.desktop-launch-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; min-height:2.4rem; }
+.desktop-profile { display:flex; align-items:center; gap:.5rem; margin-inline-start:auto; color:var(--text); }
+.desktop-home:is([data-background="night"],[data-background="custom"]) .desktop-profile { color:#fff; }
+.desktop-main [data-app-group].desktop-group-active { align-self:safe center; min-width:0; }
+.desktop-main h2 { margin:0 0 .6rem; font-size:1.05rem; }
+.desktop-control h2 { margin:0 0 .75rem; font-size:1rem; }
+.desktop-control section + section { margin-top:1.7rem; }
+.desktop-main :is(.desktop-launch-strip,.desktop-grid) {
+  display:flex; gap:0; overflow-x:auto; align-self:safe center;
+  padding:.35rem calc(var(--desktop-tile-height) * .14);
 }
-.desktop-tile:hover { border-color: #90add1; background: #fff; }
-.desktop-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#appView .desktop-main button.desktop-tile {
+  --tile-accent:#8cbdff;
+  display:flex; flex-direction:column; justify-content:space-between; align-items:center; flex:1 0 9rem;
+  gap:.65rem; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
+  transform:skewX(-15deg); border:0; border-inline-end:1px solid #ffffff52; border-radius:0;
+  background:linear-gradient(158deg,var(--tile-color,#34557f),#111b31 82%);
+  color:#fff; text-align:center; cursor:pointer;
+}
+#appView .desktop-main button.desktop-tile[hidden] { display:none; }
+#appView .desktop-main button.desktop-tile:last-child { border-inline-end:0; }
+#appView .desktop-main button.desktop-tile:nth-child(2) { --tile-color:#365b70; }
+#appView .desktop-main button.desktop-tile:nth-child(3) { --tile-color:#664a84; }
+#appView .desktop-main button.desktop-tile:nth-child(4) { --tile-color:#366a5e; }
+#appView .desktop-main #desktopStandbyButton { --tile-color:#3f5075; }
+#appView .desktop-main #btnLogout { --tile-color:#774458; }
+#appView .desktop-main button.desktop-tile:is(:hover,:focus) {
+  position:relative; z-index:1; outline:3px solid var(--theme-accent,var(--tile-accent)); outline-offset:-4px;
+  filter:brightness(1.13);
+}
+.desktop-tile > :is(.desktop-icon,.desktop-tile-label) { transform:skewX(15deg); }
+.desktop-tile-label { align-self:stretch; font:650 clamp(.9rem,1.65vw,1.6rem)/1.2 system-ui,sans-serif; overflow-wrap:anywhere; }
+.desktop-main .desktop-tile > .desktop-icon { margin-top:clamp(.5rem,5dvh,3rem); }
+.desktop-main .desktop-tile > img.desktop-icon { object-fit:contain; }
+.desktop-home[data-density="compact"] .desktop-main { --desktop-tile-height:clamp(12rem,43dvh,24rem); }
+#desktopStandby[open] {
+  position:fixed; inset:0; display:grid; place-items:center; width:100%; height:100%;
+  max-width:none; max-height:none; margin:0; padding:0; border:0; background:#000; color:#c2c8d2;
+  cursor:none;
+}
+#desktopStandby::backdrop { background:#000; }
+#desktopStandby time { font:300 clamp(4rem,18vw,16rem)/1 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+#desktopStandby time[hidden],#desktopDock:not([data-has-windows]) { display:none; }
 .desktop-icon {
   display: grid; place-items: center; width: 2.6rem; height: 2.6rem;
   border-radius: .7rem; font: 700 1.35rem/1 system-ui, sans-serif;
@@ -42,28 +78,6 @@
   border-bottom: 1.5px solid currentColor;
 }
 .desktop-tray { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
-#desktopDock #accountMenu { flex: 0 0 auto; }
-#desktopDock #accountMenu > summary::after { transform: translateY(.1rem) rotate(225deg); }
-#desktopDock #accountMenu > .toolbar-menu-items {
-  top: auto; bottom: 100%; right: auto; left: 0;
-  min-width: min(12rem, calc(100vw - 1rem));
-}
-.account-apps summary.btn, .account-app-group summary.btn {
-  width: 100%; text-align: start; cursor: pointer;
-}
-.account-apps[open] > summary, .account-app-group[open] > summary { background: var(--hover); }
-.account-menu-arrow { margin-inline-start: auto; color: var(--muted); }
-.account-apps > div, .account-app-group > div {
-  position: fixed; z-index: 1; width: min(13rem, calc((100vw - 20px) / 2));
-  max-height: calc(100dvh - 12px); overflow: auto;
-  padding: .25rem; border: 1px solid var(--border); border-radius: .5rem;
-  background: var(--panel); box-shadow: 0 6px 22px #1d344a30;
-}
-.desktop-menu-icon {
-  flex: 0 0 1.2rem; display: inline-grid; place-items: center;
-  width: 1.2rem; height: 1.2rem; border-radius: .25rem; font-size: .83rem; line-height: 1;
-  object-fit: contain;
-}
 .desktop-clock { color: var(--text); font-size: .84rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .desktop-dock .office-taskbar { min-width: 0; border: 0; }
@@ -74,12 +88,6 @@
 .desktop-control-grid .btn { text-align: start; min-height: 2.9rem; }
 #appView .item-context-menu { z-index: 56; }
 #appView #modal { z-index: 58; }
-@media (max-width: 520px) {
-  .desktop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #desktopDock .account-name { display: none; }
-  #desktopDock #accountMenu > summary.btn { padding-inline: .4rem; }
-}
-
 .desktop-home,.desktop-swatch {
   --desktop-sky: radial-gradient(ellipse at 16% 8%, #dcecff, transparent 55%), linear-gradient(142deg,#f6faff,#e8eefb);
   --desktop-background: var(--desktop-sky);
@@ -94,8 +102,6 @@
 .desktop-swatch[data-background="custom"] { --desktop-background: linear-gradient(145deg,#e6eaff,#afcce3); }
 .desktop-home:is([data-background="night"],[data-background="custom"]) .desktop-main :is(h1,h2) { color:#fff; }
 .desktop-home[data-background="custom"] .desktop-main :is(h1,h2) { text-shadow:0 2px 8px #091426; }
-.desktop-home[data-density="compact"] .desktop-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,7rem),1fr)); }
-.desktop-home[data-density="compact"] .desktop-tile { min-height:4.75rem;padding:.6rem;gap:.4rem; }
 .desktop-home[data-density="compact"] .desktop-icon { width:2rem;height:2rem;font-size:1.1rem; }
 [data-desktop-app][hidden],#desktopCreateGroup[hidden],#desktopCreateGroup:not(:has(.desktop-tile:not([hidden]))) { display:none; }
 .desktop-theme-list {

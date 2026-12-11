@@ -6,7 +6,7 @@
 <title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
-<link rel="stylesheet" href="css/desktop.css?v=system-groups">
+<link rel="stylesheet" href="css/desktop.css?v=desktop-layers">
 <link rel="stylesheet" href="css/admin.css?v=inline-settings">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="vendor/calculator/calculator.css?v=solutions">
 <link rel="stylesheet" href="vendor/karaoke/karaoke.css?v=track-progress">
 <link rel="stylesheet" href="vendor/music/music.css?v=track-artwork">
-<link rel="stylesheet" href="vendor/video-library/video-library.css?v=vod-fullscreen">
+<link rel="stylesheet" href="vendor/video-library/video-library.css?v=centered-tiles">
 <link rel="stylesheet" href="css/interface-themes.css?v=international-club-themes">
 </head>
 <body>
@@ -58,6 +58,14 @@
 <div id="appView" class="app hidden">
   <div class="desktop-home" id="desktopHome">
     <main class="desktop-main" aria-label="Área de trabalho">
+      <div class="desktop-launch-header">
+        <button id="desktopBack" class="btn" type="button" hidden>‹ Grupos</button>
+        <div class="desktop-profile"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami">Minha conta</span></div>
+      </div>
+      <nav class="desktop-launch-strip" id="desktopGroups" aria-label="Grupos de aplicativos">
+        <button id="desktopStandbyButton" class="desktop-tile" type="button"><span class="desktop-icon desktop-settings" aria-hidden="true">◐</span>Standby</button>
+        <button id="btnLogout" class="desktop-tile" type="button"><span class="desktop-icon desktop-files" aria-hidden="true">⇥</span>Sair da conta</button>
+      </nav>
       <section aria-labelledby="desktopSystem" data-app-group="Sistemas" data-app-group-icon="ui-propriedades.png">
         <h2 id="desktopSystem">Sistemas</h2>
         <div class="desktop-grid">
@@ -173,16 +181,6 @@
     <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
   </div>
   <div class="desktop-dock" id="desktopDock">
-    <details id="accountMenu" class="toolbar-menu">
-      <summary class="btn" aria-label="Minha conta" title="Minha conta"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami" class="account-name">Minha conta</span></summary>
-      <div class="toolbar-menu-items">
-        <details id="accountApps" class="account-apps">
-          <summary class="btn"><img class="desktop-menu-icon" src="icones/ui-propriedades.png" alt=""> Aplicativos <span class="account-menu-arrow" aria-hidden="true">›</span></summary>
-          <div data-account-app-groups></div>
-        </details>
-        <button id="btnLogout" type="button" class="btn danger"><span class="desktop-menu-icon" aria-hidden="true">⇥</span> Sair</button>
-      </div>
-    </details>
     <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
     <div id="musicMiniPlayer" class="music-mini-player" role="group" aria-label="Miniplayer de música" hidden></div>
     <div class="desktop-tray">
@@ -193,6 +191,7 @@
     </div>
   </div>
 
+  <dialog id="desktopStandby" aria-label="Standby"><time></time></dialog>
   <div id="fileWindowLayer"></div>
   <div id="fileTaskMenu" class="item-context-menu" role="menu" aria-label="Ações da janela" hidden>
     <button type="button" class="btn" role="menuitem">Restaurar</button>
@@ -242,8 +241,8 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
-<script src="js/desktop.js?v=system-groups"></script>
-<script src="js/file-windows.js?v=minimized-focus"></script>
+<script src="js/desktop.js?v=desktop-layers"></script>
+<script src="js/file-windows.js?v=desktop-layers"></script>
 <script src="js/office-editor.js?v=location-types"></script>
 <script src="js/csv-preview.js?v=location-types"></script>
 <script src="js/image-editor.js?v=location-types"></script>
@@ -260,6 +259,6 @@
 <script src="vendor/karaoke/karaoke.js?v=library-picker"></script>
 <script src="vendor/music/music.js?v=track-artwork"></script>
 <script src="vendor/video-library/video-library.js?v=vod-fullscreen"></script>
-<script src="js/app.js?v=tv-guide"></script>
+<script src="js/app.js?v=desktop-layers"></script>
 </body>
 </html>

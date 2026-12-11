@@ -2156,7 +2156,6 @@ for (const menu of toolbarMenus) {
     for (const other of toolbarMenus) {
       if (other !== menu) other.open = false;
     }
-    if (menu.id === 'accountMenu') return;
     const panel = menu.querySelector('.toolbar-menu-items');
     panel.style.translate = '';
     const { left, right } = panel.getBoundingClientRect();
@@ -2172,8 +2171,7 @@ for (const menu of toolbarMenus) {
   menu.addEventListener('click', event => {
     if (!event.target.closest('.toolbar-menu-items button')) return;
     menu.open = false;
-    if ($('#modal').classList.contains('hidden') &&
-        (menu.id !== 'accountMenu' || menu.contains(document.activeElement))) menu.querySelector('summary').focus();
+    if ($('#modal').classList.contains('hidden')) menu.querySelector('summary').focus();
   });
 }
 document.addEventListener('pointerdown', event => {
@@ -2589,7 +2587,7 @@ let desktopClickWindow;
 function showDesktopHome() {
   if (!$('#modal').classList.contains('hidden')) return;
   if (activeFileWindow) hideFileWindow(activeFileWindow);
-  (desktopLaunchFiles.hidden ? $('[data-open-settings]') : desktopLaunchFiles).focus();
+  focusDesktopLauncher();
 }
 
 desktopHomeButton.addEventListener('click', event => {
@@ -2808,70 +2806,6 @@ function openControlPanel(page = 'overview') {
 }
 
 $('[data-open-settings]').onclick = () => openControlPanel();
-const accountMenu = $('#accountMenu');
-const accountApps = $('#accountApps');
-
-function positionAccountSubmenu(branch) {
-  const trigger = branch.querySelector(':scope > summary').getBoundingClientRect();
-  const pane = branch.querySelector(':scope > div');
-  const edge = 6;
-  const viewport = document.documentElement;
-  const { width, height } = pane.getBoundingClientRect();
-  const right = trigger.right;
-  const left = trigger.left - width;
-  const openLeft = right + width > viewport.clientWidth - edge &&
-    (left >= edge || trigger.left > viewport.clientWidth - right);
-  const side = openLeft ? left : right;
-  pane.style.left = Math.max(edge, Math.min(side, viewport.clientWidth - width - edge)) + 'px';
-  pane.style.top = Math.max(edge, Math.min(trigger.top, viewport.clientHeight - height - edge)) + 'px';
-  branch.querySelector('.account-menu-arrow').textContent = openLeft ? '‹' : '›';
-}
-
-accountMenu.addEventListener('toggle', () => {
-  if (!accountMenu.open) {
-    for (const branch of accountMenu.querySelectorAll('details[open]')) branch.open = false;
-  }
-});
-accountApps.addEventListener('toggle', event => {
-  const branch = event.target;
-  if (branch.open && accountMenu.open) {
-    for (const sibling of branch.parentElement.children) {
-      if (sibling !== branch && sibling.matches('details[open]')) sibling.open = false;
-    }
-    positionAccountSubmenu(branch);
-  } else {
-    for (const descendant of branch.querySelectorAll('details[open]')) descendant.open = false;
-  }
-}, true);
-accountApps.addEventListener('pointerover', event => {
-  const summary = event.target.closest('summary');
-  if (event.pointerType === 'mouse' && summary && accountApps.contains(summary)) summary.parentElement.open = true;
-});
-accountApps.addEventListener('click', event => {
-  const summary = event.target.closest('summary');
-  if (event.pointerType !== 'mouse' || !summary || !accountApps.contains(summary)) return;
-  event.preventDefault();
-  summary.parentElement.open = true;
-});
-accountApps.addEventListener('keydown', event => {
-  const summary = event.target.closest('summary');
-  if (event.key === 'ArrowRight' && summary && accountApps.contains(summary)) {
-    const branch = summary.parentElement;
-    branch.open = true;
-    positionAccountSubmenu(branch);
-    branch.querySelector(':scope > div :is(summary,button)')?.focus();
-    event.preventDefault();
-    return;
-  }
-  if (!['Escape','ArrowLeft'].includes(event.key)) return;
-  const expanded = event.target.closest('details[open]');
-  if (!expanded || !accountApps.contains(expanded)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  expanded.open = false;
-  expanded.querySelector('summary').focus();
-});
-
 // drag & drop
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => {
@@ -2889,6 +2823,7 @@ async function bootApp() {
     account.username = me.user || '';
     setDesktopPermissions(me.blockedApps);
     showApp();
+    focusDesktopLauncher();
     api('desktopAppearance').then(({settings}) => applyDesktopAppearance(settings)).catch(() => {});
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);

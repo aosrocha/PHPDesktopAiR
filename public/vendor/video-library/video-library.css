@@ -4,14 +4,15 @@
 .video-library :is([data-video-kind="series"],.video-card[data-kind="series"]) { --video-ink:#90d2ff; --video-fade:#245d88; --video-base:#111c38; }
 .video-library :is([data-video-kind="anime"],.video-card[data-kind="anime"]) { --video-ink:#fff0a5; --video-fade:#9f416d; --video-base:#301452; }
 .video-library :is([data-video-kind="clips"],.video-card[data-kind="clips"]) { --video-ink:#a0efcd; --video-fade:#1f695c; --video-base:#101d2f; }
+.video-library-main:has(> .video-home:not([hidden])) { display:grid; align-items:safe center; }
 .video-home {
   --video-tile-height:clamp(17rem,59dvh,34rem);
   display:flex; align-items:stretch; overflow-x:auto; padding:.5rem calc(var(--video-tile-height) * .14);
   isolation:isolate;
 }
 .video-home button.video-category {
-  position:relative; flex:1 0 9.5rem; display:flex; align-items:end; min-width:0;
-  min-height:var(--video-tile-height); padding:clamp(.65rem,1.5vw,1.1rem);
+  position:relative; flex:1 0 11rem; display:flex; align-items:end; min-width:0;
+  min-height:var(--video-tile-height); padding:.85rem 1.15rem;
   overflow:hidden; isolation:isolate; transform:skewX(-15deg);
   text-align:start; color:#fff; border:0; border-inline-end:1px solid #ffffff47;
   border-radius:0; background:var(--video-base);
@@ -21,10 +22,10 @@
 .video-home button.video-category:focus { outline:3px solid var(--video-ink); outline-offset:-4px; }
 .video-home button.video-category:is(:focus,:hover) .video-art { filter:brightness(1.22); }
 .video-category-copy {
-  display:grid; min-width:0; gap:.35rem; overflow-wrap:anywhere;
-  transform:skewX(15deg); transform-origin:bottom left; color:#eff1fd;
+  display:grid; width:100%; min-width:0; gap:.35rem; overflow-wrap:anywhere;
+  transform:skewX(15deg); color:#eff1fd;
 }
-.video-category strong { font-size:clamp(1.15rem,2vw,2.15rem); line-height:1.12; }
+.video-category strong { font-size:clamp(1.05rem,1.7vw,1.85rem); line-height:1.15; }
 .video-category-copy > span { font-size:.85rem; }
 .video-category .video-art { z-index:-1; position:absolute; inset:0; border-radius:0; }
 .video-category .video-art img { transform:skewX(15deg) scale(1.55); }
