@@ -88,7 +88,8 @@ function createMusicVisualizer(audio, control) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   const bands = 30;
   const levels = [0, 0];
-  const modes = ['VU digital estéreo', 'Espectro estéreo', 'VU analógico estéreo'];
+  const modes = ['VU digital estéreo', 'Espectro estéreo', 'VU analógico estéreo',
+    'Osciloscópio estéreo', 'Espectro circular', 'Vectorscópio estéreo'];
   const leds = [
     {limit:0.30, color:'#329fff'},
     {limit:0.68, color:'#50e46c'},
@@ -157,14 +158,124 @@ function createMusicVisualizer(audio, control) {
     paint.textAlign = 'start';
   }
 
+  function bandPeak(channel, band) {
+    const [start, end] = channel.bounds[band];
+    let peak = 0;
+    for (let bin = start; bin < end; bin++) peak = Math.max(peak, channel.frequency[bin]);
+    return peak;
+  }
+
+  function drawScope(width, height, active) {
+    const colors = ['#58ccff', '#76f7a1'];
+    for (let index = 0; index < 2; index++) {
+      const row = height / 2;
+      const center = index * row + row / 2;
+      const samples = channels?.[index].samples;
+      if (active) channels[index].analyser.getByteTimeDomainData(samples);
+      paint.strokeStyle = '#334262';
+      paint.lineWidth = 1;
+      paint.beginPath();
+      paint.moveTo(22, center);
+      paint.lineTo(width - 8, center);
+      paint.stroke();
+      paint.fillStyle = colors[index];
+      paint.font = '600 14px system-ui';
+      paint.fillText(index ? 'R' : 'L', 6, center + 5);
+      paint.strokeStyle = colors[index];
+      paint.lineWidth = 1.8;
+      paint.beginPath();
+      for (let point = 0; point <= 384; point++) {
+        const value = active ? (samples[Math.round(point / 384 * (samples.length - 1))] - 128) / 128 : 0;
+        const x = 24 + point / 384 * (width - 34);
+        const y = center - value * row * .43;
+        if (point === 0) paint.moveTo(x, y);
+        else paint.lineTo(x, y);
+      }
+      paint.stroke();
+    }
+  }
+
+  function drawCircular(width, height, active) {
+    const cx = width / 2, cy = height / 2;
+    const radius = Math.min(width, height) * .43;
+    const inner = radius * .35;
+    for (let index = 0; index < 2; index++) {
+      const channel = channels?.[index];
+      if (active) channel.analyser.getByteFrequencyData(channel.frequency);
+      paint.lineWidth = Math.max(1.3, radius * .038);
+      for (let band = 0; band < bands; band++) {
+        const angle = -Math.PI / 2 + (index ? 1 : -1) * Math.PI * (band + .5) / bands;
+        const peak = active ? bandPeak(channel, band) / 255 : 0;
+        const outer = inner + Math.max(2, peak * (radius - inner));
+        paint.strokeStyle = peak ? 'hsl(' + ((index ? 132 : 220) + band * 2) + ' 88% 65%)' : '#334262';
+        paint.beginPath();
+        paint.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
+        paint.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+        paint.stroke();
+      }
+    }
+    paint.fillStyle = '#e1e9f8';
+    paint.font = '600 14px system-ui';
+    paint.textAlign = 'center';
+    paint.fillText('L · R', cx, cy + 5);
+    paint.textAlign = 'start';
+  }
+
+  function drawVectorscope(width, height, active) {
+    const cx = width / 2, cy = height / 2;
+    const radius = Math.min(width, height) * .43;
+    paint.strokeStyle = '#344764';
+    paint.lineWidth = 1;
+    paint.beginPath();
+    paint.arc(cx, cy, radius, 0, Math.PI * 2);
+    paint.moveTo(cx - radius, cy);
+    paint.lineTo(cx + radius, cy);
+    paint.moveTo(cx, cy - radius);
+    paint.lineTo(cx, cy + radius);
+    paint.stroke();
+    paint.strokeStyle = '#76f7bd';
+    paint.fillStyle = '#76f7bd';
+    if (!active) {
+      paint.fillRect(cx - 1, cy - 1, 2, 2);
+      return;
+    }
+    for (const channel of channels) channel.analyser.getByteTimeDomainData(channel.samples);
+    paint.beginPath();
+    for (let point = 0; point < channels[0].samples.length; point += 3) {
+      const left = (channels[0].samples[point] - 128) / 128;
+      const right = (channels[1].samples[point] - 128) / 128;
+      const x = cx + (left - right) * radius / 2;
+      const y = cy - (left + right) * radius / 2;
+      if (point === 0) paint.moveTo(x, y);
+      else paint.lineTo(x, y);
+    }
+    paint.stroke();
+  }
+
   function draw() {
-    const {width, height} = canvas;
+    const box = canvas.getBoundingClientRect();
+    const cssWidth = box.width || 336;
+    const cssHeight = box.height || 108;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, 2200 / Math.max(cssWidth, cssHeight));
+    const pixelWidth = Math.max(1, Math.round(cssWidth * pixelRatio));
+    const pixelHeight = Math.max(1, Math.round(cssHeight * pixelRatio));
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    const width = Math.max(336, Math.min(900, cssWidth));
+    const height = width * cssHeight / cssWidth;
+    paint.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     const active = channels && context?.state === 'running' && !audio.paused && !audio.ended;
     paint.clearRect(0, 0, width, height);
-    if (mode !== 2) {
-      paint.fillStyle = '#111722';
-      paint.fillRect(0, 0, width, height);
-    }
+    paint.fillStyle = '#111722';
+    paint.fillRect(0, 0, width, height);
+    if (mode === 3) drawScope(width, height, active);
+    else if (mode === 4) drawCircular(width, height, active);
+    else if (mode === 5) drawVectorscope(width, height, active);
+    else drawMeters(width, height, active);
+    if (active && visible) frame = requestAnimationFrame(draw);
+  }
+
+  function drawMeters(width, height, active) {
     for (let index = 0; index < 2; index++) {
       const channel = channels?.[index];
       if (mode !== 1) {
@@ -173,7 +284,11 @@ function createMusicVisualizer(audio, control) {
         levels[index] = active ? levels[index] + (level - levels[index]) * speed : 0;
       }
       if (mode === 2) {
-        drawAnalog(index, levels[index], width, height);
+        const faceHeight = Math.min(height, width * .38);
+        paint.save();
+        paint.translate(0, (height - faceHeight) / 2);
+        drawAnalog(index, levels[index], width, faceHeight);
+        paint.restore();
         continue;
       }
       const row = height / 2;
@@ -186,11 +301,7 @@ function createMusicVisualizer(audio, control) {
         if (active) channel.analyser.getByteFrequencyData(channel.frequency);
         const step = (row - 8) / 12;
         for (let band = 0; band < bands; band++) {
-          let peak = 0;
-          if (active) {
-            const [start, end] = channel.bounds[band];
-            for (let bin = start; bin < end; bin++) peak = Math.max(peak, channel.frequency[bin]);
-          }
+          const peak = active ? bandPeak(channel, band) : 0;
           const lit = Math.round(peak / 255 * 12);
           for (let segment = 0; segment < 12; segment++) {
             paint.fillStyle = segment < lit ? leds.find(led => (segment + 1) / 12 <= led.limit).color : '#263145';
@@ -199,13 +310,13 @@ function createMusicVisualizer(audio, control) {
         }
       } else {
         const lit = Math.round(levels[index] * bands);
+        const thickness = Math.max(12, Math.min(55, row * .35));
         for (let band = 0; band < bands; band++) {
           paint.fillStyle = band < lit ? leds.find(led => (band + 1) / bands <= led.limit).color : '#263145';
-          paint.fillRect(23 + band * bar, y + (row - 18) / 2, bar - 2, 18);
+          paint.fillRect(23 + band * bar, y + (row - thickness) / 2, bar - 2, thickness);
         }
       }
     }
-    if (active && visible) frame = requestAnimationFrame(draw);
   }
 
   function refresh() {
@@ -226,12 +337,14 @@ function createMusicVisualizer(audio, control) {
   }
 
   control.ondblclick = toggleMode;
-  control.onclick = event => { if (event.detail === 0) toggleMode(); };
+  control.onclick = event => { if (event.detail === 0 || event.pointerType === 'touch') toggleMode(); };
   if (!AudioContextClass || !paint) {
     control.disabled = true;
     label.textContent = 'Visualizador indisponível';
     return {prepare() {}, refresh() {}, setVisible() {}, close() {}};
   }
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null;
+  observer?.observe(canvas);
   updateModeLabel();
   refresh();
 
@@ -277,6 +390,7 @@ function createMusicVisualizer(audio, control) {
     refresh,
     setVisible(value) { visible = value; refresh(); },
     close() {
+      observer?.disconnect();
       visible = false;
       refresh();
       if (context) {
@@ -436,9 +550,16 @@ function openMusic() {
             <button type="button" class="btn primary music-playlist-play" data-playlist-play aria-label="Reproduzir playlist" title="Reproduzir playlist" disabled>▶</button>
           </div><p data-count></p><p data-cover-status role="status" hidden></p>
         </div>
-        <button type="button" class="music-meter" data-meter title="Clique duas vezes para alternar entre VU digital, espectro e VU analógico">
-          <span data-meter-mode>VU digital estéreo</span><canvas width="336" height="108" aria-hidden="true"></canvas>
-        </button>
+        <div class="music-meter-slot" data-meter-slot>
+          <div class="music-meter-wrap" data-meter-wrap>
+            <button type="button" class="music-meter" data-meter title="Clique duas vezes para trocar a visualização">
+              <span data-meter-mode>VU digital estéreo</span><canvas width="336" height="108" aria-hidden="true"></canvas>
+            </button>
+            <button type="button" class="btn music-meter-expand" data-meter-expand aria-label="Ampliar visualizador" title="Ampliar visualizador">
+              <span aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
       </header>
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>
       <p data-status role="status"></p>
@@ -453,6 +574,7 @@ function openMusic() {
       </table></div>
     </section>
   </div>
+  <div class="music-visual-stage" data-meter-stage hidden></div>
   <footer class="music-controls">
     <div class="music-now"><span aria-hidden="true">♫</span><strong data-now>Nenhuma faixa em reprodução</strong></div>
     <div class="music-transport">
@@ -507,6 +629,28 @@ function openMusic() {
   const list = find('[data-tracks]'), search = find('[data-search]'), status = find('[data-status]');
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
   const visualizer = createMusicVisualizer(audio, find('[data-meter]'));
+  const meterSlot = find('[data-meter-slot]'), meterStage = find('[data-meter-stage]');
+  const meterWrap = find('[data-meter-wrap]'), meterExpand = find('[data-meter-expand]');
+  function toggleMeterSize() {
+    const expanded = meterStage.hidden;
+    (expanded ? meterStage : meterSlot).append(meterWrap);
+    meterStage.hidden = !expanded;
+    panel.classList.toggle('music-visual-only', expanded);
+    meterExpand.title = expanded ? 'Voltar à biblioteca' : 'Ampliar visualizador';
+    meterExpand.setAttribute('aria-label', meterExpand.title);
+    meterExpand.setAttribute('aria-pressed', String(expanded));
+    meterExpand.focus({preventScroll:true});
+    visualizer.refresh();
+  }
+  meterExpand.setAttribute('aria-pressed', 'false');
+  meterExpand.onclick = toggleMeterSize;
+  panel.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !meterStage.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleMeterSize();
+    }
+  });
   const cover = find('[data-cover]'), shuffleButton = find('[data-shuffle]'), repeatButton = find('[data-repeat]');
   const coverStatus = find('[data-cover-status]');
   let coverRequest, coverUrl;
@@ -1027,7 +1171,7 @@ function openMusic() {
   state.onShow = () => {
     syncTaskbar(false);
     visualizer.setVisible(true);
-    search.focus({preventScroll:true});
+    (meterStage.hidden ? search : meterExpand).focus({preventScroll:true});
     loadCover(playlists.find(item => musicItemKey(item) === selected));
   };
   state.onClose = () => {
