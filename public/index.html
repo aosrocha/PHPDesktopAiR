@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="css/native-apps.css?v=1">
 <link rel="stylesheet" href="vendor/calculator/calculator.css?v=solutions">
 <link rel="stylesheet" href="vendor/karaoke/karaoke.css?v=track-progress">
-<link rel="stylesheet" href="css/interface-themes.css?v=theme-gallery">
+<link rel="stylesheet" href="css/interface-themes.css?v=theme-glyphs">
 </head>
 <body>
 
@@ -60,10 +60,10 @@
       <section aria-labelledby="desktopApps" data-app-group="Aplicativos nativos" data-app-group-icon="ui-grupos.png">
         <h2 id="desktopApps">Aplicativos</h2>
         <div class="desktop-grid">
-          <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true">📁</span>Gerenciador de Arquivos</button>
+          <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#files"></use></svg></span>Gerenciador de Arquivos</button>
           <button class="desktop-tile" type="button" data-desktop-app="mail" data-open-mail><span class="desktop-icon desktop-mail" aria-hidden="true">✉</span>E-mail</button>
           <button class="desktop-tile" type="button" data-desktop-app="calendar" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
-          <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><img src="icones/ui-grupos.png" alt=""></span>Contatos</button>
+          <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg></span>Contatos</button>
           <button class="desktop-tile" type="button" data-desktop-app="calculator" data-open-calculator><span class="desktop-icon desktop-settings" aria-hidden="true">▦</span>Calculadora</button>
           <button class="desktop-tile" type="button" data-desktop-app="karaoke" data-open-karaoke><span class="desktop-icon desktop-calendar" aria-hidden="true">♫</span>Karaokê</button>
           <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
@@ -83,7 +83,7 @@
   <div id="fileManagerParking" hidden>
     <section id="fileManagerWindow" class="office-document file-manager-window native-app" role="dialog" aria-label="Gerenciador de Arquivos" hidden>
     <header class="office-titlebar">
-      <span class="office-brand"><img class="ui-icon" src="icones/ui-propriedades.png" alt=""><strong>Gerenciador de Arquivos</strong></span>
+      <span class="office-brand"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#files"></use></svg><strong>Gerenciador de Arquivos</strong></span>
       <span class="office-filename"></span>
       <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
       <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
@@ -230,12 +230,12 @@
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
 <script src="js/desktop.js?v=theme-gallery"></script>
-<script src="js/file-windows.js?v=inline-settings"></script>
+<script src="js/file-windows.js?v=theme-glyphs"></script>
 <script src="js/office-editor.js?v=location-types"></script>
 <script src="js/csv-preview.js?v=location-types"></script>
 <script src="js/image-editor.js?v=location-types"></script>
 <script src="vendor/calendar/calendar.js?v=native-layout"></script>
-<script src="vendor/contacts/contacts.js?v=native-layout"></script>
+<script src="vendor/contacts/contacts.js?v=theme-glyphs"></script>
 <script src="vendor/mail/mail.js?v=location-types"></script>
 <script src="vendor/calculator/extras.js?v=2"></script>
 <script src="vendor/calculator/solutions.js?v=1"></script>

@@ -202,7 +202,9 @@ function registerFileWindow(key, item, panel) {
   task.type = 'button';
   task.className = 'btn office-task';
   task.title = `Restaurar ${item.name}`;
-  task.innerHTML = `${fileIcon(item.name)}<span>${esc(item.name)}</span>`;
+  const appGlyph = panel.querySelector('.office-titlebar .app-glyph');
+  task.innerHTML = `${appGlyph ? '' : fileIcon(item.name)}<span>${esc(item.name)}</span>`;
+  if (appGlyph) task.prepend(appGlyph.cloneNode(true));
   const state = { key, name: item.name, panel, task, dirty: false, saving: false };
   task.setAttribute('aria-haspopup', 'menu');
   task.setAttribute('aria-expanded', 'false');

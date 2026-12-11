@@ -157,3 +157,10 @@
   border-color:var(--primary-link);
   box-shadow:inset 3px 0 var(--primary-link);
 }
+
+.app-glyph { display:block; flex:none; width:1.25em; height:1.25em; }
+.office-brand .app-glyph { width:1.25rem; height:1.25rem; }
+:root[data-color-theme]:not([data-color-theme="default"]) .office-titlebar .app-glyph {
+  color:color-mix(in srgb,var(--theme-nav-ink),var(--theme-accent) 55%);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) .office-task .app-glyph { color:var(--primary-link); }
