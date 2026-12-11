@@ -2779,6 +2779,7 @@ function openControlPanel(page = 'overview') {
       pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
       pages.monitorSettings = {title:'Monitoramento de discos',icon:'▥',parent:'administration'};
       pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
+      pages.webAppsSettings = {title:'Aplicativos WEB',icon:'◎',parent:'appSettings'};
       pages.videoTvGuideSettings = {title:'Guia de TV (EPG)',icon:'▤',parent:'appSettings'};
       pages.videoVodSettings = {title:'Lista VOD e TV',icon:'▶',parent:'appSettings'};
       pages.videoSettings = {title:'Opções da Central de Vídeos',icon:'▶',parent:'appSettings'};
@@ -2870,6 +2871,10 @@ function openControlPanel(page = 'overview') {
         renderWallpaperSettings(body);
         return;
       }
+      if (id === 'webAppsSettings') {
+        renderWebAppCatalog(body);
+        return;
+      }
       if (id === 'monitorSettings') {
         renderSystemMonitorSettings(body);
         return;
@@ -2950,6 +2955,7 @@ async function bootApp() {
     setDesktopPermissions(me.blockedApps);
     showApp();
     focusDesktopLauncher();
+    refreshWebAppDesktop();
     api('desktopAppearance').then(({settings}) => applyDesktopAppearance(settings)).catch(() => {});
     renderAccount();
     $('#adminMenu').classList.toggle('hidden', !me.isAdmin);

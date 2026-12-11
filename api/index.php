@@ -907,6 +907,33 @@ try {
             break;
         }
 
+        case 'webAppsList':
+        case 'webAppsAdmin':
+        case 'webAppsDiscover': {
+            require_once dirname(__DIR__) . '/src/WebAppCatalog.php';
+            if ($action === 'webAppsList') {
+                needLogin();
+                if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new FileManagerException('Método inválido.',405);
+                $catalog = new WebAppCatalog(Database::connect($DB));
+                $result = ['apps'=>$catalog->apps()];
+            } elseif ($action === 'webAppsDiscover') {
+                $data = adminJson();
+                session_write_close();
+                $result = ['suggestion'=>WebAppCatalog::discover($data['url'] ?? null)];
+            } else {
+                needAdmin();
+                $catalog = new WebAppCatalog(Database::connect($DB));
+                if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                    $data = adminJson();
+                    if (($data['mode'] ?? '') === 'delete') $catalog->remove($data['id'] ?? null);
+                    else $catalog->save($data);
+                }
+                $result = ['apps'=>$catalog->apps()];
+            }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
         case 'terminalConfig':
         case 'terminalTicket':
         case 'terminalRenew': {

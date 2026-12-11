@@ -1312,3 +1312,25 @@ A autorização é renovada durante a conexão. A sessão encerra ao fechar o
 app, ao perder autorização, após 15 minutos sem entrada ou ao atingir
 uma hora. O serviço registra início e fim da sessão com o ID da conta e o
 destino, sem registrar comandos ou conteúdo do terminal.
+
+
+### Aplicativos WEB e temas
+
+Em **Painel de Controle → Aparência → Temas de cores**, dê dois cliques em
+uma opção para selecionar, salvar e aplicar o tema. Um clique permite
+visualizar a combinação, que também pode ser aplicada em **Salvar tema**.
+
+Administradores podem cadastrar endereços HTTP ou HTTPS em **Painel de
+Controle → Configuração de aplicativos → Aplicativos WEB**. Informe o
+endereço e use **Buscar dados do site** para recuperar nome, descrição e
+ícone do manifesto PWA, quando disponível. O formulário também permite
+preencher os dados manualmente, informar a URL do ícone ou enviar um PNG,
+JPEG ou WebP de até 256 KiB e 512 × 512 pixels. O favicon é usado como
+alternativa.
+
+Os atalhos aparecem no grupo **Aplicativos WEB** para quem tem acesso à
+aplicação. Ao abrir um atalho, o endereço ocupa uma janela do desktop com
+iframe isolado. Alguns serviços recusam iframes ou exigem permissões de
+sessão indisponíveis dentro dele. Use **Abrir no navegador** nesses casos.
+A descoberta automática consulta apenas origens públicas nas portas HTTP
+e HTTPS padrão. Um endereço interno pode ser preenchido manualmente.

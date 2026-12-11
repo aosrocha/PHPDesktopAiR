@@ -118,7 +118,7 @@ for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
   const icon = document.createElement('span');
   icon.className = 'desktop-icon desktop-icon-group';
   icon.setAttribute('aria-hidden','true');
-  icon.textContent = {Sistemas:'⚙︎','Acessórios':'▦',Multimídia:'▶',Office:'▤'}[section.dataset.appGroup] || '◇';
+  icon.textContent = {Sistemas:'⚙︎','Acessórios':'▦',Multimídia:'▶',Office:'▤','Aplicativos WEB':'◎'}[section.dataset.appGroup] || '◇';
   button.append(icon,section.dataset.appGroup);
   const entry = {section,button};
   desktopSections.set(section.dataset.appGroup,entry);
@@ -413,6 +413,16 @@ async function renderInterfaceThemes(host) {
   form.onchange=()=>{
     status.textContent='';
     updatePreview();
+  };
+  form.ondblclick = event => {
+    if (submit.disabled) return;
+    const option = event.target.closest('.interface-theme-option');
+    if (!option || !form.contains(option)) return;
+    const radio = option.querySelector('input[type=radio]');
+    if (!radio) return;
+    radio.checked = true;
+    updatePreview();
+    form.requestSubmit();
   };
   form.onsubmit=async event=>{
     event.preventDefault();

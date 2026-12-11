@@ -47,24 +47,30 @@ final class VideoVod
         return [$parsed,$host . ':' . $port . ':' . $addresses[0]];
     }
 
-    public static function download(string $url, ?string $caFile = null, ?string &$effectiveUrl = null)
+    public static function download(string $url, ?string $caFile = null, ?string &$effectiveUrl = null,
+        int $maxBytes = self::MAX_BYTES, int $seconds = 180, bool $standardPortsOnly = false)
     {
         if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL no PHP para baixar a fonte.',503);
         $out = tmpfile();
         if ($out === false) throw new FileManagerException('Não foi possível preparar o arquivo temporário.',503);
         try {
-            return self::downloadTo($url,$out,$caFile,$effectiveUrl);
+            return self::downloadTo($url,$out,$caFile,$effectiveUrl,$maxBytes,$seconds,$standardPortsOnly);
         } catch (Throwable $error) {
             fclose($out);
             throw $error;
         }
     }
 
-    private static function downloadTo(string $url,$out,?string $caFile,?string &$effectiveUrl)
+    private static function downloadTo(string $url,$out,?string $caFile,?string &$effectiveUrl,
+        int $maxBytes,int $seconds,bool $standardPortsOnly)
     {
-        $deadline = microtime(true) + 180;
+        $deadline = microtime(true) + $seconds;
         for ($redirect = 0; $redirect <= 3; $redirect++) {
             [$parts,$resolve] = self::pinned($url);
+            $standardPort = strtolower($parts['scheme']) === 'https' ? 443 : 80;
+            if ($standardPortsOnly && ($parts['port'] ?? $standardPort) !== $standardPort) {
+                throw new FileManagerException('A descoberta requer portas HTTP e HTTPS padrão.',400);
+            }
             $timeout = (int)ceil($deadline - microtime(true));
             if ($timeout <= 0) throw new FileManagerException('O download excedeu o tempo limite.',502);
             if (!rewind($out) || !ftruncate($out,0)) throw new FileManagerException('Não foi possível preparar o arquivo temporário.',503);
@@ -77,9 +83,9 @@ final class VideoVod
                     CURLOPT_PROTOCOLS=>CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_PROXY=>'',
                     CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
                     CURLOPT_USERAGENT=>'PHPDesktopAiR/1.0',
-                    CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use ($out,&$bytes): int {
+                    CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use ($out,&$bytes,$maxBytes): int {
                         $bytes += strlen($chunk);
-                        if ($bytes > self::MAX_BYTES) return 0;
+                        if ($bytes > $maxBytes) return 0;
                         return fwrite($out,$chunk) ?: 0;
                     },
                 ];
@@ -92,7 +98,9 @@ final class VideoVod
             } finally {
                 curl_close($curl);
             }
-            if ($bytes > self::MAX_BYTES) throw new FileManagerException('O arquivo excede o limite de 128 MiB.',413);
+            if ($bytes > $maxBytes) throw new FileManagerException(
+                $maxBytes === self::MAX_BYTES ? 'O arquivo excede o limite de 128 MiB.' : 'A resposta excede o limite da descoberta.',413
+            );
             if ($ok === false) {
                 $message = match ($error) {
                     60, 77 => 'O PHP/cURL não conseguiu validar o certificado HTTPS. Confira curl.cainfo no PHP ou ca_file em config/video-library.local.php.',
