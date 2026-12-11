@@ -42,6 +42,7 @@ function openSystemMonitor() {
       <div data-monitor-content></div>
     </main>`;
   const find = selector => panel.querySelector(selector);
+  const main = find('.monitor-main');
   const refresh = find('[data-monitor-reload]');
   const status = find('[data-monitor-status]');
   const content = find('[data-monitor-content]');
@@ -259,8 +260,12 @@ function openSystemMonitor() {
     }
   }
 
-  for (const entry of views) entry.onclick = () => {
+  function selectMonitorView(entry) {
+    if (!entry || entry.hidden) return;
+    entry.focus({preventScroll:true});
+    if (view === entry.dataset.monitorView) return;
     view = entry.dataset.monitorView;
+    main.scrollTop = 0;
     for (const tab of views) {
       if (tab === entry) tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
@@ -268,7 +273,8 @@ function openSystemMonitor() {
     content.replaceChildren();
     search.hidden = !admin || view !== 'quotas';
     load();
-  };
+  }
+  for (const entry of views) entry.onclick = () => selectMonitorView(entry);
   refresh.onclick = () => load();
   search.onsubmit = event => {
     event.preventDefault();
@@ -280,9 +286,51 @@ function openSystemMonitor() {
   state.remoteHome = true;
   state.onHide = state.onClose = () => { revision++; stopTimer(); busy = false; };
   state.onShow = () => { views.find(entry => entry.dataset.monitorView === view)?.focus(); load(); };
-  panel.addEventListener('keydown',event => {
-    if (!event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey) navigatePlayerControls(panel,event);
-  });
+  function monitorKeyboard(event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const {key,target} = event;
+    const editing = target instanceof HTMLElement && target.matches('input,textarea,select,[contenteditable]');
+    if (isPlayerBackKey(key) && !(editing && key === 'Backspace')) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (view !== 'overview') selectMonitorView(views[0]);
+      else find('[data-window-minimize]').click();
+      return;
+    }
+    if (editing) {
+      if (['OK','Select','Accept'].includes(key) && target === search.elements.query) {
+        event.preventDefault();
+        if (!event.repeat) search.requestSubmit();
+      }
+      return;
+    }
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      event.preventDefault();
+      if (event.repeat) return;
+      const visible = views.filter(tab => !tab.hidden);
+      const index = visible.findIndex(tab => tab.dataset.monitorView === view);
+      const next = Math.max(0,Math.min(visible.length-1,index + (key === 'ArrowRight' ? 1 : -1)));
+      selectMonitorView(visible[next]);
+      return;
+    }
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      event.preventDefault();
+      const step = Math.max(48,Math.round(main.clientHeight * .18));
+      main.scrollBy({top:key === 'ArrowDown' ? step : -step,behavior:'instant'});
+      return;
+    }
+    if (key === 'PageUp' || key === 'PageDown') {
+      const paging = content.querySelectorAll('.monitor-pager button');
+      const control = paging[key === 'PageUp' ? 0 : 1];
+      if (control && !control.disabled) {
+        event.preventDefault();
+        if (!event.repeat) control.click();
+        return;
+      }
+    }
+    navigatePlayerControls(panel,event);
+  }
+  panel.addEventListener('keydown',monitorKeyboard);
   if (!panel.hidden) state.onShow();
 }
 

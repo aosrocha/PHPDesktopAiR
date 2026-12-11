@@ -1190,6 +1190,12 @@ consulta, CPU, memória e carga quando disponíveis. A atualização ocorre a ca
 15 segundos enquanto a janela está visível. A aba **Minhas cotas** mede a
 pasta pessoal e os locais próprios com limite de armazenamento.
 
+Com o teclado ou o controle MCE, **← / →** muda de aba e **↑ / ↓**
+rola o conteúdo. **OK / Enter** confirma o controle em foco. **Voltar / Esc**
+retorna para **Servidor** e minimiza o monitor quando essa aba já está ativa.
+**Início / Home** minimiza e volta diretamente à área de trabalho. Em **Cotas
+por usuário**, **Page Up / Page Down** passa de página quando disponível.
+
 Administradores podem pesquisar e paginar **Cotas por usuário** e consultar
 **Discos e mapeamentos**. Os valores de disco mostram a capacidade do volume
 que contém o caminho, e mapeamentos do mesmo volume podem mostrar os mesmos
