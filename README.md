@@ -998,7 +998,10 @@ importação válida substitui os catálogos anteriores de VOD e TV.
 
 Em **Painel de Controle → Configuração de aplicativos → Guia de TV (EPG)**,
 informe uma URL HTTP ou HTTPS pública ou envie um arquivo XMLTV. A importação
-usa as extensões PHP XMLReader e SimpleXML. Ao salvar uma nova URL, o PHPFileMan
+usa as extensões PHP XMLReader e SimpleXML. Tanto o upload quanto a URL aceitam
+XMLTV simples, GZ (extensão PHP zlib) e ZIP (extensão PHP zip). O ZIP deve
+conter um único arquivo `.xml` ou `.xmltv`. O XML descompactado tem limite de
+128 MiB. Ao salvar uma nova URL, o PHPFileMan
 baixa o guia na hora. É possível solicitar uma atualização manual ou deixar a
 URL em branco para desativar a atualização dessa fonte.
 O guia exibe o programa atual, a descrição e o próximo horário. O horário aparece

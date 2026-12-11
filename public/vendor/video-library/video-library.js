@@ -147,7 +147,7 @@ async function uploadVideoLibraryFile(file, action, onProgress) {
 
 async function renderVideoTvGuideSettings(host) {
   host.className = 'admin-card admin-group-editor';
-  host.innerHTML = `<p>Use uma URL online ou envie um arquivo XMLTV. Uma importação válida substitui o guia anterior.</p>
+  host.innerHTML = `<p>Use uma URL online ou envie um XMLTV simples, GZ ou ZIP. Uma importação válida substitui o guia anterior.</p>
     <form data-guide-online>
       <label>URL HTTP ou HTTPS <input name="url" type="url" maxlength="2048"></label>
       <label>Atualizar a cada (dias) <input name="intervalDays" type="number" min="1" max="365" value="7" required></label>
@@ -157,7 +157,7 @@ async function renderVideoTvGuideSettings(host) {
     </form>
     <p data-guide-last></p>
     <form data-guide-file>
-      <label>Arquivo XMLTV <input name="guide" type="file" accept=".xml,.xmltv" required></label>
+      <label>Arquivo XMLTV <input name="guide" type="file" accept=".xml,.xmltv,.gz,.zip" required></label>
       <button type="submit" class="btn">Importar arquivo</button>
     </form>
     <p role="status"></p>`;

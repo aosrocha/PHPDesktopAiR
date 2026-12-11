@@ -46,6 +46,104 @@ final class VideoTvGuide
 
     public function import(string $file): array
     {
+        $signature = @file_get_contents($file,false,null,0,4);
+        if ($signature === false) throw new FileManagerException('Não foi possível abrir o arquivo do guia.',400);
+        if (str_starts_with($signature,"\x1f\x8b")) {
+            $chunks = self::gzipChunks($file);
+        } elseif (in_array($signature,["PK\x03\x04","PK\x05\x06","PK\x07\x08"],true)) {
+            $chunks = self::zipChunks($file);
+        } else {
+            return $this->importXml($file);
+        }
+
+        $xml = tempnam(sys_get_temp_dir(),'pfm-xmltv-');
+        if ($xml === false) throw new FileManagerException('Não foi possível preparar o XMLTV temporário.',503);
+        try {
+            $output = @fopen($xml,'wb');
+            if ($output === false) throw new FileManagerException('Não foi possível gravar o XMLTV temporário.',503);
+            try {
+                $bytes = 0;
+                foreach ($chunks as $chunk) {
+                    $bytes += strlen($chunk);
+                    if ($bytes > VideoVod::MAX_BYTES) throw new FileManagerException('O XMLTV descompactado excede 128 MiB.',413);
+                    if ($chunk !== '' && fwrite($output,$chunk) !== strlen($chunk)) {
+                        throw new FileManagerException('Não foi possível gravar o XMLTV temporário.',503);
+                    }
+                }
+            } finally {
+                unset($chunks);
+                fclose($output);
+            }
+            return $this->importXml($xml);
+        } finally {
+            @unlink($xml);
+        }
+    }
+
+    private static function gzipChunks(string $file): Generator
+    {
+        if (!function_exists('inflate_init')) throw new FileManagerException('Ative zlib no PHP para importar arquivos GZ.',503);
+        $input = @fopen($file,'rb');
+        if ($input === false) throw new FileManagerException('Não foi possível abrir o arquivo GZ.',400);
+        try {
+            $context = inflate_init(ZLIB_ENCODING_GZIP);
+            $bytes = 0;
+            while (($chunk = fread($input,4096)) !== false && $chunk !== '') {
+                $bytes += strlen($chunk);
+                $decoded = @inflate_add($context,$chunk,ZLIB_SYNC_FLUSH);
+                if ($decoded === false) break;
+                yield $decoded;
+                if (inflate_get_status($context) === ZLIB_STREAM_END) {
+                    if (inflate_get_read_len($context) === $bytes && fread($input,1) === '' && feof($input)) return;
+                    break;
+                }
+            }
+            throw new FileManagerException('O GZ está inválido ou não contém um único arquivo completo.',400);
+        } finally {
+            fclose($input);
+        }
+    }
+
+    private static function zipChunks(string $file): Generator
+    {
+        if (!class_exists(ZipArchive::class)) throw new FileManagerException('Ative zip no PHP para importar arquivos ZIP.',503);
+        $archive = new ZipArchive();
+        if ($archive->open($file,ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+            throw new FileManagerException('O ZIP do guia está inválido.',400);
+        }
+        try {
+            $entry = null;
+            for ($index = 0; $index < $archive->numFiles; $index++) {
+                $stat = $archive->statIndex($index);
+                if (!$stat || !preg_match('/\.(?:xml|xmltv)$/iD',$stat['name'])) continue;
+                if ($entry !== null) throw new FileManagerException('O ZIP precisa conter um único arquivo XMLTV.',400);
+                $entry = $stat;
+            }
+            if ($entry === null) throw new FileManagerException('Nenhum arquivo XMLTV foi encontrado no ZIP.',400);
+            if ($entry['size'] > VideoVod::MAX_BYTES) throw new FileManagerException('O XMLTV descompactado excede 128 MiB.',413);
+            $input = $archive->getStream($entry['name']);
+            if ($input === false) throw new FileManagerException('Não foi possível ler o XMLTV dentro do ZIP.',400);
+            try {
+                $hash = hash_init('crc32b');
+                $bytes = 0;
+                while (($chunk = @fread($input,65536)) !== false && $chunk !== '') {
+                    $bytes += strlen($chunk);
+                    hash_update($hash,$chunk);
+                    yield $chunk;
+                }
+                if ($chunk === false || $bytes !== $entry['size'] || hash_final($hash) !== sprintf('%08x',$entry['crc'] & 0xffffffff)) {
+                    throw new FileManagerException('O XMLTV dentro do ZIP está incompleto ou corrompido.',400);
+                }
+            } finally {
+                fclose($input);
+            }
+        } finally {
+            $archive->close();
+        }
+    }
+
+    private function importXml(string $file): array
+    {
         if (!class_exists(XMLReader::class) || !function_exists('simplexml_load_string')) {
             throw new FileManagerException('Ative XMLReader e SimpleXML no PHP para importar o guia.',503);
         }
