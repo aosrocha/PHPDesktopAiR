@@ -69,12 +69,14 @@ final class VideoVod
             if ($timeout <= 0) throw new FileManagerException('O download excedeu o tempo limite.',502);
             if (!rewind($out) || !ftruncate($out,0)) throw new FileManagerException('Não foi possível preparar o arquivo temporário.',503);
             $curl = curl_init($url);
+            if ($curl === false) throw new FileManagerException('Não foi possível iniciar o download com cURL.',503);
             $bytes = 0;
             try {
                 $options = [
                     CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>$timeout, CURLOPT_FOLLOWLOCATION=>false,
                     CURLOPT_PROTOCOLS=>CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_PROXY=>'',
                     CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
+                    CURLOPT_USERAGENT=>'PHPFileMan/1.0',
                     CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use ($out,&$bytes): int {
                         $bytes += strlen($chunk);
                         if ($bytes > self::MAX_BYTES) return 0;
@@ -84,27 +86,40 @@ final class VideoVod
                 if ($caFile) $options[CURLOPT_CAINFO] = $caFile;
                 curl_setopt_array($curl,$options);
                 $ok = curl_exec($curl);
+                $error = curl_errno($curl);
                 $status = (int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
                 $next = curl_getinfo($curl,CURLINFO_REDIRECT_URL);
             } finally {
                 curl_close($curl);
             }
             if ($bytes > self::MAX_BYTES) throw new FileManagerException('O arquivo excede o limite de 128 MiB.',413);
-            if ($ok && $status === 200) {
+            if ($ok === false) {
+                $message = match ($error) {
+                    60, 77 => 'O PHP/cURL não conseguiu validar o certificado HTTPS. Confira curl.cainfo no PHP ou ca_file em config/video-library.local.php.',
+                    7 => 'O servidor do PHPFileMan não conseguiu conectar à origem.',
+                    28 => 'A origem excedeu o tempo limite para responder.',
+                    23 => 'O servidor não conseguiu gravar o arquivo temporário do download.',
+                    default => 'Falha de comunicação ao baixar o arquivo.',
+                };
+                throw new FileManagerException($message . ' (cURL ' . $error . ')',502);
+            }
+            if ($status === 200) {
                 rewind($out);
                 $effectiveUrl = $url;
                 return $out;
             }
-            if ($ok && is_string($next) && $next !== '' && in_array($status,[301,302,303,307,308],true)) {
+            if (in_array($status,[301,302,303,307,308],true)) {
+                if (!is_string($next) || $next === '') throw new FileManagerException('A origem redirecionou sem informar um endereço válido (HTTP ' . $status . ').',502);
+
                 if (strtolower($parts['scheme']) === 'https' && !str_starts_with(strtolower($next),'https://')) {
                     throw new FileManagerException('A origem redirecionou de HTTPS para uma conexão sem TLS.',502);
                 }
                 $url = $next;
                 continue;
             }
-            break;
+            throw new FileManagerException('A origem não disponibilizou o arquivo (HTTP ' . $status . ').',502);
         }
-        throw new FileManagerException('Não foi possível baixar o arquivo da URL informada.',502);
+        throw new FileManagerException('A origem excedeu o limite de redirecionamentos do download.',502);
     }
 
     /**
