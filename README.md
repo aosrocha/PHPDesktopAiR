@@ -915,11 +915,12 @@ Em **Painel de Controle → Grupos**, permita o aplicativo **Música** e o
 local da biblioteca no mesmo grupo. Se o local tiver uma classificação,
 inclua Música entre os aplicativos aceitos e libere as extensões `mp3, ogg`.
 Em **Painel de Controle → Configuração de aplicativos → Opções de Música**,
-selecione o local ou uma subpasta e salve. A pasta é configurada separadamente
-da biblioteca do Karaokê.
+selecione um local ou uma subpasta, clique em **Adicionar à biblioteca**
+e salve. Você pode adicionar até 20 pastas iniciais, configuradas
+separadamente da biblioteca do Karaokê.
 
-Abra **Música** na área de trabalho. A playlist principal reúne as faixas
-da pasta selecionada e de toda a sua árvore. Cada subpasta é também uma
+Abra **Música** na área de trabalho. Cada pasta inicial aparece como uma
+playlist com suas faixas e as de toda a sua árvore. Cada subpasta é também uma
 playlist que inclui suas próprias descendentes. Use **Atualizar biblioteca**
 depois de adicionar ou mover arquivos no Gerenciador de Arquivos. O ícone
 ▶ ao lado do título inicia a playlist. Clique duas vezes no visualizador

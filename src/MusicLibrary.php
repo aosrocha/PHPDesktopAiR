@@ -14,21 +14,46 @@ final class MusicLibrary
         return in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['mp3','ogg'], true);
     }
 
-    public static function listing(FileManager $files, int $user, string $root): array
+    private static function rootId(string $root): string
     {
-        if ($root === '') return ['playlists'=>[], 'tracks'=>[], 'partial'=>false];
-        $folder = AppLibraryFolders::directory($files, $user, $root);
-        [$location, $relative] = $files->resolveVirtualPath($root, $user);
-        $title = $relative === '' ? $location->name : basename($relative);
-        $pending = [[$folder, '', $title]];
+        return hash('sha256', $root);
+    }
+
+    public static function requestedRoot(array $roots, string $id): string
+    {
+        foreach ($roots as $root) {
+            if (self::rootId($root) === $id) return $root;
+        }
+        throw new FileManagerException('Playlist inicial indisponível.', 404);
+    }
+
+    public static function listing(FileManager $files, int $user, array $roots): array
+    {
+        $pending = [];
         $playlists = [];
+        $order = [];
+        $partial = false;
+        foreach ($roots as $index=>$root) {
+            try {
+                $folder = AppLibraryFolders::directory($files, $user, $root);
+                [$location, $relative] = $files->resolveVirtualPath($root, $user);
+            } catch (FileManagerException) {
+                $partial = true;
+                continue;
+            }
+            $id = self::rootId($root);
+            $order[$id] = $index;
+            $title = $relative === '' ? $location->name : basename($relative);
+            $playlists[] = ['root'=>$id, 'path'=>'', 'name'=>$title];
+            $pending[] = [$folder, '', $title, $id, $location];
+        }
+        $pending = array_reverse($pending);
         $tracks = [];
         $entries = 0;
-        $partial = false;
 
         while ($pending) {
-            [$directory, $relative, $title] = array_pop($pending);
-            $playlists[] = ['path'=>$relative, 'name'=>$title];
+            [$directory, $relative, $title, $rootId, $location] = array_pop($pending);
+            if ($relative !== '') $playlists[] = ['root'=>$rootId, 'path'=>$relative, 'name'=>$title];
             $handle = @opendir($directory);
             if ($handle === false) {
                 $partial = true;
@@ -50,17 +75,17 @@ final class MusicLibrary
                         !is_readable($resolved)) continue;
                     $path = $relative === '' ? $name : $relative . '/' . $name;
                     if (is_dir($resolved)) {
-                        $pending[] = [$resolved, $path, $name];
+                        $pending[] = [$resolved, $path, $name, $rootId, $location];
                     } elseif (is_file($resolved) && self::supported($name) && $location->acceptsFile($name)) {
                         $tags = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'mp3' ? Mp3Tags::read($resolved) : [];
-                        $tracks[] = ['path'=>$path, 'name'=>$tags['title'] ?? $name] + $tags;
+                        $tracks[] = ['root'=>$rootId, 'path'=>$path, 'name'=>$tags['title'] ?? $name] + $tags;
                     }
                 }
             } finally {
                 closedir($handle);
             }
         }
-        $byPath = static fn(array $a, array $b): int => strnatcasecmp($a['path'], $b['path']) ?: strcmp($a['path'], $b['path']);
+        $byPath = static fn(array $a, array $b): int => ($order[$a['root']] <=> $order[$b['root']]) ?: strnatcasecmp($a['path'], $b['path']) ?: strcmp($a['path'], $b['path']);
         usort($playlists, $byPath);
         usort($tracks, $byPath);
         return compact('playlists', 'tracks', 'partial');

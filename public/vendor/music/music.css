@@ -121,3 +121,6 @@
   .music-controls { grid-template-columns:minmax(0,1fr) auto; }
   .music-volume { grid-row:3; grid-column:2; }
 }
+
+.music-library nav .music-root-playlist { font-weight:700; }
+.music-library nav .music-root-playlist:not(:first-child) { margin-block-start:.4rem; }

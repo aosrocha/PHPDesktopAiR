@@ -74,14 +74,17 @@ final class DesktopSettings
         $this->save(0,'karaoke',$settings);
     }
 
-    public function musicFolder(): string
+    public function musicFolders(): array
     {
-        return $this->load(0, 'music')['folder'] ?? '';
+        $settings = $this->load(0, 'music');
+        if (isset($settings['folders'])) return $settings['folders'];
+        $legacy = $settings['folder'] ?? '';
+        return $legacy === '' ? [] : [$legacy];
     }
 
-    public function saveMusicFolder(string $folder): void
+    public function saveMusicFolders(array $folders): void
     {
-        $this->save(0, 'music', ['folder'=>$folder]);
+        $this->save(0, 'music', ['folders'=>array_values($folders)]);
     }
 
     public function legacyBlocked(int $user): array

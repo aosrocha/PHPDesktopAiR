@@ -247,13 +247,23 @@ try {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
                 $data = adminJson();
                 $fm->selectLibraryFolders('music');
-                $folder = AppLibraryFolders::setting($fm, $userId, $data['folder'] ?? null);
-                if ($folder !== '' && $folder === $desktop->karaokeSettings()['songs']) {
-                    throw new FileManagerException('Escolha uma pasta diferente da biblioteca do Karaokê.', 400);
+                $requested = $data['folders'] ?? null;
+                if (!is_array($requested) || !array_is_list($requested) || count($requested) > 20) {
+                    throw new FileManagerException('Escolha até 20 pastas para a biblioteca de Música.', 400);
                 }
-                $desktop->saveMusicFolder($folder);
+                $folders = [];
+                $karaoke = $desktop->karaokeSettings()['songs'];
+                foreach ($requested as $path) {
+                    $folder = AppLibraryFolders::setting($fm, $userId, $path);
+                    if ($folder === '') continue;
+                    if (AppLibraryFolders::comparable($folder) === AppLibraryFolders::comparable($karaoke)) {
+                        throw new FileManagerException('Escolha uma pasta diferente da biblioteca do Karaokê.', 400);
+                    }
+                    $folders[AppLibraryFolders::comparable($folder)] = $folder;
+                }
+                $desktop->saveMusicFolders($folders);
             }
-            echo json_encode(['ok'=>true, 'folder'=>$desktop->musicFolder()], JSON_THROW_ON_ERROR);
+            echo json_encode(['ok'=>true, 'folders'=>$desktop->musicFolders()], JSON_THROW_ON_ERROR);
             break;
         }
 
@@ -266,9 +276,9 @@ try {
         }
 
         case 'musicLibrary': {
-            $folder = $desktopAccess->musicFolder();
+            $folders = $desktopAccess->musicFolders();
             session_write_close();
-            echo json_encode(['ok'=>true] + MusicLibrary::listing($fm, $userId, $folder), JSON_THROW_ON_ERROR);
+            echo json_encode(['ok'=>true] + MusicLibrary::listing($fm, $userId, $folders), JSON_THROW_ON_ERROR);
             break;
         }
 
@@ -278,7 +288,8 @@ try {
                 header('Allow: GET, HEAD');
                 throw new FileManagerException('Método não permitido.', 405);
             }
-            $path = MusicLibrary::cover($fm, $userId, $desktopAccess->musicFolder(), (string)($_GET['path'] ?? ''));
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), (string)($_GET['root'] ?? ''));
+            $path = MusicLibrary::cover($fm, $userId, $root, (string)($_GET['path'] ?? ''));
             session_write_close();
             if ($path === null) {
                 http_response_code(204);
@@ -294,7 +305,8 @@ try {
                 header('Allow: GET, HEAD');
                 throw new FileManagerException('Método não permitido.', 405);
             }
-            [$path, $mime, $name] = MusicLibrary::track($fm, $userId, $desktopAccess->musicFolder(), (string)($_GET['path'] ?? ''));
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), (string)($_GET['root'] ?? ''));
+            [$path, $mime, $name] = MusicLibrary::track($fm, $userId, $root, (string)($_GET['path'] ?? ''));
             session_write_close();
             $fm->streamPreview($path, $mime, $name, $method === 'HEAD', $_SERVER['HTTP_RANGE'] ?? null);
             break;

@@ -2,29 +2,61 @@
 
 async function renderMusicSettings(host) {
   host.textContent = 'Carregando opções…';
-  let folder;
-  try { ({folder} = await api('musicSettings')); }
+  let folders;
+  try { ({folders} = await api('musicSettings')); }
   catch (error) { host.textContent = error.message; return; }
   if (!host.isConnected) return;
   host.className = 'admin-card admin-group-editor';
   host.innerHTML = `<form class="karaoke-admin-form">
-    <p>Escolha a pasta da biblioteca MP3 e OGG. Em Grupos, permita o aplicativo Música e o local no mesmo grupo.</p>
-    <div class="karaoke-folders"><fieldset><legend>Pasta da biblioteca</legend></fieldset></div>
+    <p>Adicione as pastas iniciais de MP3 e OGG. Em Grupos, permita o aplicativo Música e cada local no mesmo grupo.</p>
+    <ul data-music-roots></ul>
+    <div class="karaoke-folders"><fieldset><legend>Adicionar pasta</legend><button type="button" class="btn" data-add-root disabled>Adicionar à biblioteca</button></fieldset></div>
     <div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button></div>
   </form>`;
-  bindLibraryFolderPicker(host.querySelector('fieldset'), 'musicFolders', 'Música', () => folder, value => { folder = value; });
+  const picker = host.querySelector('fieldset');
+  const add = picker.querySelector('[data-add-root]');
+  const roots = host.querySelector('[data-music-roots]');
+  let folder = '';
+  function renderFolders() {
+    roots.replaceChildren(...folders.map(path => {
+      const item = document.createElement('li');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn';
+      remove.textContent = 'Remover';
+      remove.setAttribute('aria-label', 'Remover ' + path);
+      remove.onclick = () => { folders = folders.filter(value => value !== path); renderFolders(); };
+      item.append(path + ' ', remove);
+      return item;
+    }));
+    add.disabled = !folder || folders.includes(folder) || folders.length >= 20;
+  }
+  bindLibraryFolderPicker(picker, 'musicFolders', 'Música', () => folder, value => { folder = value; renderFolders(); });
+  picker.append(add);
+  add.onclick = () => { if (!add.disabled) { folders.push(folder); renderFolders(); } };
+  renderFolders();
   const form = host.querySelector('form'), save = form.querySelector('[type=submit]');
   form.onsubmit = async event => {
     event.preventDefault();
     if (save.disabled) return;
     save.disabled = true;
     try {
-      await api('musicSettings', {method:'POST', data:{folder}});
-      toast('Pasta de Música salva.');
+      ({folders} = await api('musicSettings', {method:'POST', data:{folders}}));
+      renderFolders();
+      toast('Pastas de Música salvas.');
       fileWindows.get('app:music')?.reloadLibrary();
     } catch (error) { toast(error.message, true); }
     finally { save.disabled = false; }
   };
+}
+
+function musicItemKey(item) {
+  return item ? item.root + '/' + item.path : '';
+}
+
+function musicPlaylistTracks(tracks, playlist) {
+  if (!playlist) return [];
+  return tracks.filter(track => track.root === playlist.root && (!playlist.path || track.path.startsWith(playlist.path + '/')));
 }
 
 function musicTransport() {
@@ -338,7 +370,7 @@ function openMusic() {
     if (!playlist) return;
     const request = new AbortController();
     coverRequest = request;
-    const params = new URLSearchParams({action:'musicCover', path:playlist.path});
+    const params = new URLSearchParams({action:'musicCover', root:playlist.root, path:playlist.path});
     try {
       const response = await fetch(API + '?' + params, {signal:request.signal, cache:'no-store'});
       if (request.signal.aborted || response.status === 204) return;
@@ -400,7 +432,7 @@ function openMusic() {
 
   function markTrack() {
     for (const button of list.querySelectorAll('button')) {
-      const playing = button.dataset.path === queue[current]?.path;
+      const playing = button.dataset.path === musicItemKey(queue[current]);
       if (playing) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
       button.closest('tr').classList.toggle('music-current-track', playing);
@@ -424,7 +456,7 @@ function openMusic() {
     const track = queue[index];
     if (!track) return;
     current = index;
-    audio.src = API + '?' + new URLSearchParams({action:'musicStream', path:track.path});
+    audio.src = API + '?' + new URLSearchParams({action:'musicStream', root:track.root, path:track.path});
     markTrack();
     updatePlayback();
     play();
@@ -493,8 +525,8 @@ function openMusic() {
   find('[data-volume]').oninput = event => { audio.volume = Number(event.target.value); };
 
   function renderTracks() {
-    const playlist = playlists.find(item => item.path === selected);
-    playlistTracks = tracks.filter(track => !selected || track.path.startsWith(selected + '/'));
+    const playlist = playlists.find(item => musicItemKey(item) === selected);
+    playlistTracks = musicPlaylistTracks(tracks, playlist);
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
     const visibleTracks = playlistTracks.filter(track =>
       [track.path, track.name, track.artist, track.album, track.year].some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
@@ -507,7 +539,7 @@ function openMusic() {
       row.insertCell().textContent = String(index + 1);
       const button = document.createElement('button');
       button.type = 'button';
-      button.dataset.path = track.path;
+      button.dataset.path = musicItemKey(track);
       button.textContent = track.name;
       row.insertCell().append(button);
       for (const value of [track.artist, track.album, track.year]) row.insertCell().textContent = value || '';
@@ -525,9 +557,11 @@ function openMusic() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = playlist.path ? playlist.path.split('/').join(' / ') : playlist.name;
-      if (selected === playlist.path) button.setAttribute('aria-current', 'true');
+      button.classList.toggle('music-root-playlist', playlist.path === '');
+      if (playlist.path) button.style.paddingInlineStart = '1.3rem';
+      if (selected === musicItemKey(playlist)) button.setAttribute('aria-current', 'true');
       button.onclick = () => {
-        selected = playlist.path;
+        selected = musicItemKey(playlist);
         search.value = '';
         loadCover(playlist);
         renderPlaylists();
@@ -554,9 +588,9 @@ function openMusic() {
       const library = await api('musicLibrary');
       if (closed || request !== libraryRequest) return;
       ({playlists, tracks} = library);
-      if (!playlists.some(item => item.path === selected)) selected = '';
-      status.textContent = !playlists.length ? 'Configure a pasta em Painel de Controle → Configuração de aplicativos → Opções de Música.'
-        : library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'
+      if (!playlists.some(item => musicItemKey(item) === selected)) selected = musicItemKey(playlists[0]);
+      status.textContent = library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'
+        : !playlists.length ? 'Configure as pastas em Painel de Controle → Configuração de aplicativos → Opções de Música.'
         : !tracks.length ? 'Nenhuma faixa MP3 ou OGG encontrada.' : '';
     } catch (error) {
       if (closed || request !== libraryRequest) return;
@@ -564,7 +598,7 @@ function openMusic() {
       tracks = [];
       status.textContent = error.message;
     }
-    loadCover(playlists.find(item => item.path === selected));
+    loadCover(playlists.find(item => musicItemKey(item) === selected));
     renderPlaylists();
     renderTracks();
   }
@@ -578,7 +612,7 @@ function openMusic() {
     syncTaskbar(false);
     visualizer.setVisible(true);
     search.focus({preventScroll:true});
-    loadCover(playlists.find(item => item.path === selected));
+    loadCover(playlists.find(item => musicItemKey(item) === selected));
   };
   state.onClose = () => {
     closed = true;
