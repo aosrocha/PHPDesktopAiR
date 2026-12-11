@@ -111,7 +111,7 @@ final class DesktopSettings
         'facebook','windows-mce','youtube-escuro','flamengo','palmeiras','corinthians','sao-paulo',
         'atletico-mg', 'botafogo', 'cruzeiro', 'fluminense',
         'gremio', 'internacional', 'santos', 'vasco',
-        'boca-juniors', 'barcelona', 'dortmund', 'real-madrid',
+        'boca-juniors', 'celtic', 'fiorentina', 'liverpool',
         'figma-lavanda','figma-lago','figma-oliveiras','figma-melancia',
         'figma-trufa', 'figma-tinta', 'figma-deserto', 'figma-cacto',
         'figma-cerejeira', 'figma-limao', 'figma-manga', 'figma-chiclete',
@@ -122,7 +122,11 @@ final class DesktopSettings
 
     public function appearance(int $user): array
     {
-        return $this->load($user,'appearance') + ['background'=>'sky','density'=>'comfortable','showCreate'=>true,'wallpaper'=>null,'colorTheme'=>'default'];
+        $settings = $this->load($user,'appearance') + ['background'=>'sky','density'=>'comfortable','showCreate'=>true,'wallpaper'=>null,'colorTheme'=>'default'];
+        if (!in_array($settings['colorTheme'],self::COLOR_THEMES,true)) {
+            $settings['colorTheme'] = 'default';
+        }
+        return $settings;
     }
 
     public function saveAppearance(int $user, array $data): array

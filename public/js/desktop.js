@@ -88,7 +88,7 @@ const interfaceThemes={
   'atletico-mg':'Atlético Mineiro', 'botafogo':'Botafogo', 'cruzeiro':'Cruzeiro',
   'fluminense':'Fluminense', 'gremio':'Grêmio', 'internacional':'Internacional',
   'santos':'Santos', 'vasco':'Vasco da Gama', 'boca-juniors':'Boca Juniors',
-  'barcelona':'Barcelona', 'dortmund':'Borussia Dortmund', 'real-madrid':'Real Madrid',
+  'celtic':'Celtic', 'fiorentina':'Fiorentina', 'liverpool':'Liverpool',
   'figma-lavanda':'Campos de lavanda', 'figma-lago':'Lago congelado',
   'figma-oliveiras':'Bosque de oliveiras', 'figma-melancia':'Explosão de melancia',
   'figma-trufa':'Trufa de chocolate', 'figma-tinta':'Lavagem de tinta', 'figma-deserto':'Crepúsculo do deserto',
@@ -179,7 +179,7 @@ async function renderInterfaceThemes(host) {
     'atletico-mg', 'botafogo', 'cruzeiro', 'fluminense',
     'gremio', 'internacional', 'santos', 'vasco',
   ]);
-  const internationalTeams=new Set(['boca-juniors','barcelona','dortmund','real-madrid']);
+  const internationalTeams=new Set(['boca-juniors','celtic','fiorentina','liverpool']);
   for (const [id,label] of Object.entries(interfaceThemes)) {
     let group='Marcas e sistemas';
     if (id.startsWith('figma-')) group='Combinações do Figma';
