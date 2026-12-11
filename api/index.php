@@ -402,7 +402,7 @@ try {
                     $extension = strtolower(pathinfo(parse_url($link['url'],PHP_URL_PATH) ?? '',PATHINFO_EXTENSION));
                     $transport = $link['hls'] || $extension === 'm3u8' || $extension === '' ? 'hls'
                         : (in_array($extension,['ts','m2ts'],true) ? 'mpegts' : 'native');
-                    echo json_encode(['ok'=>true,'relay'=>VideoTvRelay::link($link['url'],$key),'transport'=>$transport],JSON_THROW_ON_ERROR);
+                    echo json_encode(['ok'=>true,'sources'=>VideoTvRelay::alternatives($link['url'],$transport,$key)],JSON_THROW_ON_ERROR);
                 } else {
                     echo json_encode(['ok'=>true,'url'=>$link['url'],'hls'=>$link['hls']],JSON_THROW_ON_ERROR);
                 }

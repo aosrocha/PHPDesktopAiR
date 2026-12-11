@@ -299,6 +299,7 @@ function openVideoLibrary() {
       <div class="video-transport">
         <button type="button" class="btn" data-prev-video>Anterior</button>
         <button type="button" class="btn" data-next-video>Próximo</button>
+        <button type="button" class="btn" data-retry-video hidden>Tentar novamente</button>
         <button type="button" class="btn" data-random-video aria-pressed="false">Aleatório</button>
       </div>
     </dialog>
@@ -340,8 +341,19 @@ function openVideoLibrary() {
   let breadcrumbs = [], page = 1, searchTimer;
   const edit = bindVideoMetadata(editor, () => kind, renderItems);
 
-  let playbackRequest = 0, hlsPlayer, tsPlayer;
+  const retry = find('[data-retry-video]');
+  const playerMessage = find('[data-player-message]');
+  let playbackRequest = 0, hlsPlayer, tsPlayer, startupTimer, tvAttempt = 0, tvFailed;
+
+  function tvErrorCode(value) {
+    const code = Number(value);
+    return Number.isInteger(code) && code >= 400 && code <= 599 ? ' (HTTP ' + code + ')' : '';
+  }
+
   function clearVideoSource() {
+    clearTimeout(startupTimer);
+    tvAttempt++;
+    tvFailed = null;
     hlsPlayer?.destroy();
     hlsPlayer = null;
     tsPlayer?.destroy();
@@ -351,6 +363,70 @@ function openVideoLibrary() {
     media.load();
   }
 
+  async function startTv(sources, version, index = 0, previous = '') {
+    clearVideoSource();
+    const attempt = tvAttempt;
+    const source = sources[index];
+    if (!source) {
+      playerMessage.textContent = previous || 'Nenhuma fonte foi disponibilizada para este canal.';
+      retry.hidden = false;
+      return;
+    }
+    const active = () => dialog.open && version === playbackRequest && attempt === tvAttempt;
+    const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls' ? 'HLS' : 'vídeo';
+    playerMessage.textContent = 'Aguardando transmissão (' + label + ')…';
+    let received = false;
+    const fail = message => {
+      if (!active()) return;
+      const detail = [previous,message].filter(Boolean).join(' ');
+      startTv(sources,version,index + 1,detail);
+    };
+    tvFailed = () => fail('O navegador não decodificou a transmissão ' + label + '.');
+    startupTimer = setTimeout(() => {
+      fail(received ? 'Dados chegaram em ' + label + ', mas nenhuma imagem foi decodificada.'
+        : 'Nenhuma imagem chegou por ' + label + ' no tempo esperado.');
+    },15000);
+    const url = new URL(API + source.relay, location.href).href;
+    const play = () => media.play().catch(error => {
+      if (!active() || error.name !== 'NotAllowedError') return;
+      playerMessage.textContent = 'Pressione ▶ para iniciar o canal.';
+    });
+    try {
+      if (source.transport === 'mpegts') {
+        const mpegts = await loadVideoMpegTs();
+        if (!active()) return;
+        if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('O navegador não oferece suporte a MPEG-TS ao vivo.');
+        tsPlayer = mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:false,enableStashBuffer:false,lazyLoad:false});
+        tsPlayer.on(mpegts.Events.ERROR, (type,detail,info) => {
+          if (!active()) return;
+          const code = tvErrorCode(info?.code);
+          const network = /network/i.test(String(type));
+          fail(network ? 'A origem MPEG-TS não entregou o canal' + code + '.'
+            : 'O navegador não decodificou MPEG-TS; confira o codec da faixa.');
+        });
+        if (mpegts.Events.MEDIA_INFO) tsPlayer.on(mpegts.Events.MEDIA_INFO, () => { received = true; });
+        tsPlayer.attachMediaElement(media);
+        tsPlayer.load();
+        play();
+      } else if (source.transport === 'hls' && !media.canPlayType('application/vnd.apple.mpegurl')) {
+        const Hls = await loadVideoHls();
+        if (!active()) return;
+        if (!Hls.isSupported()) throw new Error('O navegador não oferece suporte a HLS.');
+        hlsPlayer = new Hls({enableWorker:false,lowLatencyMode:false});
+        hlsPlayer.on(Hls.Events.ERROR, (_,data) => {
+          if (data.fatal) fail('A origem HLS não entregou um fluxo reproduzível' + tvErrorCode(data.response?.code) + '.');
+        });
+        hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => { if (active()) play(); });
+        hlsPlayer.on(Hls.Events.FRAG_LOADED, () => { received = true; });
+        hlsPlayer.loadSource(url);
+        hlsPlayer.attachMedia(media);
+      } else {
+        media.src = url;
+        play();
+      }
+    } catch (error) { fail(error.message); }
+  }
+
   async function showVideo(index) {
     const item = queue[index];
     if (!item) return;
@@ -358,7 +434,8 @@ function openVideoLibrary() {
     clearVideoSource();
     current = index;
     find('#video-track-title').textContent = item.details?.title || item.name;
-    find('[data-player-message]').textContent = '';
+    playerMessage.textContent = '';
+    retry.hidden = true;
     const target = kind;
     prev.disabled = index === 0;
     next.disabled = index >= queue.length - 1;
@@ -373,21 +450,11 @@ function openVideoLibrary() {
       } else {
         const source = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
         if (!dialog.open || version !== playbackRequest) return;
-        const url = source.relay ? new URL(API + source.relay,location.href).href : source.url;
-        const hls = source.transport === 'hls' || source.hls;
-        if (source.transport === 'mpegts') {
-          const mpegts = await loadVideoMpegTs();
-          if (!dialog.open || version !== playbackRequest) return;
-          if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('Este navegador não oferece reprodução MPEG-TS ao vivo.');
-          tsPlayer = mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:false});
-          tsPlayer.on(mpegts.Events.ERROR, () => {
-            if (version === playbackRequest) find('[data-player-message]').textContent = 'O canal MPEG-TS não pôde ser reproduzido. Confira a disponibilidade e os codecs da origem.';
-          });
-          tsPlayer.attachMediaElement(media);
-          tsPlayer.load();
-          media.play().catch(() => {});
+        if (target === 'tv') {
+          await startTv(source.sources ?? [],version);
           return;
         }
+        const {url,hls} = source;
         if (new URL(url).protocol === 'http:' && location.protocol === 'https:') {
           const message = find('[data-player-message]');
           const link = document.createElement('a');
@@ -419,7 +486,10 @@ function openVideoLibrary() {
       }
       media.play().catch(() => {});
     } catch (error) {
-      if (dialog.open && version === playbackRequest) find('[data-player-message]').textContent = error.message;
+      if (dialog.open && version === playbackRequest) {
+        playerMessage.textContent = error.message;
+        retry.hidden = target !== 'tv';
+      }
     }
   }
   function stopVideo() {
@@ -432,8 +502,14 @@ function openVideoLibrary() {
     if (!dialog.open) { playbackRequest++; clearVideoSource(); }
     if (lastFocus?.isConnected) lastFocus.focus();
   };
+  media.onplaying = () => {
+    clearTimeout(startupTimer);
+    if (kind === 'tv') playerMessage.textContent = '';
+  };
+  retry.onclick = () => showVideo(current);
   media.onerror = () => {
-    if (media.hasAttribute('src')) find('[data-player-message]').textContent = 'O navegador não conseguiu reproduzir o formato ou codec deste vídeo.';
+    if (kind === 'tv' && tvFailed && media.error?.code !== 1) { tvFailed(); return; }
+    if (kind !== 'tv' && media.hasAttribute('src')) find('[data-player-message]').textContent = 'O navegador não conseguiu reproduzir o formato ou codec deste vídeo.';
   };
   media.onended = () => { if (kind === 'clips') showVideo(current + 1); };
   prev.onclick = () => showVideo(current - 1);

@@ -14,6 +14,17 @@ final class VideoTvRelay
             '', '&', PHP_QUERY_RFC3986);
     }
 
+    /** Some live providers publish both .ts and .m3u8 for the same numeric channel. */
+    public static function alternatives(string $url, string $transport, string $key): array
+    {
+        $primary = ['relay'=>self::link($url,$key),'transport'=>$transport];
+        if ($transport !== 'mpegts') return [$primary];
+        $hls = preg_replace('~^(https?://[^?#]+/live/(?:[^/?#]+/){2}[0-9]+)\.ts(?=[?#]|$)~i','$1.m3u8',$url,1,$count);
+        if ($count !== 1 || $hls === null) return [$primary];
+        // A segmented stream can start even if the PHP handler buffers continuous responses.
+        return [['relay'=>self::link($hls,$key),'transport'=>'hls'],$primary];
+    }
+
     public static function authorizedUrl(array $args, string $key): string
     {
         $resource = $args['resource'] ?? null;
@@ -103,6 +114,7 @@ final class VideoTvRelay
         if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL no PHP para ver TV.',503);
         @set_time_limit(0);
         @ini_set('zlib.output_compression','0');
+        if (function_exists('apache_setenv')) @apache_setenv('no-gzip','1');
         $range = is_string($range) && preg_match('/^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/D',$range) ? $range : null;
         for ($redirect = 0; $redirect <= 3; $redirect++) {
             [$parsed,$resolve] = VideoVod::pinned($url);
@@ -113,7 +125,8 @@ final class VideoTvRelay
             $sent = false;
             $body = '';
             $options = [
-                CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>0, CURLOPT_LOW_SPEED_LIMIT=>32, CURLOPT_LOW_SPEED_TIME=>20,
+                CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>0, CURLOPT_LOW_SPEED_LIMIT=>32, CURLOPT_LOW_SPEED_TIME=>15,
+                CURLOPT_BUFFERSIZE=>8192,
                 CURLOPT_FOLLOWLOCATION=>false, CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$resolve],
                 CURLOPT_ENCODING=>'', CURLOPT_NOPROGRESS=>false,
                 CURLOPT_PROGRESSFUNCTION=>static fn(): int => connection_aborted() ? 1 : 0,
@@ -140,6 +153,7 @@ final class VideoTvRelay
                             header('Content-Type: ' . (preg_match('/^(?:video|audio)\/[a-z0-9.+-]+$/D',$mime) ? $mime : 'application/octet-stream'));
                             header('X-Content-Type-Options: nosniff');
                             header('X-Accel-Buffering: no');
+                            header('Cache-Control: private, no-store, no-transform');
                             if ($status === 206 && preg_match('/^bytes \d+-\d+\/(?:\d+|\*)$/D',$headers['content-range'] ?? '')) {
                                 header('Content-Range: '.$headers['content-range']);
                             }
@@ -171,6 +185,9 @@ final class VideoTvRelay
             if (in_array($status,[301,302,303,307,308],true) && !empty($headers['location']) && $redirect < 3) {
                 $url = self::resolve($url,$headers['location']);
                 continue;
+            }
+            if ($status >= 400 && $status <= 599) {
+                throw new FileManagerException('A origem do canal respondeu com HTTP '.$status.'.',$status);
             }
             if ($ok === false || !in_array($status,[200,206],true) || $body === '') {
                 throw new FileManagerException('O canal não respondeu com um vídeo ou manifesto válido.',502);

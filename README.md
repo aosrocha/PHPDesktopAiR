@@ -1016,7 +1016,10 @@ na própria origem do PHPFileMan. Isso permite usar fontes HTTP mesmo quando
 o PHPFileMan está em HTTPS e evita depender do CORS do provedor para o fluxo
 de TV. O player usa mpegts.js para canais MPEG-TS contínuos e HLS nativo
 ou hls.js para manifestos HLS. O servidor precisa de cURL, acesso ao provedor
-e largura de banda para as sessões de TV ativas.
+e largura de banda para as sessões de TV ativas. Para URLs de canal com o formato
+`/live/…/id.ts`, o player tenta primeiro a variante HLS `id.m3u8` e volta
+ao MPEG-TS original se o provedor não a entregar. O player informa quando
+o fluxo demora ou falha e oferece **Tentar novamente**.
 
 A reprodução do VOD acontece diretamente da origem no navegador. Quando o PHPFileMan
 está em HTTPS e o vídeo usa HTTP, o player oferece **Abrir endereço original**
