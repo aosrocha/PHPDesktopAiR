@@ -1336,3 +1336,61 @@ Em **Modo de abertura**, escolha **No navegador** para sites que recusam a incor
 O modo **Automático** abre WhatsApp Web e Netflix diretamente no navegador.
 A descoberta automática consulta apenas origens públicas nas portas HTTP
 e HTTPS padrão. Um endereço interno pode ser preenchido manualmente.
+
+## Jogos e Emuladores
+
+Na tela inicial, abra o grupo **Jogos e Emuladores** e entre na biblioteca. Escolha um console na faixa superior e um jogo na lista. A busca filtra o console selecionado. O painel lateral mostra os detalhes e a capa, quando disponível. Durante a partida, o menu do EmulatorJS oferece controles, tela cheia e opções de gravação de estado conforme o núcleo.
+
+1. Baixe o [EmulatorJS 4.2.3](https://cdn.emulatorjs.org/releases/4.2.3.7z) e descompacte com 7-Zip ou ferramenta equivalente. Copie a pasta `data` da distribuição completa para `public/vendor/emulatorjs/data/` na instalação. Confira se `loader.js`, `version.json` e `cores/` estão diretamente nessa pasta. O motor e os núcleos são servidos pelo próprio PHPDesktopAiR.
+2. Cadastre um local no servidor apontando para a biblioteca de ROMs. Se o local tiver uma classificação, permita **Jogos e Emuladores** nessa classificação. Se houver um filtro de extensões, inclua todos os formatos que pretende usar, inclusive os arquivos de BIOS necessários.
+3. Em **Painel de Controle → Grupos**, permita **Jogos e Emuladores** e o local no mesmo grupo. Em **Configuração de aplicativos → Opções de Jogos e Emuladores**, selecione a pasta que contém as subpastas abaixo.
+4. Coloque os jogos diretamente na subpasta de cada sistema. Uma subpasta só aparece no catálogo quando contém pelo menos um arquivo de jogo legível com extensão compatível. A lista é relida em **Atualizar**.
+
+| Subpasta | Sistema | Extensões além de ZIP e 7Z |
+| --- | --- | --- |
+| `nes` | NES / Famicom | nes, fds, unf, unif |
+| `snes` | Super Nintendo | sfc, smc |
+| `gb` | Game Boy / Game Boy Color | gb, gbc |
+| `gba` | Game Boy Advance | gba |
+| `n64` | Nintendo 64 | z64, n64, v64 |
+| `nds` | Nintendo DS | nds |
+| `megadrive` | Mega Drive / Genesis | md, gen, smd, bin |
+| `mastersystem` | Master System | sms |
+| `gamegear` | Game Gear | gg |
+| `atari2600` | Atari 2600 | a26, bin |
+| `atari5200` | Atari 5200 | a52, bin |
+| `atari7800` | Atari 7800 | a78, bin |
+| `jaguar` | Atari Jaguar | j64, jag, rom, abs, cof |
+| `lynx` | Atari Lynx | lnx |
+| `arcade` | Arcade / FinalBurn Neo | — |
+| `mame` | Arcade / MAME | — |
+| `coleco` | ColecoVision | col, cv, bin, rom |
+| `virtualboy` | Virtual Boy | vb, vboy, bin |
+| `segacd` | Sega CD | chd, iso |
+| `sega32x` | Sega 32X | 32x, bin, md |
+| `saturn` | Sega Saturn | chd, iso |
+| `ngp` | Neo Geo Pocket / Color | ngp, ngc |
+| `pce` | PC Engine / TurboGrafx-16 | pce, chd |
+| `pcfx` | PC-FX | chd |
+| `psx` | PlayStation | chd, pbp, img |
+| `psp` | PlayStation Portable | iso, cso, pbp, elf, prx |
+| `3do` | 3DO | chd, iso |
+| `wonderswan` | WonderSwan / Color | ws, wsc, pc2 |
+| `amiga` | Commodore Amiga | adf, adz, hdf, ipf, lha, slave, chd |
+| `c64` | Commodore 64 | d64, d71, d81, g64, t64, tap, crt, prg, p00 |
+| `c128` | Commodore 128 | d64, d71, d81, g64, t64, tap, crt, prg, p00 |
+| `pet` | Commodore PET | d64, d80, d82, tap, prg, p00 |
+| `plus4` | Commodore Plus/4 | d64, d81, tap, prg, p00, crt, bin |
+| `vic20` | Commodore VIC-20 | d64, d81, tap, prg, p00, crt, bin |
+| `dos` | MS-DOS | conf |
+| `cdi` | Philips CD-i | chd, iso |
+| `doom` | Doom / PrBoom | wad, iwad, pwad |
+| `cpc` | Amstrad CPC | dsk, cdt, sna, voc, cpr |
+| `zx81` | Sinclair ZX81 | p, tzx, t81 |
+| `zxspectrum` | ZX Spectrum | tap, tzx, z80, rzx, scl, trd |
+
+- **Capas**. Para `snes/Meu Jogo.sfc`, use `snes/covers/Meu Jogo.png` de até 4 MiB. Ao usar outro formato da mesma ROM na mesma pasta, as duas entradas compartilham a capa.
+- **BIOS**. Se o núcleo exigir firmware, coloque o arquivo com seu nome original em `<console>/bios/`. Essa pasta pode conter um único firmware ou um ZIP com os arquivos exigidos pelo núcleo. Para discos com várias faixas, mantenha o arquivo CUE e suas faixas juntos em um único ZIP ou 7Z e consulte os formatos aceitos pelo núcleo.
+- **PSP e MS-DOS**. Esses núcleos abrem em uma aba própria. Em rede, use HTTPS para habilitar a memória compartilhada do navegador. O player PHP fornece os cabeçalhos de isolamento nessa aba.
+- **Teclado e controle MCE**. Na faixa de consoles, Esquerda e Direita trocam de sistema. Para baixo entra na lista. Na lista, Cima e Baixo percorrem os jogos, Esquerda volta aos consoles e Enter inicia o jogo. Home/Início volta ao desktop quando a janela está integrada. Os controles do jogo são configurados no menu do EmulatorJS.
+- **Gravações**. As funções de gravação do emulador usam o armazenamento do navegador ou os arquivos exportados pelo jogador.

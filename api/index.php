@@ -35,6 +35,7 @@ require_once dirname(__DIR__) . '/src/MailApp.php';
 require_once dirname(__DIR__) . '/src/Contacts.php';
 require_once dirname(__DIR__) . '/src/DesktopSettings.php';
 require_once dirname(__DIR__) . '/src/AppLibraryFolders.php';
+require_once dirname(__DIR__) . '/src/GameLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCollection.php';
 require_once dirname(__DIR__) . '/src/VideoLibrary.php';
@@ -574,6 +575,55 @@ try {
                     : VideoMetadata::lookup($kind,$data,$db,$DB . '.anidb.lock');
                 echo json_encode(['ok'=>true,'details'=>$details],JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             }
+            break;
+        }
+
+        case 'gamesSettings':
+        case 'gamesFolders': {
+            needAdmin();
+            $fm->selectLibraryFolders('games');
+            if ($action === 'gamesFolders') {
+                $result = AppLibraryFolders::folders($fm, $userId, (string)($_GET['path'] ?? ''));
+            } else {
+                $desktop = new DesktopSettings(Database::connect($DB));
+                if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+                    $data = adminJson();
+                    $desktop->saveGamesFolder(AppLibraryFolders::setting($fm, $userId, $data['folder'] ?? null));
+                }
+                $result = ['folder'=>$desktop->gamesFolder()];
+            }
+            echo json_encode(['ok'=>true] + $result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'gamesCatalog': {
+            $root = $desktopAccess->gamesFolder();
+            $systems = GameLibrary::catalog($fm, $userId, $root);
+            echo json_encode(['ok'=>true, 'systems'=>$systems], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'gamesCover': {
+            $rom = GameLibrary::rom($fm, $userId, $desktopAccess->gamesFolder(), $_GET['folder'] ?? null, $_GET['file'] ?? null);
+            $cover = GameLibrary::cover($rom);
+            header('Cache-Control: private, no-store');
+            session_write_close();
+            $fm->streamPreview($cover, 'image/png', basename($cover), ($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD', null);
+            break;
+        }
+
+        case 'gamesBios':
+        case 'gamesRom': {
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            if (!in_array($method, ['GET','HEAD'], true)) {
+                header('Allow: GET, HEAD');
+                throw new FileManagerException('Método não permitido.', 405);
+            }
+            $path = GameLibrary::rom($fm, $userId, $desktopAccess->gamesFolder(), $_GET['folder'] ?? null, $_GET['file'] ?? null, $action === 'gamesBios');
+            session_write_close();
+            header('Cache-Control: private, no-store');
+            $fm->streamPreview($path, 'application/octet-stream', basename($path), $method === 'HEAD',
+                $_SERVER['HTTP_RANGE'] ?? null, attachment: true);
             break;
         }
 

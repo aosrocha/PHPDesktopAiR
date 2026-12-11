@@ -1,0 +1,84 @@
+'use strict';
+
+const params = new URLSearchParams(location.hash.slice(1));
+const file = params.get('file');
+const core = params.get('core');
+const folder = params.get('folder');
+const firmware = params.get('firmware');
+const status = document.querySelector('#game-status');
+const runtime = new URL('../emulatorjs/data/', location.href);
+const notify = message => {
+  if (parent !== window) parent.postMessage(message, location.origin);
+  else window.close();
+};
+const close = document.querySelector('.games-player-back');
+close.hidden = parent !== window;
+close.onclick = () => notify('pfm-games-exit');
+
+window.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+  if (['Home','BrowserHome','GoHome','Start'].includes(event.key)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    notify('pfm-games-home');
+  }
+}, true);
+
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== parent || event.data !== 'pfm-games-pause') return;
+  const emulator = window.EJS_emulator;
+  if (emulator?.started && typeof emulator.pause === 'function') emulator.pause();
+});
+
+async function loadGameFile(action, name) {
+  const url = new URL('../../api/index.php', location.href);
+  url.search = new URLSearchParams({action, folder, file:name});
+  const response = await fetch(url, {cache:'no-store'});
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/octet-stream')) {
+    const label = action === 'gamesBios' ? 'a BIOS' : 'a ROM';
+    throw new Error('Não foi possível carregar ' + label + '. Confira o arquivo e o acesso à biblioteca.');
+  }
+  return new File([await response.blob()], name);
+}
+
+async function setup() {
+  if (!file || !folder || !/^[a-zA-Z0-9_]+$/.test(core || '')) {
+    throw new Error('Abra o jogo pela biblioteca.');
+  }
+  const threads = core === 'psp' || core === 'dos';
+  if (threads && !crossOriginIsolated) {
+    throw new Error('Este console precisa de HTTPS e do player aberto em uma aba própria.');
+  }
+  const loader = new URL('loader.js', runtime);
+  const runtimeCheck = await fetch(new URL('version.json', runtime));
+  if (!runtimeCheck.ok || !(await runtimeCheck.json().catch(() => null))) {
+    throw new Error('O motor EmulatorJS não foi instalado. Consulte a seção Jogos e Emuladores do README.');
+  }
+  const [rom, bios] = await Promise.all([
+    loadGameFile('gamesRom', file),
+    firmware ? loadGameFile('gamesBios', firmware) : undefined,
+  ]);
+  const gameId = Number(params.get('id'));
+  const color = params.get('color') || '';
+  Object.assign(window, {
+    EJS_player:'#game',
+    EJS_core:core,
+    EJS_gameUrl:rom,
+    EJS_biosUrl:bios,
+    EJS_threads:threads,
+    EJS_gameName:params.get('title') || file,
+    EJS_gameID:Number.isInteger(gameId) ? gameId >>> 0 : 0,
+    EJS_pathtodata:runtime.href,
+    EJS_CacheLimit:0,
+    EJS_color:/^#[a-f\d]{6}$/i.test(color) ? color : '#2563eb',
+    EJS_startButtonName:'Iniciar jogo',
+    EJS_askBeforeExit:false,
+    EJS_ready:() => { status.hidden = true; },
+    EJS_onExit:() => notify('pfm-games-exit'),
+  });
+  const script = document.createElement('script');
+  script.src = loader.href;
+  script.onerror = () => { status.textContent = 'Falha ao carregar o motor EmulatorJS.'; };
+  document.head.append(script);
+}
+setup().catch(error => { status.textContent = error.message; });

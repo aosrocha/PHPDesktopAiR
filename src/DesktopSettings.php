@@ -16,6 +16,7 @@ final class DesktopSettings
         'calculator' => 'Calculadora',
         'karaoke' => 'Karaokê',
         'music' => 'Música',
+        'games' => 'Jogos e Emuladores',
         'video-library' => 'Central de Vídeos',
         'video-vod' => 'VOD da Central de Vídeos',
         'video-tv' => 'TV da Central de Vídeos',
@@ -29,6 +30,7 @@ final class DesktopSettings
         'files' => ['locations','list','download','zip','archiveInspect','archiveCreate','archiveExtract','upload','copy','move','delete','rename','mkdir','setFolderIcon',
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'monitor' => ['systemMonitor'],
+        'games' => ['gamesCatalog','gamesRom','gamesBios','gamesCover'],
         'terminal' => ['terminalConfig','terminalTicket','terminalRenew'],
         'web-apps' => ['webAppsList'],
         'mail' => ['mail'],
@@ -200,6 +202,16 @@ final class DesktopSettings
     public function saveKaraokeSettings(array $settings): void
     {
         $this->save(0,'karaoke',$settings);
+    }
+
+    public function gamesFolder(): string
+    {
+        return $this->load(0, 'games')['folder'] ?? '';
+    }
+
+    public function saveGamesFolder(string $folder): void
+    {
+        $this->save(0, 'games', ['folder'=>$folder]);
     }
 
     public function musicFolders(): array

@@ -118,7 +118,7 @@ for (const section of desktopHome.querySelectorAll('[data-app-group]')) {
   const icon = document.createElement('span');
   icon.className = 'desktop-icon desktop-icon-group';
   icon.setAttribute('aria-hidden','true');
-  icon.textContent = {Sistemas:'⚙︎','Acessórios':'▦',Multimídia:'▶',Office:'▤','Aplicativos WEB':'◎'}[section.dataset.appGroup] || '◇';
+  icon.textContent = {Sistemas:'⚙︎','Acessórios':'▦',Multimídia:'▶','Jogos e Emuladores':'🎮',Office:'▤','Aplicativos WEB':'◎'}[section.dataset.appGroup] || '◇';
   button.append(icon,section.dataset.appGroup);
   const entry = {section,button};
   desktopSections.set(section.dataset.appGroup,entry);

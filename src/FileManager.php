@@ -761,7 +761,7 @@ class FileManager
         $scopes = $this->accessDirectory()->locationScopes($userId);
         $rules = new AccessRules($this->db());
         $decisions = $userId === null || $this->selectingLibraryFolders ? [] : $rules->effective($userId,'location');
-        $libraryRoots = in_array($this->application, ['karaoke','music','video-library'], true)
+        $libraryRoots = in_array($this->application, ['karaoke','music','video-library','games'], true)
             ? $rules->libraryRoots($this->application, $this->selectingLibraryFolders ? null : $userId) : null;
         foreach ($this->getLocations() as $loc) {
             $this->classify($loc);

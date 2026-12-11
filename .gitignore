@@ -41,3 +41,5 @@
 /config/terminal-public.pem
 /terminal/node_modules/
 /public/vendor/terminal/assets/
+
+/public/vendor/emulatorjs/
