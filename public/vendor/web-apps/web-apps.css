@@ -12,3 +12,10 @@
 .web-app-admin form { display:grid; gap:.65rem; max-width:38rem; }
 .web-app-admin form label { display:grid; gap:.2rem; }
 .web-app-admin-actions { display:flex; gap:.5rem; }
+
+#fileWindowLayer .web-app-window .office-titlebar a[data-web-link] {
+  background:#edf3fc; color:#142e51; border-color:#9bb3d2; white-space:nowrap;
+}
+#fileWindowLayer .web-app-window .office-titlebar a[data-web-link]:is(:hover,:focus-visible) {
+  background:#dceaff; color:#0d2441;
+}

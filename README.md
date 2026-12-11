@@ -1332,5 +1332,7 @@ Os atalhos aparecem no grupo **Aplicativos WEB** para quem tem acesso à
 aplicação. Ao abrir um atalho, o endereço ocupa uma janela do desktop com
 iframe isolado. Alguns serviços recusam iframes ou exigem permissões de
 sessão indisponíveis dentro dele. Use **Abrir no navegador** nesses casos.
+Em **Modo de abertura**, escolha **No navegador** para sites que recusam a incorporação.
+O modo **Automático** abre WhatsApp Web e Netflix diretamente no navegador.
 A descoberta automática consulta apenas origens públicas nas portas HTTP
 e HTTPS padrão. Um endereço interno pode ser preenchido manualmente.

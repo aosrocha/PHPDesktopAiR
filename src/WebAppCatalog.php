@@ -5,15 +5,32 @@ final class WebAppCatalog
 {
     public function __construct(private PDO $db)
     {
-        $db->exec('CREATE TABLE IF NOT EXISTS desktop_web_apps (
+        $db->exec("CREATE TABLE IF NOT EXISTS desktop_web_apps (
             id CHAR(24) PRIMARY KEY, name VARCHAR(96) NOT NULL, description VARCHAR(240) NOT NULL,
-            url VARCHAR(2048) NOT NULL, icon MEDIUMTEXT NOT NULL, favicon VARCHAR(2048) NOT NULL
-        )');
+            url VARCHAR(2048) NOT NULL, icon MEDIUMTEXT NOT NULL, favicon VARCHAR(2048) NOT NULL,
+            open_mode VARCHAR(12) NOT NULL DEFAULT 'auto'
+        )");
+        if (!$this->hasOpenMode()) {
+            try {
+                $db->exec("ALTER TABLE desktop_web_apps ADD COLUMN open_mode VARCHAR(12) NOT NULL DEFAULT 'auto'");
+            } catch (PDOException $error) {
+                if (!$this->hasOpenMode()) throw $error;
+            }
+        }
+    }
+
+    private function hasOpenMode(): bool
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            return $this->db->query("SHOW COLUMNS FROM desktop_web_apps WHERE Field = 'open_mode'")->fetchColumn() !== false;
+        }
+        $columns = $this->db->query('PRAGMA table_info(desktop_web_apps)')->fetchAll(PDO::FETCH_ASSOC);
+        return in_array('open_mode',array_column($columns,'name'),true);
     }
 
     public function apps(): array
     {
-        return $this->db->query('SELECT id,name,description,url,icon,favicon FROM desktop_web_apps ORDER BY LOWER(name),id')
+        return $this->db->query('SELECT id,name,description,url,icon,favicon,open_mode AS openMode FROM desktop_web_apps ORDER BY LOWER(name),id')
             ->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -25,20 +42,21 @@ final class WebAppCatalog
         $url = self::requiredUrl($data['url'] ?? null);
         $icon = $data['icon'] ?? '';
         $favicon = $data['favicon'] ?? '';
+        $mode = $data['openMode'] ?? 'auto';
         if (!is_string($id) || ($id !== '' && !preg_match('/^[a-f0-9]{24}$/D',$id)) ||
             $name === '' || strlen($name) > 96 || strlen($description) > 240 ||
-            !preg_match('//u',$name . $description) || !is_string($icon) || !is_string($favicon)) {
+            !preg_match('//u',$name . $description) || !is_string($icon) || !is_string($favicon) || !in_array($mode,['auto','embedded','external'],true)) {
             throw new FileManagerException('Informe um nome e dados válidos para o aplicativo.',400);
         }
         if ($icon !== '') $icon = str_starts_with($icon,'data:') ? self::uploadedIcon($icon) : self::requiredUrl($icon);
         $favicon = $favicon === '' ? self::rootIcon($url) : self::requiredUrl($favicon);
         if ($id === '') {
-            $stmt = $this->db->prepare('INSERT INTO desktop_web_apps (name,description,url,icon,favicon,id) VALUES (?,?,?,?,?,?)');
+            $stmt = $this->db->prepare('INSERT INTO desktop_web_apps (name,description,url,icon,favicon,open_mode,id) VALUES (?,?,?,?,?,?,?)');
             $id = bin2hex(random_bytes(12));
         } else {
-            $stmt = $this->db->prepare('UPDATE desktop_web_apps SET name=?,description=?,url=?,icon=?,favicon=? WHERE id=?');
+            $stmt = $this->db->prepare('UPDATE desktop_web_apps SET name=?,description=?,url=?,icon=?,favicon=?,open_mode=? WHERE id=?');
         }
-        $stmt->execute([$name,$description,$url,$icon,$favicon,$id]);
+        $stmt->execute([$name,$description,$url,$icon,$favicon,$mode,$id]);
     }
 
     public function remove(mixed $id): void

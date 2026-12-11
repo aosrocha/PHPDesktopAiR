@@ -53,10 +53,22 @@ async function refreshWebAppDesktop() {
   }
 }
 
+function webAppLaunchExternally(url,mode,desktopProtocol) {
+  if (mode === 'external') return true;
+  if (mode === 'embedded') return false;
+  const host = url.hostname.toLowerCase().replace(/\.$/,'');
+  return host === 'web.whatsapp.com' || host === 'netflix.com' || host.endsWith('.netflix.com') ||
+    (desktopProtocol === 'https:' && url.protocol === 'http:');
+}
+
 function openDesktopWebApp(app) {
   if (!appAvailable('web-apps')) return;
   const url = new URL(app.url);
   if (!['https:','http:'].includes(url.protocol) || url.username || url.password) throw new Error('Endereço web inválido.');
+  if (webAppLaunchExternally(url,app.openMode,location.protocol)) {
+    window.open(url.href,'_blank','noopener,noreferrer');
+    return;
+  }
   const key = 'app:web-apps:' + app.id;
   const existing = fileWindows.get(key);
   if (existing) {
@@ -134,6 +146,9 @@ async function renderWebAppCatalog(host) {
       <button class="btn" type="button" data-discover>Buscar dados do site</button>
       <label>Nome <input name="appName" maxlength="96" required></label>
       <label>Descrição <input name="description" maxlength="240"></label>
+      <label>Modo de abertura <select name="openMode">
+        <option value="auto">Automático</option><option value="embedded">Dentro do desktop</option><option value="external">No navegador</option>
+      </select></label>
       <label>URL do ícone <input name="icon" type="url" maxlength="2048"></label>
       <label>Enviar ícone PNG, JPEG ou WebP <input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
       <div data-icon-preview aria-label="Prévia do ícone"></div>
@@ -144,7 +159,7 @@ async function renderWebAppCatalog(host) {
     </form>
     <p role="status"></p>`;
   const form = host.querySelector('form');
-  const {address,appName,description,icon,image} = form.elements;
+  const {address,appName,description,openMode,icon,image} = form.elements;
   const list = host.querySelector('[data-web-apps]');
   const discover = host.querySelector('[data-discover]');
   const remove = host.querySelector('[data-delete-web-app]');
@@ -153,7 +168,7 @@ async function renderWebAppCatalog(host) {
   let items = [], editing = '', fallback = '', uploaded = '', generation = 0, busy = false;
 
   function displayIcon() {
-    preview.replaceChildren(webAppIcon({icon:uploaded || icon.value.trim(),favicon:fallback}));
+    preview.replaceChildren(webAppIcon({icon:uploaded || icon.value.trim(),favicon:fallback,openMode:openMode.value}));
   }
 
   function renderList() {
@@ -177,6 +192,7 @@ async function renderWebAppCatalog(host) {
     address.value = app.url || '';
     appName.value = app.name || '';
     description.value = app.description || '';
+    openMode.value = app.openMode || 'auto';
     fallback = app.favicon || '';
     const previousIcon = app.icon || '';
     uploaded = previousIcon.startsWith('data:') ? previousIcon : '';
@@ -250,7 +266,7 @@ async function renderWebAppCatalog(host) {
   form.onsubmit = event => {
     event.preventDefault();
     save({id:editing,url:address.value.trim(),name:appName.value.trim(),description:description.value.trim(),
-      icon:uploaded || icon.value.trim(),favicon:fallback},'Aplicativo salvo.');
+      icon:uploaded || icon.value.trim(),favicon:fallback,openMode:openMode.value},'Aplicativo salvo.');
   };
   remove.onclick = () => {
     if (editing && confirm('Remover este aplicativo do desktop?')) save({mode:'delete',id:editing},'Aplicativo removido.');
