@@ -24,7 +24,7 @@ async function editImage(item) {
   if (request !== paintOpenRequest) return;
   if (!editorPath) throw new Error('Instale o pacote do miniPaint em public/vendor/minipaint para editar imagens.');
   const editor = new URL(editorPath, document.baseURI);
-  if (editor.origin !== location.origin) throw new Error('O miniPaint deve estar na mesma origem do PHPFileMan.');
+  if (editor.origin !== location.origin) throw new Error('O miniPaint deve estar na mesma origem do PHPDesktopAiR.');
   editor.searchParams.set('lang', 'pt');
   const format = item ? fileExtension(item.name) : 'png';
   const mime = paintMimeTypes.get(format);
@@ -41,7 +41,7 @@ async function editImage(item) {
   panel.setAttribute('aria-label', filename);
   panel.innerHTML = `
     <header class="office-titlebar">
-      <span class="office-brand">${uiIcon('010-imagem.png')}<strong>PHPFileMan Paint</strong></span>
+      <span class="office-brand">${uiIcon('010-imagem.png')}<strong>PHPDesktopAiR Paint</strong></span>
       <span class="office-filename" title="${esc(filename)}">${esc(filename)}</span>
       <button class="btn office-window-button office-save" type="button" data-paint-save disabled title="Salvar (Ctrl+S)" aria-label="Salvar imagem"><span aria-hidden="true"></span></button>
       <button class="btn office-window-button office-save office-save-as" type="button" data-paint-save-as disabled title="Salvar como…" aria-label="Salvar como"><span aria-hidden="true">AS</span></button>
@@ -49,7 +49,7 @@ async function editImage(item) {
       <button class="btn office-window-button office-expand" type="button" data-window-fullscreen title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"><span aria-hidden="true"></span></button>
       <button class="btn office-window-button office-close" type="button" data-window-close title="Fechar editor de imagens" aria-label="Fechar editor de imagens">×</button>
     </header>
-    <iframe title="PHPFileMan Paint" referrerpolicy="no-referrer" allowfullscreen></iframe>
+    <iframe title="PHPDesktopAiR Paint" referrerpolicy="no-referrer" allowfullscreen></iframe>
     <p class="office-note" role="status">Carregando editor de imagens…</p>`;
   const frame = panel.querySelector('iframe');
   const status = panel.querySelector('.office-note');
@@ -161,6 +161,10 @@ async function editImage(item) {
   frame.onload = async () => {
     try {
       paint = frame.contentWindow;
+      const paintDocument = frame.contentDocument;
+      paintDocument.title = 'PHPDesktopAiR Paint';
+      const brand = paintDocument.querySelector('.logo');
+      if (brand) brand.textContent = 'PHPDesktopAiR Paint';
       if (!paint.Layers || !paint.State) throw new Error('Não foi possível carregar o miniPaint.');
       if (item) {
         const image = new paint.Image();

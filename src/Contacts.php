@@ -281,7 +281,7 @@ final class Contacts
         $item = $this->detail($contact);
         if ($item['email'] === '') throw new FileManagerException('O contato precisa ter um e-mail para compartilhar a agenda.',400);
         $users = $this->matchingUsers($item, true);
-        if (count($users)!==1) throw new FileManagerException('O contato precisa corresponder a um único usuário ativo do PHPFileMan.',400);
+        if (count($users)!==1) throw new FileManagerException('O contato precisa corresponder a um único usuário ativo do PHPDesktopAiR.',400);
         return $users[0];
     }
 

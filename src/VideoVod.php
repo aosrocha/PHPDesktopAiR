@@ -76,7 +76,7 @@ final class VideoVod
                     CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>$timeout, CURLOPT_FOLLOWLOCATION=>false,
                     CURLOPT_PROTOCOLS=>CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_PROXY=>'',
                     CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
-                    CURLOPT_USERAGENT=>'PHPFileMan/1.0',
+                    CURLOPT_USERAGENT=>'PHPDesktopAiR/1.0',
                     CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use ($out,&$bytes): int {
                         $bytes += strlen($chunk);
                         if ($bytes > self::MAX_BYTES) return 0;
@@ -96,7 +96,7 @@ final class VideoVod
             if ($ok === false) {
                 $message = match ($error) {
                     60, 77 => 'O PHP/cURL não conseguiu validar o certificado HTTPS. Confira curl.cainfo no PHP ou ca_file em config/video-library.local.php.',
-                    7 => 'O servidor do PHPFileMan não conseguiu conectar à origem.',
+                    7 => 'O servidor do PHPDesktopAiR não conseguiu conectar à origem.',
                     28 => 'A origem excedeu o tempo limite para responder.',
                     23 => 'O servidor não conseguiu gravar o arquivo temporário do download.',
                     default => 'Falha de comunicação ao baixar o arquivo.',

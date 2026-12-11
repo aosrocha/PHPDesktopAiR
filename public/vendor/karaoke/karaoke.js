@@ -351,7 +351,7 @@ function openKaraoke() {
   panel.setAttribute('aria-label','Karaokê');
   panel.innerHTML=`
     <header class="office-titlebar"><span class="office-brand"><span aria-hidden="true">♫</span><strong>Karaokê</strong></span>
-      <span class="office-filename">PHPFileMan</span>
+      <span class="office-filename">PHPDesktopAiR</span>
       <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
       <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
       <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button>

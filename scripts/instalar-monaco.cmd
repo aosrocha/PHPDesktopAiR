@@ -20,7 +20,7 @@ powershell.exe -NoProfile -Command ^
   "  Copy-Item (Join-Path $work 'package\ThirdPartyNotices.txt') (Join-Path $work 'package\min');" ^
   "  if (Test-Path $target) { throw ('Pasta de destino incompleta: '+$target) };" ^
   "  Move-Item (Join-Path $work 'package\min') $target;" ^
-  "  Write-Host 'Monaco instalado. Atualize a pagina do PHPFileMan.';" ^
+  "  Write-Host 'Monaco instalado. Atualize a pagina do PHPDesktopAiR.';" ^
   "} finally { Remove-Item $work -Recurse -Force }"
 set "PFM_RESULT=%ERRORLEVEL%"
 if not "%PFM_RESULT%"=="0" echo Falha ao instalar o Monaco.

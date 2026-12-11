@@ -34,7 +34,7 @@ form.addEventListener('submit', async event => {
       headers: { Authorization: authorization, 'X-PHPFileMan-Diagnostic': '1' },
     });
     if (!response.ok) {
-      result.textContent = `O servidor respondeu com HTTP ${response.status}. Confira se o PHPFileMan está atualizado e se o WebDAV está acessível neste endereço.`;
+      result.textContent = `O servidor respondeu com HTTP ${response.status}. Confira se o PHPDesktopAiR está atualizado e se o WebDAV está acessível neste endereço.`;
       return;
     }
     const data = await response.json();

@@ -231,7 +231,7 @@ function setDesktopPermissions(blocked) {
 }
 
 const interfaceThemes={
-  default:'PHPFileMan', 'mercado-livre':'Mercado Livre', shopee:'Shopee', amazon:'Amazon',
+  default:'PHPDesktopAiR', 'mercado-livre':'Mercado Livre', shopee:'Shopee', amazon:'Amazon',
   nubank:'Nubank', itau:'Itaú', ifood:'iFood', magalu:'Magalu', whatsapp:'WhatsApp claro',
   youtube:'YouTube', spotify:'Spotify claro', discord:'Discord', bradesco:'Bradesco',
   'banco-do-brasil':'Banco do Brasil', globo:'Globo',

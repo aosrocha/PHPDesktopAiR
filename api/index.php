@@ -163,7 +163,7 @@ function confirmAccountPassword(Auth $auth, ?int $id, array $data): void
     $password = $data['password'] ?? null;
     $identity = is_string($password) ? $auth->credentials(Auth::username(), $password) : null;
     if (!$identity || (int)$identity['id'] !== $id) {
-        throw new FileManagerException('Confirme sua senha atual do PHPFileMan.', 401);
+        throw new FileManagerException('Confirme sua senha atual do PHPDesktopAiR.', 401);
     }
 }
 
@@ -1003,7 +1003,7 @@ try {
             session_write_close();
             $db = Database::connect($DB);
             if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-                throw new FileManagerException('Ative o MySQL como banco do PHPFileMan para usar Contatos.', 503);
+                throw new FileManagerException('Ative o MySQL como banco do PHPDesktopAiR para usar Contatos.', 503);
             }
             $contacts = new Contacts($db, $userId);
             echo json_encode(['ok'=>true] + $contacts->dispatch((string)($data['operation'] ?? ''),$data,$read), JSON_INVALID_UTF8_SUBSTITUTE);
@@ -1414,8 +1414,8 @@ try {
             $secret = TwoFactor::newSecret();
             $_SESSION['totpSetup'] = ['secret' => $secret, 'expires' => time() + 300, 'attempts' => 0];
             $text = TwoFactor::base32($secret);
-            $uri = 'otpauth://totp/PHPFileMan:' . rawurlencode(Auth::username())
-                . '?secret=' . $text . '&issuer=PHPFileMan&algorithm=SHA1&digits=6&period=30';
+            $uri = 'otpauth://totp/PHPDesktopAiR:' . rawurlencode(Auth::username())
+                . '?secret=' . $text . '&issuer=PHPDesktopAiR&algorithm=SHA1&digits=6&period=30';
             echo json_encode(['ok' => true, 'secret' => $text, 'uri' => $uri]);
             break;
         }
@@ -2063,7 +2063,7 @@ try {
             }
             if (OneDrive::contains($dir) || GoogleDrive::contains($dir) || RemoteDav::isRemotePath($dir)) {
                 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload') {
-                    throw new FileManagerException('Use o formulário do PHPFileMan para enviar arquivos ao local remoto.', 403);
+                    throw new FileManagerException('Use o formulário do PHPDesktopAiR para enviar arquivos ao local remoto.', 403);
                 }
                 if (is_resource($storageLock)) {
                     fclose($storageLock);

@@ -83,7 +83,7 @@ async function openCsvTable(item) {
       <div class="csv-controls">
         <label>Separador <select id="csvSeparator">${csvSeparators.map(([value, label], i) =>
           `<option value="${i}">${label}</option>`).join('')}</select></label>
-        <button type="button" class="btn" id="csvOffice">${uiIcon('ui-propriedades.png')} Abrir no PHPFileMan Office</button>
+        <button type="button" class="btn" id="csvOffice">${uiIcon('ui-propriedades.png')} Abrir no PHPDesktopAiR Office</button>
         <button type="button" class="btn" id="csvText">${uiIcon('112-lapis.png')} Abrir como texto</button>
       </div>
       <div class="csv-grid" tabindex="0" aria-label="Tabela de dados"><table></table></div>

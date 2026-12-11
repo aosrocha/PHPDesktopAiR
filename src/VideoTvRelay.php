@@ -135,7 +135,7 @@ final class VideoTvRelay
             $opts = [
                 CURLOPT_CONNECTTIMEOUT=>4, CURLOPT_TIMEOUT=>8, CURLOPT_FOLLOWLOCATION=>false,
                 CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
-                CURLOPT_USERAGENT=>'PHPFileMan TV/1.0',
+                CURLOPT_USERAGENT=>'PHPDesktopAiR TV/1.0',
                 CURLOPT_HEADERFUNCTION=>static function ($handle,string $line) use (&$location): int {
                     if (stripos($line,'Location:') === 0) $location = trim(substr($line,9));
                     return strlen($line);
@@ -177,7 +177,7 @@ final class VideoTvRelay
             $body = '';
             $options = [
                 CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>0, CURLOPT_LOW_SPEED_LIMIT=>32, CURLOPT_LOW_SPEED_TIME=>15,
-                CURLOPT_BUFFERSIZE=>8192, CURLOPT_USERAGENT=>'PHPFileMan TV/1.0',
+                CURLOPT_BUFFERSIZE=>8192, CURLOPT_USERAGENT=>'PHPDesktopAiR TV/1.0',
                 CURLOPT_FOLLOWLOCATION=>false, CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$resolve],
                 CURLOPT_ENCODING=>'', CURLOPT_NOPROGRESS=>false,
                 CURLOPT_PROGRESSFUNCTION=>static fn(): int => connection_aborted() ? 1 : 0,

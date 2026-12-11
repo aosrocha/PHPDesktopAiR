@@ -423,7 +423,7 @@ function contextActions(it, atRoot) {
     if (!app || applicationCanOpen(it.vpath,app)) {
       if (csvFile(it)) {
         actions.push(['view', 'Abrir como tabela', 'ui-propriedades.png']);
-        if (applicationCanOpen(it.vpath,'office')) actions.push(['viewOffice', 'Abrir no PHPFileMan Office', 'ui-propriedades.png']);
+        if (applicationCanOpen(it.vpath,'office')) actions.push(['viewOffice', 'Abrir no PHPDesktopAiR Office', 'ui-propriedades.png']);
       } else if (officeFileType(it)) {
         actions.push(['view', 'Abrir documento', '112-lapis.png']);
       } else if (applicationCanOpen(it.vpath,'media') && !canOpenCode(it) && (!it.remote || canRemotePreview(it))) {
@@ -971,7 +971,7 @@ function renderListing(items) {
     const name = tr.querySelector('.item-name');
     name.onclick = () => {
       if (!it.isDir && it.canDownload === false) {
-        toast('Este item não está disponível para download no PHPFileMan.', true);
+        toast('Este item não está disponível para download no PHPDesktopAiR.', true);
         return;
       }
       itemOp(it.isDir ? 'open' : it.remote && !canRemotePreview(it) && !canOpenCode(it) && !officeFileType(it) ? 'download' : 'view', it);
@@ -2112,7 +2112,7 @@ async function openWebDavSettings() {
       ${rows ? `<ul>${rows}</ul>` : '<p>Nenhuma senha de aplicativo criada.</p>'}
       <label for="davLabel">Nome do aplicativo ou dispositivo</label>
       <input type="text" id="davLabel" maxlength="100" required>
-      <label for="davPassword">Senha atual do PHPFileMan</label>
+      <label for="davPassword">Senha atual do PHPDesktopAiR</label>
       <input type="password" id="davPassword" autocomplete="current-password" required>
     `, async () => {
       if (!$('#davLabel').reportValidity() || !$('#davPassword').reportValidity()) return true;
@@ -2257,7 +2257,7 @@ $('#btnMicrosoftAccount').onclick = async () => {
     const { linked } = await api('microsoftAccount');
     openModal('Conta Microsoft', `
       <p>${linked ? 'Esta conta está vinculada à Microsoft.' : 'Vincule sua conta Outlook.com ou Hotmail para entrar com Microsoft.'}</p>
-      <label for="microsoftPassword">Senha atual do PHPFileMan</label>
+      <label for="microsoftPassword">Senha atual do PHPDesktopAiR</label>
       <input id="microsoftPassword" type="password" autocomplete="current-password" required>
     `, async () => {
       const input = $('#microsoftPassword');
@@ -2374,7 +2374,7 @@ $('#btnGoogleAccount').onclick = async () => {
     const { linked } = await api('googleAccount');
     openModal('Conta Google', `
       <p>${linked ? 'Esta conta está vinculada ao Google.' : 'Vincule sua conta para entrar com Google e usar a foto do perfil.'}</p>
-      <label for="googlePassword">Senha atual do PHPFileMan</label>
+      <label for="googlePassword">Senha atual do PHPDesktopAiR</label>
       <input id="googlePassword" type="password" autocomplete="current-password" required>
     `, async () => {
       const input = $('#googlePassword');
@@ -2651,7 +2651,7 @@ function openControlPanel(page = 'overview') {
       '<button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>' +
       '<button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>' +
       '<button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button></header>' +
-      '<div class="admin-shell"><aside class="admin-nav"><header><strong>PHPFileMan</strong><span>Configurações</span></header>' +
+      '<div class="admin-shell"><aside class="admin-nav"><header><strong>PHPDesktopAiR</strong><span>Configurações</span></header>' +
       '<nav aria-label="Seções do Painel de Controle"></nav></aside><main class="admin-main" tabindex="-1"></main></div>';
     const pages = {
       overview:{title:'Visão geral',icon:'▦'},

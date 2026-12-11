@@ -105,7 +105,7 @@ const CalendarApp = (() => {
     panel.innerHTML = `
       <header class="office-titlebar">
         <span class="office-brand">${calendarIcon('calendar')} <strong>Calendário</strong></span>
-        <span class="office-filename">PHPFileMan</span>
+        <span class="office-filename">PHPDesktopAiR</span>
         <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
         <button type="button" class="btn office-window-button" data-window-fullscreen aria-label="Tela cheia">⛶</button>
         <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar calendário">×</button>
@@ -933,7 +933,7 @@ const CalendarApp = (() => {
       try{
         const id=shareForm.elements.contact.value;
         const {recipient}=await ContactsUI.list('recipient',{id});
-        if(!confirm('Confirme o usuário do PHPFileMan: '+recipient.username+'. Liberar a leitura da agenda?'))return;
+        if(!confirm('Confirme o usuário do PHPDesktopAiR: '+recipient.username+'. Liberar a leitura da agenda?'))return;
         await ContactsUI.post('share',{id,username:recipient.username});
         await renderShares();
         shareStatus.textContent='Acesso concedido.';

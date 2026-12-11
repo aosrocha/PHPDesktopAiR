@@ -894,7 +894,7 @@ function openVideoLibrary() {
       url = new URL(API + source.relay, location.href).href;
     }
     tvRoute.hidden = false;
-    tvRoute.textContent = source.direct ? 'Conexão direta com a origem' : 'Conexão pela retransmissão do PHPFileMan';
+    tvRoute.textContent = source.direct ? 'Conexão direta com a origem' : 'Conexão pela retransmissão do PHPDesktopAiR';
     tvFormat = [source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls' ? 'HLS' : 'Vídeo', source.direct ? 'Direto' : 'Retransmissão'].join(' · ');
     updateTvStats();
     const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls'

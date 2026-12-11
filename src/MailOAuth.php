@@ -23,7 +23,7 @@ final class MailOAuth
     public static function begin(int $owner, string $profile, string $email): string
     {
         $config = self::config($profile);
-        if ($config === null) throw new FileManagerException('Configure o aplicativo OAuth deste serviço no PHPFileMan.', 503);
+        if ($config === null) throw new FileManagerException('Configure o aplicativo OAuth deste serviço no PHPDesktopAiR.', 503);
         $state = bin2hex(random_bytes(32));
         $verifier = bin2hex(random_bytes(32));
         $_SESSION['mailOAuth'] = compact('owner','profile','email','state','verifier') + ['expires'=>time()+300];

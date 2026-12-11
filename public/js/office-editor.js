@@ -136,7 +136,7 @@ async function openOfficeDocument(item, separator, creation) {
   if (!editorPath) throw new Error('Instale o pacote do editor em public/vendor/office para abrir documentos.');
 
   const editor = new URL(editorPath, document.baseURI);
-  if (editor.origin !== location.origin) throw new Error('O editor deve estar na mesma origem do PHPFileMan.');
+  if (editor.origin !== location.origin) throw new Error('O editor deve estar na mesma origem do PHPDesktopAiR.');
 
   const author = account.profile.full_name?.trim() || account.username || 'Minha conta';
   const download = new URL(API, document.baseURI);
@@ -170,7 +170,7 @@ async function openOfficeDocument(item, separator, creation) {
   panel.setAttribute('aria-label', item.name);
   panel.innerHTML = `
     <header class="office-titlebar">
-      <span class="office-brand">${uiIcon('028-pasta.png')}<strong>PHPFileMan Office</strong></span>
+      <span class="office-brand">${uiIcon('028-pasta.png')}<strong>PHPDesktopAiR Office</strong></span>
       <span class="office-filename" title="${esc(item.name)}">${esc(item.name)}</span>
       <span class="office-author" title="${esc(author)}">
         <span class="account-avatar" aria-hidden="true"></span><span class="office-author-name">${esc(author)}</span>

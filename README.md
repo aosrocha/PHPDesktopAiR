@@ -1,8 +1,10 @@
-# PHPFileMan
+# PHPDesktopAiR
+
+A marca PHPDesktopAiR é exibida no desktop e nos aplicativos. Instalações existentes podem manter a pasta e as URLs de configuração originais.
 
 ## Instalação ou mudança de servidor
 
-Aponte a raiz pública do site para a pasta **public/** do PHPFileMan e configure HTTPS no Apache, Nginx ou painel da hospedagem. O instalador roda via PHP CLI, prepara os arquivos locais e mostra as URLs de retorno. DNS, certificado TLS e configuração do virtual host ficam no servidor ou no painel de hospedagem.
+Aponte a raiz pública do site para a pasta **public/** do PHPDesktopAiR e configure HTTPS no Apache, Nginx ou painel da hospedagem. O instalador roda via PHP CLI, prepara os arquivos locais e mostra as URLs de retorno. DNS, certificado TLS e configuração do virtual host ficam no servidor ou no painel de hospedagem.
 
 ### Instalação nova
 
@@ -155,10 +157,10 @@ banco é preciso entrar novamente.
 ### Transferir dados do SQLite pelo navegador
 
 1. Importe `database/mysql.sql` no phpMyAdmin para preparar um banco vazio.
-   Mantenha o PHPFileMan no modo `sqlite` até concluir a importação, para que
+   Mantenha o PHPDesktopAiR no modo `sqlite` até concluir a importação, para que
    a aplicação ainda não crie uma conta padrão no destino.
 2. No próprio computador do servidor, abra
-   `/import-sqlite-to-mysql.php` no mesmo endereço do PHPFileMan.
+   `/import-sqlite-to-mysql.php` no mesmo endereço do PHPDesktopAiR.
    Informe as credenciais de um administrador do SQLite e clique em
    **Importar**. A página exibe o total copiado por tabela.
 3. Altere `driver` para `auto` ou `mysql` em `config/database.local.php`
@@ -318,7 +320,7 @@ Em **Menu da conta → Senhas de aplicativo WebDAV**, informe um nome para o dis
 confirme sua senha atual. Copie a senha de aplicativo exibida e conecte
 um cliente WebDAV ao endereço mostrado, por exemplo
 `https://phpfileman.test/webdav.php/`. Use seu nome de usuário do
-PHPFileMan e a senha de aplicativo. Cada senha pode ser revogada nessa
+PHPDesktopAiR e a senha de aplicativo. Cada senha pode ser revogada nessa
 mesma tela.
 
 O serviço permite listar e baixar arquivos de **Minha pasta**. O PHP
@@ -334,11 +336,11 @@ Se a instalação usa MySQL ou MariaDB, importe novamente
 
 Abra **Menu da conta → Senhas de aplicativo WebDAV → Testar autenticação WebDAV**, ou
 acesse `/webdav-check.html` no mesmo domínio. Use seu nome de usuário
-do PHPFileMan e uma senha gerada em **Acesso WebDAV**. O testador
+do PHPDesktopAiR e uma senha gerada em **Acesso WebDAV**. O testador
 distingue credenciais rejeitadas de um cabeçalho Basic que não chegou
 ao PHP, sem abrir a janela de autenticação do navegador.
 
-Se o PHPFileMan informar que não recebeu autenticação Basic mesmo depois
+Se o PHPDesktopAiR informar que não recebeu autenticação Basic mesmo depois
 de você digitá-la, acrescente o bloco abaixo à configuração do Apache do
 LampRabit, ajustando o caminho da pasta `public` se necessário. Reinicie o
 Apache após a alteração.
@@ -363,7 +365,7 @@ Em **Menu da conta → Minhas conexões WebDAV**, cada usuário escolhe um desse
 indica um nome para a montagem e informa as suas credenciais. O local
 aparece na raiz virtual e permite navegar e baixar arquivos. A opção RW
 permite gravar quando a conta remota tem essa permissão. Remover a
-conexão retira o cadastro do PHPFileMan.
+conexão retira o cadastro do PHPDesktopAiR.
 
 Habilite `curl`, `openssl` e `dom` no PHP. Use um certificado que o
 cURL reconheça para servidores HTTPS. Em MySQL ou MariaDB, importe
@@ -410,7 +412,7 @@ O nome na URL deve corresponder ao certificado do servidor.
 1. No Google Cloud, configure a tela de consentimento e crie um cliente OAuth
    do tipo **Aplicativo da Web**. Se estiver em modo de teste, adicione a
    conta Google que usará no teste como usuária de teste.
-2. No LampRabit, abra o PHPFileMan pelo endereço que usará durante todo o
+2. No LampRabit, abra o PHPDesktopAiR pelo endereço que usará durante todo o
    vínculo, por exemplo `http://localhost/PHPFileMan/public/`. Cadastre
    `http://localhost/PHPFileMan/public/api/index.php?action=googleCallback`
    como URI de redirecionamento autorizada. Ajuste a porta ou o caminho se sua
@@ -423,7 +425,7 @@ O nome na URL deve corresponder ao certificado do servidor.
    de `google_identities` a partir de `database/mysql.sql` com uma conta
    que possa criar tabelas.
 4. Entre com seu usuário local, abra **Menu da conta → Conta Google** e
-   confirme sua senha do PHPFileMan para iniciar o vínculo. Depois, teste
+   confirme sua senha do PHPDesktopAiR para iniciar o vínculo. Depois, teste
    **Entrar com Google** na tela de login. Contas com autenticação em dois
    fatores continuam pedindo o código do autenticador. A foto fica em
    **Menu da conta → Meu avatar**.
@@ -444,7 +446,7 @@ com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
 1. No projeto do cliente OAuth já configurado, habilite a **Google Drive API**
    e inclua o escopo `https://www.googleapis.com/auth/drive.readonly` na
    configuração de acesso a dados da tela de consentimento.
-2. No PHPFileMan, com a conta Google vinculada, abra **Menu da conta →
+2. No PHPDesktopAiR, com a conta Google vinculada, abra **Menu da conta →
    Google Drive → Autorizar leitura**. Escolha a mesma conta Google.
 3. Abra **Google** na raiz virtual. A pasta mostra o Meu Drive em modo de
    leitura. É possível navegar, baixar arquivos comuns de até 256 MiB e
@@ -452,7 +454,7 @@ com o caminho absoluto do PEM. O PHP precisa conseguir ler o arquivo.
    dos limites da API do Google.
 
 A autorização do Drive é salva por usuário e renovada quando preciso.
-**Desconectar** remove a conexão salva no PHPFileMan. A tela de login
+**Desconectar** remove a conexão salva no PHPDesktopAiR. A tela de login
 continua solicitando apenas a identidade do Google.
 
 
@@ -461,7 +463,7 @@ continua solicitando apenas a identidade do Google.
 - **WebDAV externo**. Em **Gerenciamento → Servidores WebDAV permitidos**,
   acrescente `"access": "RW"` à entrada do servidor. Preserve o identificador
   e o endereço para que as conexões existentes herdem a configuração. Se o
-  campo estiver ausente, a conexão permanece em RO. O PHPFileMan envia
+  campo estiver ausente, a conexão permanece em RO. O PHPDesktopAiR envia
   criação de pasta, upload de arquivo novo, renomeação e exclusão ao
   servidor remoto. A remoção de uma pasta WebDAV pode excluir seu conteúdo.
 - **Google Drive**. Inclua `https://www.googleapis.com/auth/drive` no acesso
@@ -479,7 +481,7 @@ use **Copiar** ou **Recortar** e abra uma pasta gravável para **Colar**.
 Os comandos aceitam destinos locais, WebDAV, Google Drive e OneDrive com gravação
 habilitada. A origem precisa ser legível e, para mover, também deve permitir
 a remoção. Na transferência entre provedores, o arquivo é copiado primeiro
-para uma pasta temporária dentro do destino. No recorte, o PHPFileMan
+para uma pasta temporária dentro do destino. No recorte, o PHPDesktopAiR
 confere a origem novamente antes de removê-la.
 
 Transferências entre locais aceitam até 200 itens, 20 níveis de pastas e
@@ -487,7 +489,7 @@ Transferências entre locais aceitam até 200 itens, 20 níveis de pastas e
 5 MiB e um arquivo destinado ao OneDrive, a 32 MiB. A cópia dentro do
 OneDrive usa os mesmos limites de transferência. Documentos nativos do Google podem ser copiados dentro do Drive;
 para levá-los a outro local, use a exportação disponível no download.
-A área de transferência do PHPFileMan vale até recarregar a página.
+A área de transferência do PHPDesktopAiR vale até recarregar a página.
 No menu de contexto, **Copiar para…** e **Mover para…** abrem submenus
 com os locais graváveis da raiz virtual. Escolha as subpastas e clique em
 **Copiar aqui** ou **Mover aqui**. Arquivos com o mesmo nome bloqueiam a
@@ -516,7 +518,7 @@ com as ações da pasta clicada.
    aceita contas pessoais e organizacionais.
 2. Em **Autenticação**, adicione a plataforma **Web** e cadastre a URI
    `http://localhost/PHPFileMan/public/api/microsoft-callback.php`.
-   Ajuste a porta e o caminho à instalação e abra o PHPFileMan por esse
+   Ajuste a porta e o caminho à instalação e abra o PHPDesktopAiR por esse
    mesmo endereço de origem. Use a URI de retorno sem parâmetros.
 3. Em **Permissões de API → Microsoft Graph → Permissões delegadas**,
    adicione `User.Read` para o login e `Files.Read` para o OneDrive. Em
@@ -529,7 +531,7 @@ com as ações da pasta clicada.
    do LampRabit precisar de um pacote CA, informe o caminho PEM em `ca_file`.
 5. Entre com a conta local e faça o vínculo em **Menu da conta → Conta
    Microsoft**, confirmando a senha local. Depois, teste **Entrar com
-   Microsoft**. O segundo fator do PHPFileMan continua valendo quando ativo.
+   Microsoft**. O segundo fator do PHPDesktopAiR continua valendo quando ativo.
 6. Em **Menu da conta → OneDrive → Autorizar leitura**, escolha a mesma
    conta Microsoft. A pasta **OneDrive** aparece na raiz virtual e permite
    navegar e baixar arquivos. A autorização é separada do login, salva
@@ -563,7 +565,7 @@ lista padrão e fica fora do Git.
 Use `exact` para autorizar somente o nome indicado. Use `suffixes` para
 autorizar também todos os seus subdomínios. Informe apenas domínios que
 você confirmou como pertencentes ao serviço, sem `https://`, caminhos,
-portas ou curingas. O PHPFileMan continua exigindo HTTPS e aplica a
+portas ou curingas. O PHPDesktopAiR continua exigindo HTTPS e aplica a
 mesma lista a cada redirecionamento das cópias.
 
 
@@ -571,7 +573,7 @@ mesma lista a cada redirecionamento das cópias.
 
 Após atualizar, autorize novamente **Google Drive** e **OneDrive** uma vez
 no menu da conta para conceder acesso renovável. Depois, as pastas voltam a
-aparecer ao entrar no mesmo usuário do PHPFileMan. A escolha RO ou RW é
+aparecer ao entrar no mesmo usuário do PHPDesktopAiR. A escolha RO ou RW é
 mantida. As conexões WebDAV já eram armazenadas por usuário.
 
 O PHP precisa ter OpenSSL habilitado e permissão de escrita em `config`
@@ -581,7 +583,7 @@ dos backups do banco e mantenha ambos fora da pasta pública. Se a conta
 MySQL não puder criar tabelas, crie `cloud_connections` com o trecho
 correspondente de `database/mysql.sql`.
 
-**Desconectar** remove a credencial salva neste PHPFileMan. Desvincular a
+**Desconectar** remove a credencial salva neste PHPDesktopAiR. Desvincular a
 conta também remove a conexão de arquivos desse provedor. Se o provedor
 expirar ou revogar o acesso, autorize novamente. No modo **Em teste** do
 Google, a autorização de renovação para o Drive pode expirar em sete dias.
@@ -599,7 +601,7 @@ Google, a autorização de renovação para o Drive pode expirar em sete dias.
    `config/ftp-ca.pem`. Se o cURL indicar erro 60, use o nome DNS presente
    no certificado do servidor e confira se o PHP confia na CA emissora.
    O arquivo `config/ftp-ca.pem` tem prioridade sobre `curl.cainfo` para
-   conexões FTPS do PHPFileMan. FTP sem TLS envia credenciais e arquivos
+   conexões FTPS do PHPDesktopAiR. FTP sem TLS envia credenciais e arquivos
    sem criptografia de transporte.
 3. Para SFTP, use `sftp://` e informe `hostKeySha256` no formato
    `SHA256:...`. Confirme essa impressão digital com o administrador
@@ -630,7 +632,7 @@ nativos compatíveis também podem abrir como prévia em PDF. A opção
 
 ### Editor de código
 
-O PHPFileMan usa o Monaco Editor 0.55.1. No Windows, dê dois cliques em `scripts/instalar-monaco.cmd` na pasta do PHPFileMan. O instalador baixa a versão indicada, confere o SHA-256 e instala os arquivos em `public/vendor/monaco-0.55.1/`. Após a instalação, o navegador carrega o editor e seus workers do próprio PHPFileMan.
+O PHPDesktopAiR usa o Monaco Editor 0.55.1. No Windows, dê dois cliques em `scripts/instalar-monaco.cmd` na pasta do PHPDesktopAiR. O instalador baixa a versão indicada, confere o SHA-256 e instala os arquivos em `public/vendor/monaco-0.55.1/`. Após a instalação, o navegador carrega o editor e seus workers do próprio PHPDesktopAiR.
 
 Para instalar manualmente, baixe o [pacote oficial Monaco 0.55.1](https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.55.1.tgz), extraia `package/min/vs/` para `public/vendor/monaco-0.55.1/vs/` e copie também `LICENSE` e `ThirdPartyNotices.txt`. O SHA-256 esperado está no instalador.
 
@@ -640,25 +642,25 @@ Arquivos de código do Google Drive, OneDrive, WebDAV, FTP, FTPS e SFTP abrem em
 
 O editor de código e texto também participa da barra de tarefas e do limite compartilhado de oito janelas. Minimizar mantém o conteúdo, o cursor e a posição de rolagem. Ao fechar com alterações, **Salvar cópia** cria um arquivo ao lado do original com o sufixo `- cópia`, inclusive se a gravação do original foi recusada por conflito de versão.
 
-### PHPFileMan Paint
+### PHPDesktopAiR Paint
 
 Extraia o pacote local até obter `public/vendor/minipaint/index.html`. O pacote contém o miniPaint v4.15.0 e seus recursos estáticos. A interface inicia com o dicionário português do miniPaint. Para compilá-lo a partir da distribuição do projeto original, execute `node scripts/empacotar-minipaint.mjs <pasta-do-minipaint> public/vendor/minipaint`.
 
-Use **Editar imagem** em um PNG, JPEG ou WebP, ou **Aplicativos → Nova imagem (PHPFileMan Paint)**. O editor participa da barra de tarefas e permite minimizar, restaurar e fechar com a confirmação de alterações pendentes. **Salvar** ou Ctrl+S grava no original local gravável após conferir sua versão. **Salvar como…** cria um arquivo em uma pasta gravável da árvore. É possível editar uma imagem disponível apenas para leitura e gravar o resultado em outro destino. A gravação no PHPFileMan reúne as camadas em uma imagem raster e mantém o formato de origem (PNG para imagens novas). O miniPaint também oferece exportação nativa de projetos com camadas.
+Use **Editar imagem** em um PNG, JPEG ou WebP, ou **Aplicativos → Nova imagem (PHPDesktopAiR Paint)**. O editor participa da barra de tarefas e permite minimizar, restaurar e fechar com a confirmação de alterações pendentes. **Salvar** ou Ctrl+S grava no original local gravável após conferir sua versão. **Salvar como…** cria um arquivo em uma pasta gravável da árvore. É possível editar uma imagem disponível apenas para leitura e gravar o resultado em outro destino. A gravação no PHPDesktopAiR reúne as camadas em uma imagem raster e mantém o formato de origem (PNG para imagens novas). O miniPaint também oferece exportação nativa de projetos com camadas.
 
 ### Arquivos CSV e outros textos
 
-Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. **Abrir no PHPFileMan Office** mostra os dados na interface de planilha em leitura. O CSV/TSV original continua disponível para edição no modo texto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.
+Clique em um CSV ou TSV para ver a tabela. O separador é detectado na abertura e pode ser alterado. Para ver ou editar o conteúdo original, escolha **Abrir como texto** na tabela ou no menu de contexto. **Abrir no PHPDesktopAiR Office** mostra os dados na interface de planilha em leitura. O CSV/TSV original continua disponível para edição no modo texto. Essa opção também aparece para os formatos de texto e código reconhecidos. CSV e TSV em UTF-16 com BOM ou Windows-1252 são exibidos em leitura quando o PHP tem a extensão iconv.
 
 ### Editor integrado de documentos
 
-Depois de ativar a integração, clique em um documento para abrir o ZIZIYI em tela cheia no PHPFileMan. **Salvar** no editor ou **Ctrl+S** grava no arquivo local original com a permissão do usuário. A gravação preserva o formato e é recusada se o arquivo já tiver mudado no servidor.
+Depois de ativar a integração, clique em um documento para abrir o ZIZIYI em tela cheia no PHPDesktopAiR. **Salvar** no editor ou **Ctrl+S** grava no arquivo local original com a permissão do usuário. A gravação preserva o formato e é recusada se o arquivo já tiver mudado no servidor.
 
 A integração anterior cobre DOCX, XLSX, PPTX, ODT, ODS e ODP locais com escrita habilitada. Os formatos antigos DOC, XLS e PPT, os arquivos remotos e os documentos sem permissão de escrita abrem em leitura. A gravação aceita até 24 MiB e exige a extensão ZIP do PHP. Configure `upload_max_filesize` e `post_max_size` para comportar esse tamanho (por exemplo, 25M e 26M).
 
 #### Pacote portátil
 
-Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPFileMan detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
+Extraia o pacote para que a página inicial fique em `public/vendor/office/phpfileman-office.html`. O PHPDesktopAiR detecta o pacote automaticamente. Os arquivos desse editor são servidos como conteúdo estático, inclusive o conversor WebAssembly, sem regras próprias de reescrita, sem cabeçalhos Brotli e sem instalação de Node.js no servidor. A interface do motor ainda carrega componentes do CDN do ZIZIYI.
 
 Na barra do documento, use os controles para salvar, minimizar, entrar em tela cheia ou fechar. Clique no nome do documento na barra inferior para restaurá-lo. O botão direito em uma tarefa abre **Restaurar**, **Tela cheia** e **Fechar**. Ao fechar com alterações pendentes, é possível salvar o original, salvar uma cópia na pasta atual, descartar as alterações ou cancelar. A janela só fecha após o servidor confirmar a gravação. **Salvar cópia** requer a versão atual do pacote portátil.
 
@@ -675,14 +677,14 @@ Para compilar o pacote, use uma cópia limpa da revisão do ZIZIYI indicada em `
 #### Instalação anterior com rotas do Apache
 
 1. Com Git e Node.js 22.12+ instalados, execute `scripts/instalar-ziziyi.cmd`. O instalador baixa uma revisão fixa do [ZIZIYI Office](https://github.com/baotlake/office-website), aplica `scripts/ziziyi-integracao.mjs` e compila a interface em `public/vendor/ziziyi/`. A compilação usa as dependências da revisão fixada. O editor pode carregar recursos de edição e fontes dos endereços definidos pelo ZIZIYI.
-2. No VirtualHost que serve a pasta `public` do PHPFileMan, habilite os módulos indicados e acrescente as regras de `config/ziziyi-apache.conf.example`. Reinicie o Apache. As regras servem a página `/editor` na mesma origem e aplicam os cabeçalhos dos componentes WebAssembly.
-3. Copie `config/office.example.json` para `config/office.local.json`, mantendo `"editor_path": "/editor"`, e atualize o PHPFileMan.
+2. No VirtualHost que serve a pasta `public` do PHPDesktopAiR, habilite os módulos indicados e acrescente as regras de `config/ziziyi-apache.conf.example`. Reinicie o Apache. As regras servem a página `/editor` na mesma origem e aplicam os cabeçalhos dos componentes WebAssembly.
+3. Copie `config/office.example.json` para `config/office.local.json`, mantendo `"editor_path": "/editor"`, e atualize o PHPDesktopAiR.
 
 O código do ZIZIYI é publicado sob AGPL-3.0. A personalização da integração e a revisão utilizada estão nos scripts de instalação deste repositório.
 
 ## Calendário
 
-Abra **Aplicativos → Calendário**. A agenda **Minha agenda** é privada e salva no banco já configurado do PHPFileMan (SQLite ou MySQL). A tabela é criada no primeiro acesso.
+Abra **Aplicativos → Calendário**. A agenda **Minha agenda** é privada e salva no banco já configurado do PHPDesktopAiR (SQLite ou MySQL). A tabela é criada no primeiro acesso.
 
 No painel **Agendas**, use **Conectar conta Google Agenda** ou **Conectar conta Outlook** e escolha a conta no provedor. Repita o processo para cada conta adicional. As agendas aparecem sob o nome da conta, com filtros independentes. Agendas somente leitura ficam disponíveis para consulta. Os destinos de um novo evento incluem as agendas que aceitam gravação.
 
@@ -693,11 +695,11 @@ As autorizações do calendário são separadas do login, do Drive e do OneDrive
 
 Use **Copiar para outra agenda** para criar um evento independente no destino. Alterações futuras na origem e na cópia são independentes. Convites com participantes e eventos especiais podem ser consultados, e suas alterações são feitas na agenda de origem.
 
-Para repetir um evento na **Minha agenda**, no Google Agenda ou no Outlook, escolha a frequência diária, semanal ou mensal ao criá-lo. A série pode terminar em uma data, após um total de ocorrências ou seguir sem data final. Na agenda local e nas séries criadas pelo PHPFileMan no Google, a frequência mensal usa o último dia do mês quando o dia escolhido não existe. No Outlook, o provedor aplica a regra mensal. Eventos com horário seguem o fuso do navegador em que a série foi criada. Ao editar ou excluir uma ocorrência, escolha **Só este evento**, **Este e os próximos** ou **Toda a série**.
+Para repetir um evento na **Minha agenda**, no Google Agenda ou no Outlook, escolha a frequência diária, semanal ou mensal ao criá-lo. A série pode terminar em uma data, após um total de ocorrências ou seguir sem data final. Na agenda local e nas séries criadas pelo PHPDesktopAiR no Google, a frequência mensal usa o último dia do mês quando o dia escolhido não existe. No Outlook, o provedor aplica a regra mensal. Eventos com horário seguem o fuso do navegador em que a série foi criada. Ao editar ou excluir uma ocorrência, escolha **Só este evento**, **Este e os próximos** ou **Toda a série**.
 
 Em séries externas sem convidados, é possível alterar uma ocorrência ou a série. A edição de **Este e os próximos** divide as séries com regras compatíveis. Alterações individuais futuras podem ser perdidas nessa divisão. Regras complexas e mudanças de dia para toda a série devem ser tratadas no serviço de origem.
 
-Use **Lembrete** no formulário para avisar no horário do evento ou com antecedência. Os avisos da **Minha agenda** aparecem dentro do PHPFileMan enquanto a página estiver aberta. Nas agendas externas, a opção é salva no próprio Google Agenda ou Outlook.
+Use **Lembrete** no formulário para avisar no horário do evento ou com antecedência. Os avisos da **Minha agenda** aparecem dentro do PHPDesktopAiR enquanto a página estiver aberta. Nas agendas externas, a opção é salva no próprio Google Agenda ou Outlook.
 
 Em **Buscar eventos**, escolha o período e informe um trecho do título, local ou descrição. A busca inclui agendas conectadas que estejam ocultas na grade e aceita períodos de até 49 dias.
 
@@ -711,9 +713,9 @@ Abra **Aplicativos → E-mail** e use **Conectar conta**. Os perfis preenchem os
 
 A composição permite formatação, assinaturas por conta e modelos. Para mala direta, escolha um CSV com coluna `email` e variáveis como `{{nome}}`. Use vírgula ou ponto e vírgula, com até 500 destinatários únicos por arquivo. A fila emite uma mensagem por destinatário e aplica o limite configurado por minuto.
 
-Com a página aberta e autenticada, o PHPFileMan consulta mensagens novas e processa a fila. Para enviar no horário mesmo com o navegador fechado, execute `php scripts/process-mail-queue.php` periodicamente no Agendador de Tarefas do Windows ou no cron. Use o PHP e a configuração de banco do mesmo ambiente. A opção `--loop` mantém um processo contínuo. Se o SMTP não confirmar um envio, a fila mostra a pendência para conferência e evita reenviar automaticamente.
+Com a página aberta e autenticada, o PHPDesktopAiR consulta mensagens novas e processa a fila. Para enviar no horário mesmo com o navegador fechado, execute `php scripts/process-mail-queue.php` periodicamente no Agendador de Tarefas do Windows ou no cron. Use o PHP e a configuração de banco do mesmo ambiente. A opção `--loop` mantém um processo contínuo. Se o SMTP não confirmar um envio, a fila mostra a pendência para conferência e evita reenviar automaticamente.
 
-Os lembretes de leitura aparecem dentro do PHPFileMan enquanto a página está aberta. Imagens embutidas JPEG, PNG, GIF e WebP aparecem no corpo da mensagem. Imagens externas via HTTPS podem ser carregadas com **Mostrar imagens externas**. Anexos recebidos podem ser baixados. A composição em texto e HTML também aceita anexos.
+Os lembretes de leitura aparecem dentro do PHPDesktopAiR enquanto a página está aberta. Imagens embutidas JPEG, PNG, GIF e WebP aparecem no corpo da mensagem. Imagens externas via HTTPS podem ser carregadas com **Mostrar imagens externas**. Anexos recebidos podem ser baixados. A composição em texto e HTML também aceita anexos.
 
 O perfil **Servidor IMAP genérico** tenta localizar IMAP e SMTP pelo domínio do e-mail. Ele usa os registros SRV e os nomes comuns `imap`, `smtp` e `mail`, verificando a porta e a negociação TLS. Se algum servidor não for encontrado, preencha manualmente o nome DNS, a porta e o modo **SSL/TLS direto** ou **STARTTLS**. O usuário do servidor é opcional quando coincide com o endereço de e-mail. Para servidores privados, um administrador pode cadastrar um perfil em `config/mail.local.php`.
 
@@ -865,7 +867,7 @@ instale o Deno e informe `deno_path`, com a opção das variantes
 `deno_path_windows` e `deno_path_unix`.
 
 Se o yt-dlp relatar que não encontrou um runtime JavaScript, atualize
-o yt-dlp e instale Deno 2.3 ou mais recente. O PHPFileMan procura o Deno
+o yt-dlp e instale Deno 2.3 ou mais recente. O PHPDesktopAiR procura o Deno
 ao lado do yt-dlp quando o caminho não é informado. Também é possível
 usar o Deno no PATH do serviço do PHP ou informar o caminho absoluto em
 `deno_path_windows` / `deno_path_unix`. O caminho explícito prevalece.
@@ -1001,7 +1003,7 @@ informe uma URL HTTP ou HTTPS pública ou envie um arquivo XMLTV. A importação
 usa as extensões PHP XMLReader e SimpleXML. Tanto o upload quanto a URL aceitam
 XMLTV simples, GZ (extensão PHP zlib) e ZIP (extensão PHP zip). O ZIP deve
 conter um único arquivo `.xml` ou `.xmltv`. O XML descompactado tem limite de
-128 MiB. Ao salvar uma nova URL, o PHPFileMan
+128 MiB. Ao salvar uma nova URL, o PHPDesktopAiR
 baixa o guia na hora. É possível solicitar uma atualização manual ou deixar a
 URL em branco para desativar a atualização dessa fonte.
 O guia exibe o programa atual, a descrição e o próximo horário. O horário aparece
@@ -1039,7 +1041,7 @@ padrão. Séries e temporadas podem aproveitar a imagem de um de seus episódios
 
 Em **TV**, o player tenta primeiro o endereço original da lista quando o
 protocolo é compatível com a página e o provedor permite o acesso direto.
-Caso a conexão falhe, usa a retransmissão autenticada do PHPFileMan. Isso
+Caso a conexão falhe, usa a retransmissão autenticada do PHPDesktopAiR. Isso
 também permite usar fontes HTTP quando a página está em HTTPS. O player
 indica qual das duas conexões está em uso. O player usa mpegts.js para canais MPEG-TS contínuos e HLS nativo
 ou hls.js para manifestos HLS. O servidor precisa de cURL, acesso ao provedor
@@ -1053,7 +1055,7 @@ status HTTP, preservando o endereço do canal. Para HLS ao vivo, o
 trecho ao vivo já recebido, o player pula para um ponto reproduzível
 perto da posição recomendada pelo HLS.
 
-A reprodução do VOD acontece diretamente da origem no navegador. Quando o PHPFileMan
+A reprodução do VOD acontece diretamente da origem no navegador. Quando o PHPDesktopAiR
 está em HTTPS e o vídeo usa HTTP, o player oferece **Abrir endereço original**
 em outra aba. Para reprodução integrada nesse caso, use uma fonte HTTPS. Se o navegador
 não oferecer HLS nativo, o aplicativo carrega hls.js sob demanda. Para esse
@@ -1065,7 +1067,7 @@ direta com Xtream Codes fica para uma etapa futura.
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
-e clique em **Salvar tema**. A galeria tem 60 opções, incluindo o tema PHPFileMan,
+e clique em **Salvar tema**. A galeria tem 60 opções, incluindo o tema PHPDesktopAiR,
 12 clubes brasileiros, quatro internacionais e 24 paletas inspiradas nas combinações
 de cores do Figma. WhatsApp,
 Spotify e YouTube têm versões claras e escuras. A configuração é individual e vale para a área de
@@ -1106,10 +1108,10 @@ Em **Painel de Controle → Usuários → Aplicativos**, o administrador pode li
 
 ### Recursos adicionados ao E-mail e Contatos
 
-- **Rascunhos** salva automaticamente a composição e permite retomá-la em outro acesso à mesma conta do PHPFileMan. Ao digitar em **Para**, **Cc** ou **Cco**, escolha um endereço das sugestões de Contatos. Na ficha do contato, **Enviar e-mail** abre uma composição com o endereço selecionado. **Enviar agora** tenta o envio imediatamente. Ao preencher uma data futura, o botão muda para **Agendar envio**. A fila mostra confirmações, falhas e mensagens ainda pendentes. Em **Anexos**, selecione arquivos do computador ou use **Escolher no PHPFileMan** para navegar na raiz virtual. O limite atual é de 10 arquivos e 2 MB no total. **Responder a todos** inclui remetente, destinatários e cópias, excluindo a própria conta. **Encaminhar** inclui os anexos recebidos dentro do limite.
+- **Rascunhos** salva automaticamente a composição e permite retomá-la em outro acesso à mesma conta do PHPDesktopAiR. Ao digitar em **Para**, **Cc** ou **Cco**, escolha um endereço das sugestões de Contatos. Na ficha do contato, **Enviar e-mail** abre uma composição com o endereço selecionado. **Enviar agora** tenta o envio imediatamente. Ao preencher uma data futura, o botão muda para **Agendar envio**. A fila mostra confirmações, falhas e mensagens ainda pendentes. Em **Anexos**, selecione arquivos do computador ou use **Escolher no PHPDesktopAiR** para navegar na raiz virtual. O limite atual é de 10 arquivos e 2 MB no total. **Responder a todos** inclui remetente, destinatários e cópias, excluindo a própria conta. **Encaminhar** inclui os anexos recebidos dentro do limite.
 - Use as caixas de seleção para aplicar ações em lote. **Arquivar** e **Enviar à lixeira** usam as pastas anunciadas pelo servidor e requerem suporte a IMAP MOVE. Quando necessário, escolha a pasta explicitamente em **Mover para pasta**. A opção **Todas as contas** reúne as caixas de entrada e permite buscar em todas elas. A busca na conta individual usa a pasta selecionada.
 - Abra **Aplicativos → Contatos** para cadastrar, editar, pesquisar ou importar. O CSV aceita vírgula ou ponto e vírgula e os campos `email`, `nome`, `telefone` e `empresa`. O e-mail é obrigatório. O administrador pode habilitar diretórios LDAPS copiando `config/contacts.example.php` para `config/contacts.local.php` e configurando a base de pesquisa e a conta de leitura. Importe apenas os contatos autorizados para uso no aplicativo.
-- No Calendário, **Compartilhar minha agenda** concede leitura da agenda local a um usuário ativo do PHPFileMan identificado por um contato e confirmado pelo nome de usuário. O acesso pode ser removido no mesmo painel.
+- No Calendário, **Compartilhar minha agenda** concede leitura da agenda local a um usuário ativo do PHPDesktopAiR identificado por um contato e confirmado pelo nome de usuário. O acesso pode ser removido no mesmo painel.
 
 ### Senhas temporárias
 

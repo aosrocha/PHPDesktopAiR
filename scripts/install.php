@@ -79,7 +79,7 @@ try {
         'mysql-host:','mysql-port:','mysql-db:','mysql-user:','mysql-no-password','admin:','apache']);
     if (isset($opts['help'])) {
         echo <<<'HELP'
-PHPFileMan — instalação ou mudança de servidor
+PHPDesktopAiR — instalação ou mudança de servidor
 
 php scripts/install.php [--url=URL] [--driver=sqlite|mysql] [--admin=NOME] [--apache]
   --address-only         Atualiza a URL sem acessar o banco.

@@ -22,6 +22,6 @@ try {
         if ($loop) sleep(2);
     } while ($loop);
 } catch (Throwable $error) {
-    fwrite(STDERR, "Falha ao processar a fila de e-mail. Confira a configuração do PHPFileMan.\n");
+    fwrite(STDERR, "Falha ao processar a fila de e-mail. Confira a configuração do PHPDesktopAiR.\n");
     exit(1);
 }

@@ -44,7 +44,7 @@ final class KaraokeYoutubeDownload
             return 'O YouTube recusou o acesso a este vídeo pelo servidor.';
         }
         if (preg_match('/no supported JavaScript runtime|no JS runtimes|deno.*(?:not found|unsupported|too old)/i',$log)) {
-            return 'O yt-dlp não encontrou um runtime JavaScript compatível. Instale ou atualize o Deno e configure seu caminho no PHPFileMan.';
+            return 'O yt-dlp não encontrou um runtime JavaScript compatível. Instale ou atualize o Deno e configure seu caminho no PHPDesktopAiR.';
         }
         if (preg_match('/challenge solving failed|challenge provider|solver script|yt-dlp-ejs/i',$log)) {
             return 'Falha ao executar os scripts do YouTube. Atualize o yt-dlp e confira se a instalação inclui yt-dlp-ejs e um Deno compatível.';

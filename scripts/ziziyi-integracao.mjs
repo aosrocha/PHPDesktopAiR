@@ -88,7 +88,7 @@ patch('src/components/editor/page.tsx', [
           loader: async (url) => {
             try {
               const response = await fetch(url, { signal: controller.signal, credentials: "same-origin" });
-              if (!response.ok) throw new Error("Não foi possível abrir o documento no PHPFileMan.");
+              if (!response.ok) throw new Error("Não foi possível abrir o documento no PHPDesktopAiR.");
               return await response.arrayBuffer();
             } catch (error) {
               if (!controller.signal.aborted) report("error", error instanceof Error ? error.message : String(error));
@@ -151,7 +151,7 @@ patch('src/components/editor/page.tsx', [
             throw new Error(result.error || "Não foi possível salvar o documento.");
           }
           if (copy && typeof result.copyName !== "string") {
-            throw new Error("Atualize o PHPFileMan para salvar uma cópia.");
+            throw new Error("Atualize o PHPDesktopAiR para salvar uma cópia.");
           }
           copyName = copy ? result.copyName : "";
           if (destination) {

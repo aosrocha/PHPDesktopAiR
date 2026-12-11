@@ -12,7 +12,7 @@ header('X-Content-Type-Options: nosniff');
 $address = $_SERVER['REMOTE_ADDR'] ?? '';
 if (!in_array($address, ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)) {
     http_response_code(403);
-    exit('Abra esta página no computador onde o PHPFileMan está instalado.');
+    exit('Abra esta página no computador onde o PHPDesktopAiR está instalado.');
 }
 
 session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Strict']);
@@ -46,7 +46,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 2002, 2003 => 'Confira se o MySQL está em execução e se a porta está correta.',
                 default => 'Não foi possível importar os dados. Confira as extensões PDO e o log do PHP.',
             };
-            error_log('PHPFileMan: falha na importação SQLite/MySQL. SQLSTATE ' . $exception->getCode());
+            error_log('PHPDesktopAiR: falha na importação SQLite/MySQL. SQLSTATE ' . $exception->getCode());
         } catch (RuntimeException $exception) {
             $code = $exception->getCode();
             http_response_code(in_array($code, [403, 409], true) ? $code : 400);
@@ -97,7 +97,7 @@ $labels = [
         <?php endforeach; ?>
       </ul>
       <p>Use o modo <code>auto</code> ou <code>mysql</code> e entre novamente.</p>
-      <a class="btn" href="./">Abrir PHPFileMan</a>
+      <a class="btn" href="./">Abrir PHPDesktopAiR</a>
     <?php else: ?>
       <p>Importe o esquema MySQL no phpMyAdmin antes de usar esta página. O destino precisa estar vazio.</p>
       <p>Informe o usuário e a senha de um administrador do banco SQLite.</p>

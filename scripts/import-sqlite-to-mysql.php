@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
-    exit('Abra import-sqlite-to-mysql.php na raiz pública do PHPFileMan.');
+    exit('Abra import-sqlite-to-mysql.php na raiz pública do PHPDesktopAiR.');
 }
 
 require_once dirname(__DIR__) . '/src/SqliteImport.php';

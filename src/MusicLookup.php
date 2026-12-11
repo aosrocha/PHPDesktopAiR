@@ -16,7 +16,7 @@ final class MusicLookup
         $request = curl_init($url);
         $body = '';
         $options = [
-            CURLOPT_USERAGENT=>'PHPFileMan/1.0 (+https://github.com/aosrocha/PHPFileMan)',
+            CURLOPT_USERAGENT=>'PHPDesktopAiR/1.0 (+https://github.com/aosrocha/PHPFileMan)',
             CURLOPT_HTTPHEADER=>['Authorization: Discogs token='.$token,'Accept: application/json'],
             CURLOPT_CONNECTTIMEOUT=>4, CURLOPT_TIMEOUT=>8, CURLOPT_FOLLOWLOCATION=>false,
             CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use (&$body): int {

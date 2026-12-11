@@ -95,7 +95,7 @@ for (const asset of ['blank', 'plugins', 'v9.3.0.24-1']) {
 }
 for (const [mode, color] of [['black', '#182538'], ['white', '#ffffff']]) {
   writeFileSync(resolve(publicDir, `logo-name_${mode}.svg`),
-    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="24" viewBox="0 0 160 24"><text x="3" y="17" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="${color}">PHPFileMan Office</text></svg>`);
+    `<svg xmlns="http://www.w3.org/2000/svg" width="190" height="24" viewBox="0 0 190 24"><text x="3" y="17" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="${color}">PHPDesktopAiR Office</text></svg>`);
 }
 for (const file of readdirSync(resolve(publicDir, 'v9.3.0.24-1'), { recursive: true })) {
   if (!file.endsWith('.html')) continue;

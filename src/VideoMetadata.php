@@ -10,7 +10,7 @@ final class VideoMetadata
         $body = '';
         $opts = [
             CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>14, CURLOPT_FOLLOWLOCATION=>false,
-            CURLOPT_ENCODING=>'', CURLOPT_USERAGENT=>'PHPFileMan Video Library/1.0',
+            CURLOPT_ENCODING=>'', CURLOPT_USERAGENT=>'PHPDesktopAiR Video Library/1.0',
             CURLOPT_WRITEFUNCTION=>static function ($handle, string $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 4 * 1024 * 1024) return 0;
                 $body .= $chunk;

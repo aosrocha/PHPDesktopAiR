@@ -14,8 +14,8 @@ for (const entry of ['MIT-LICENSE.txt', 'images', 'dist/bundle.js.LICENSE.txt'])
 const originalHtml = readFileSync(resolve(source, 'index.html'), 'utf8');
 const html = originalHtml
   .replace('lang="en-US"', 'lang="pt-BR"')
-  .replace(/<title>[^<]*<\/title>/, '<title>PHPFileMan Paint</title>')
-  .replace('<a class="logo" href="#">miniPaint</a>', '<span class="logo">PHPFileMan Paint</span>')
+  .replace(/<title>[^<]*<\/title>/, '<title>PHPDesktopAiR Paint</title>')
+  .replace('<a class="logo" href="#">miniPaint</a>', '<span class="logo">PHPDesktopAiR Paint</span>')
   .replace('aria-label="Main Menu"', 'aria-label="Menu principal"')
   .replace('<span class="sr_only">Undo</span>', '<span class="sr_only">Desfazer</span>')
   .replace('</head>', `  <style>
@@ -31,7 +31,7 @@ const html = originalHtml
     }
   </script>
   <script src="dist/bundle.js"></script>`);
-if (!html.includes('<span class="logo">PHPFileMan Paint</span>')) {
+if (!html.includes('<span class="logo">PHPDesktopAiR Paint</span>')) {
   throw new Error('O cabeçalho do miniPaint não corresponde à versão esperada.');
 }
 writeFileSync(resolve(target, 'index.html'), html);

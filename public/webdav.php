@@ -36,7 +36,7 @@ function webDavCredentials(): ?array
 
 function webDavChallenge(string $message): void
 {
-    header('WWW-Authenticate: Basic realm="PHPFileMan WebDAV", charset="UTF-8"');
+    header('WWW-Authenticate: Basic realm="PHPDesktopAiR WebDAV", charset="UTF-8"');
     throw new FileManagerException($message, 401);
 }
 
@@ -72,7 +72,7 @@ try {
 
     $credentials = webDavCredentials();
     if ($credentials === null) {
-        webDavChallenge('O PHPFileMan não recebeu autenticação Basic. Confira o cliente e o encaminhamento no Apache.');
+        webDavChallenge('O PHPDesktopAiR não recebeu autenticação Basic. Confira o cliente e o encaminhamento no Apache.');
     }
     [$username, $password] = $credentials;
     $db = dirname(__DIR__) . '/config/filemanager.sqlite';
@@ -114,6 +114,6 @@ try {
     echo $error->getMessage();
 } catch (Throwable $error) {
     http_response_code(500);
-    error_log('PHPFileMan WebDAV: ' . $error->getMessage());
+    error_log('PHPDesktopAiR WebDAV: ' . $error->getMessage());
     echo 'Erro interno no serviço WebDAV.';
 }

@@ -27,7 +27,7 @@ function loadMonaco() {
       script.src = new URL('loader.js', monacoPath).href;
       script.onerror = () => {
         script.remove();
-        reject(new Error('Monaco indisponível. Execute scripts\\instalar-monaco.cmd na pasta do PHPFileMan.'));
+        reject(new Error('Monaco indisponível. Execute scripts\\instalar-monaco.cmd na pasta do PHPDesktopAiR.'));
       };
       script.onload = () => {
         window.require.config({

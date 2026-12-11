@@ -261,7 +261,7 @@ const MailAppUI = (() => {
     panel.innerHTML=`
       <header class="office-titlebar">
         <span class="office-brand"><span aria-hidden="true">✉</span><strong>E-mail</strong></span>
-        <span class="office-filename">PHPFileMan</span>
+        <span class="office-filename">PHPDesktopAiR</span>
         <button class="btn office-window-button" type="button" data-window-minimize aria-label="Minimizar">−</button>
         <button class="btn office-window-button office-expand" type="button" data-window-fullscreen aria-label="Tela cheia"><span aria-hidden="true"></span></button>
         <button class="btn office-window-button office-close" type="button" data-window-close aria-label="Fechar e-mail">×</button>
@@ -376,9 +376,9 @@ const MailAppUI = (() => {
             <summary>Anexos</summary>
             <small>Até 10 arquivos, somando 2 MB.</small>
             <label>Do computador <input type="file" multiple data-attach-files></label>
-            <button class="btn" type="button" data-attach-pfm aria-expanded="false">Escolher no PHPFileMan</button>
+            <button class="btn" type="button" data-attach-pfm aria-expanded="false">Escolher no PHPDesktopAiR</button>
             <div class="mail-file-picker" data-attach-picker hidden>
-              <nav data-attach-breadcrumbs aria-label="Pastas do PHPFileMan"></nav>
+              <nav data-attach-breadcrumbs aria-label="Pastas do PHPDesktopAiR"></nav>
               <p data-attach-status role="status"></p>
               <div data-attach-items></div>
             </div>
@@ -773,7 +773,7 @@ const MailAppUI = (() => {
       form.elements.auth.replaceChildren(...options);
       updatePassword();
       get('[data-service-info]').textContent=useGeneric?'':options.length ? 'Os servidores IMAP e SMTP são preenchidos pelo perfil.' :
-        'Configure primeiro o OAuth deste serviço no PHPFileMan.';
+        'Configure primeiro o OAuth deste serviço no PHPDesktopAiR.';
       if (useGeneric && form.elements.email.value && form.elements.email.checkValidity()
         && searchedEmail!==form.elements.email.value.trim()) discoverServers();
     }

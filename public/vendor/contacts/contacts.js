@@ -53,7 +53,7 @@ const ContactsUI = (() => {
     panel.setAttribute('aria-label','Contatos');
     panel.innerHTML=`
       <header class="office-titlebar">
-        <span class="office-brand"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg><strong>Contatos</strong></span><span class="office-filename">PHPFileMan</span>
+        <span class="office-brand"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg><strong>Contatos</strong></span><span class="office-filename">PHPDesktopAiR</span>
         <button class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
         <button class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
         <button class="btn office-window-button office-close" data-window-close aria-label="Fechar contatos">×</button>
