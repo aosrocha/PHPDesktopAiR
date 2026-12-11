@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/Mp3Tags.php';
+require_once __DIR__ . '/Mp3TagEditor.php';
 
 final class MusicLibrary
 {
@@ -77,8 +77,10 @@ final class MusicLibrary
                     if (is_dir($resolved)) {
                         $pending[] = [$resolved, $path, $name, $rootId, $location];
                     } elseif (is_file($resolved) && self::supported($name) && $location->acceptsFile($name)) {
-                        $tags = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'mp3' ? Mp3Tags::read($resolved) : [];
-                        $tracks[] = ['root'=>$rootId, 'path'=>$path, 'name'=>$tags['title'] ?? $name] + $tags;
+                        $mp3 = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'mp3';
+                        $tags = $mp3 ? Mp3Tags::read($resolved) : [];
+                        $tracks[] = ['root'=>$rootId, 'path'=>$path, 'name'=>$tags['title'] ?? $name,
+                            'canEditTags'=>$mp3 && !$location->isReadOnly() && is_writable($resolved)] + $tags;
                     }
                 }
             } finally {

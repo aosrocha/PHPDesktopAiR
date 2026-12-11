@@ -1670,14 +1670,38 @@ class FileManager
         return ['hash' => hash('sha256', $contents)];
     }
 
-    private function replaceEditedFile(string $real, string $content): void
+    public function saveMusicTags(string $vpath, int $user, array $data): void
+    {
+        [$location, , $real] = $this->resolveVirtualPath($vpath, $user);
+        $this->assertWritable($location);
+        if (!is_writable($real)) throw new FileManagerException('O arquivo não permite gravação.', 403);
+        $tag = Mp3TagEditor::prepare($real, $data);
+        $this->assertQuota($location, $tag['growth']);
+        $this->replaceEditedFile($real, static function (string $temporary) use ($real, $tag): bool {
+            $input = @fopen($real, 'rb');
+            if ($input === false) return false;
+            $output = null;
+            try {
+                $output = @fopen($temporary, 'wb');
+                if ($output === false || fseek($input, $tag['offset']) !== 0) return false;
+                return fwrite($output, $tag['header']) === strlen($tag['header']) &&
+                    stream_copy_to_stream($input, $output, $tag['audioLength']) === $tag['audioLength'] &&
+                    fwrite($output, $tag['tail']) === strlen($tag['tail']) && fflush($output);
+            } finally {
+                if (is_resource($output)) fclose($output);
+                fclose($input);
+            }
+        });
+    }
+
+    private function replaceEditedFile(string $real, string|callable $content): void
     {
         $directory = dirname($real);
         $temporary = @tempnam($directory, '.phpfileman-');
         if ($temporary === false) throw new FileManagerException('Não foi possível preparar a gravação.', 500);
         try {
-            if ($this->iconPath(dirname($temporary)) !== $this->iconPath($directory)
-                || @file_put_contents($temporary, $content) !== strlen($content)) {
+            if ($this->iconPath(dirname($temporary)) !== $this->iconPath($directory) ||
+                (is_string($content) ? @file_put_contents($temporary, $content) !== strlen($content) : !$content($temporary))) {
                 throw new FileManagerException('Não foi possível gravar o arquivo temporário.', 500);
             }
             if (PHP_OS_FAMILY !== 'Windows') {
@@ -1855,7 +1879,8 @@ class FileManager
         string $name,
         bool $head,
         ?string $range,
-        bool $embeddable = false
+        bool $embeddable = false,
+        bool $attachment = false
     ): void {
         $stream = fopen($path, 'rb');
         if ($stream === false) {
@@ -1874,7 +1899,8 @@ class FileManager
             }
             $remaining = $end - $start + 1;
             header('Content-Type: ' . $mime);
-            header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode($name));
+            $disposition = $attachment ? 'attachment' : 'inline';
+            header("Content-Disposition: $disposition; filename*=UTF-8''" . rawurlencode($name));
             header('Content-Length: ' . $remaining);
             header('Accept-Ranges: bytes');
             header('X-Content-Type-Options: nosniff');

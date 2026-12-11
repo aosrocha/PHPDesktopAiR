@@ -207,7 +207,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'musicSaveTrackTags', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -299,6 +299,29 @@ try {
             break;
         }
 
+        case 'musicTrackTags':
+        case 'musicSaveTrackTags': {
+            $save = $action === 'musicSaveTrackTags';
+            $data = $save ? jsonPost() : $_GET;
+            if (!is_string($data['root'] ?? null) || !is_string($data['path'] ?? null)) {
+                throw new FileManagerException('Escolha uma faixa MP3.', 400);
+            }
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), $data['root']);
+            [$path, $mime] = MusicLibrary::track($fm, $userId, $root, $data['path']);
+            if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'mp3' || $mime !== 'audio/mpeg') {
+                throw new FileManagerException('A edição de tags está disponível para MP3.', 415);
+            }
+            if ($save) {
+                $fm->saveMusicTags($root . '/' . $data['path'], $userId, $data);
+                echo json_encode(['ok'=>true], JSON_THROW_ON_ERROR);
+            } else {
+                session_write_close();
+                echo json_encode(['ok'=>true] + Mp3TagEditor::inspect($path), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+            break;
+        }
+
+        case 'musicDownload':
         case 'musicStream': {
             $method = $_SERVER['REQUEST_METHOD'] ?? '';
             if (!in_array($method, ['GET','HEAD'], true)) {
@@ -308,7 +331,8 @@ try {
             $root = MusicLibrary::requestedRoot($desktopAccess->musicFolders(), (string)($_GET['root'] ?? ''));
             [$path, $mime, $name] = MusicLibrary::track($fm, $userId, $root, (string)($_GET['path'] ?? ''));
             session_write_close();
-            $fm->streamPreview($path, $mime, $name, $method === 'HEAD', $_SERVER['HTTP_RANGE'] ?? null);
+            $fm->streamPreview($path, $mime, $name, $method === 'HEAD', $_SERVER['HTTP_RANGE'] ?? null,
+                attachment: $action === 'musicDownload');
             break;
         }
 

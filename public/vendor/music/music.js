@@ -287,6 +287,106 @@ function createMusicVisualizer(audio, control) {
   };
 }
 
+function bindMusicTagEditor(dialog, onSaved) {
+  const form = dialog.querySelector('form');
+  const status = dialog.querySelector('[data-tags-status]');
+  const tabs = [...dialog.querySelectorAll('[role=tab]')];
+  const save = dialog.querySelector('[type=submit]');
+  const cancel = dialog.querySelector('[data-tags-cancel]');
+  const cover = form.elements.coverFile;
+  const remove = form.elements.removeCover;
+  const preview = dialog.querySelector('[data-tags-cover]');
+  const fields = ['title','artist','album','albumArtist','year','trackNumber','discNumber','genre','lyrics'];
+  let session, revision, existingCover;
+  function selectTab(tab) {
+    for (const button of tabs) {
+      const active = tab === button;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      dialog.querySelector('#' + button.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+  for (const tab of tabs) {
+    tab.onclick = () => selectTab(tab);
+    tab.onkeydown = event => {
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs.find(button => button !== tab);
+      selectTab(next);
+      next.focus();
+    };
+  }
+  function resetPreview() {
+    preview.hidden = !existingCover || remove.checked;
+    if (existingCover) preview.src = existingCover;
+    else preview.removeAttribute('src');
+  }
+  remove.onchange = () => { if (remove.checked) cover.value = ''; resetPreview(); };
+  cover.onchange = () => { if (cover.files.length) remove.checked = false; resetPreview(); };
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled || !revision) return;
+    const editing = session;
+    const data = {root:editing.root, path:editing.path, revision};
+    for (const name of fields) data[name] = form.elements[name].value;
+    data.coverAction = remove.checked ? 'remove' : cover.files.length ? 'replace' : 'keep';
+    save.disabled = cancel.disabled = true;
+    status.textContent = 'Salvando tags…';
+    try {
+      if (data.coverAction === 'replace') {
+        const file = cover.files[0];
+        if (!['image/png','image/jpeg'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+          throw new Error('Escolha uma capa PNG ou JPEG de até 2 MiB.');
+        }
+        data.cover = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+          reader.readAsDataURL(file);
+        });
+      }
+      await api('musicSaveTrackTags', {method:'POST', data});
+      dialog.close();
+      if (dialog.isConnected) { toast('Tags salvas no MP3.'); onSaved(); }
+    } catch (error) {
+      if (dialog.open) status.textContent = error.message;
+    } finally {
+      save.disabled = cancel.disabled = false;
+    }
+  };
+
+  return async track => {
+    if (dialog.open) return;
+    session = {...track};
+    const editing = session;
+    revision = null;
+    existingCover = null;
+    form.reset();
+    resetPreview();
+    selectTab(tabs[0]);
+    dialog.querySelector('h2').textContent = 'Editar tags · ' + track.name;
+    save.disabled = true;
+    status.textContent = 'Lendo tags do MP3…';
+    dialog.showModal();
+    try {
+      const params = new URLSearchParams({action:'musicTrackTags', root:track.root, path:track.path});
+      const result = await fetchJson('?' + params);
+      if (!dialog.open || session !== editing) return;
+      for (const name of fields) form.elements[name].value = result.fields[name] ?? '';
+      revision = result.revision;
+      existingCover = result.cover;
+      resetPreview();
+      save.disabled = false;
+      status.textContent = '';
+    } catch (error) {
+      if (dialog.open && session === editing) status.textContent = error.message;
+    }
+  };
+}
+
 function openMusic() {
   const key = 'app:music';
   if (!appAvailable('music')) return;
@@ -321,7 +421,7 @@ function openMusic() {
       <label class="music-search">Buscar nesta playlist <input type="search" data-search></label>
       <p data-status role="status"></p>
       <div class="music-track-table"><table class="music-tracks">
-        <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th></tr></thead>
+        <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th><th scope="col">Ações</th></tr></thead>
         <tbody data-tracks></tbody>
       </table></div>
     </section>
@@ -336,11 +436,42 @@ function openMusic() {
     <div class="music-progress"><time data-elapsed>0:00</time><input type="range" data-seek min="0" max="0" step="0.1" value="0" aria-label="Posição da faixa" disabled><time data-duration>0:00</time></div>
     <label class="music-volume">Volume <input type="range" min="0" max="1" step="0.05" value="1" data-volume></label>
     <p data-playback-status role="status" hidden></p><audio preload="metadata"></audio>
-  </footer>`;
+  </footer>
+  <dialog class="music-tags-dialog" aria-labelledby="music-tags-title">
+    <form>
+      <h2 id="music-tags-title">Editar tags</h2>
+      <div class="music-tags-tabs" role="tablist" aria-label="Dados da faixa">
+        <button class="btn" type="button" role="tab" id="music-tags-tab" aria-controls="music-tags-fields">Tags e capa</button>
+        <button class="btn" type="button" role="tab" id="music-lyrics-tab" aria-controls="music-tags-lyrics">Letra</button>
+      </div>
+      <section id="music-tags-fields" role="tabpanel" aria-labelledby="music-tags-tab">
+        <div class="music-tags-fields">
+          <label>Título<input name="title" maxlength="512"></label><label>Artista<input name="artist" maxlength="512"></label>
+          <label>Álbum<input name="album" maxlength="512"></label><label>Artista do álbum<input name="albumArtist" maxlength="512"></label>
+          <label>Ano<input name="year" maxlength="4" inputmode="numeric" pattern="[0-9]{4}"></label>
+          <label>Gênero<input name="genre" maxlength="512"></label>
+          <label>Faixa<input name="trackNumber" maxlength="32" placeholder="3/12"></label>
+          <label>Disco<input name="discNumber" maxlength="32" placeholder="1/2"></label>
+        </div>
+        <fieldset><legend>Capa embutida no MP3</legend>
+          <img data-tags-cover alt="Capa atual" width="96" height="96" hidden>
+          <label>Nova capa<input name="coverFile" type="file" accept="image/png,image/jpeg"></label>
+          <label><input name="removeCover" type="checkbox"> Remover capa atual</label>
+        </fieldset>
+      </section>
+      <section id="music-tags-lyrics" role="tabpanel" aria-labelledby="music-lyrics-tab" hidden>
+        <label>Letra da faixa<textarea name="lyrics" rows="12" maxlength="65536"></textarea></label>
+      </section>
+      <p data-tags-status role="status"></p>
+      <div class="music-tags-actions"><button class="btn" type="button" data-tags-cancel>Cancelar</button><button class="btn primary" type="submit">Salvar tags</button></div>
+    </form>
+  </dialog>`;
 
   const mini = document.getElementById('musicMiniPlayer');
   const audio = panel.querySelector('audio');
   const find = selector => panel.querySelector(selector);
+  const tagDialog = find('.music-tags-dialog');
+  const editTags = bindMusicTagEditor(tagDialog, () => reloadLibrary(false));
   const list = find('[data-tracks]'), search = find('[data-search]'), status = find('[data-status]');
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
   const visualizer = createMusicVisualizer(audio, find('[data-meter]'));
@@ -543,7 +674,28 @@ function openMusic() {
       button.textContent = track.name;
       row.insertCell().append(button);
       for (const value of [track.artist, track.album, track.year]) row.insertCell().textContent = value || '';
-      row.onclick = () => startPlaylist(track);
+      const actions = row.insertCell();
+      actions.className = 'music-track-actions';
+      if (/\.mp3$/i.test(track.path)) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'btn';
+        edit.textContent = '✎';
+        edit.title = track.canEditTags ? 'Editar tags' : 'Tags indisponíveis para edição neste local';
+        edit.setAttribute('aria-label', edit.title);
+        edit.disabled = !track.canEditTags;
+        edit.onclick = event => { event.stopPropagation(); editTags(track); };
+        actions.append(edit);
+      }
+      const download = document.createElement('a');
+      download.className = 'btn';
+      download.textContent = '↓';
+      download.title = 'Baixar faixa';
+      download.setAttribute('aria-label', 'Baixar ' + track.name);
+      download.href = API + '?' + new URLSearchParams({action:'musicDownload', root:track.root, path:track.path});
+      download.onclick = event => event.stopPropagation();
+      actions.append(download);
+      row.onclick = event => { if (!actions.contains(event.target)) startPlaylist(track); };
       rows.append(row);
     }
     list.replaceChildren(rows);
@@ -588,6 +740,9 @@ function openMusic() {
       const library = await api('musicLibrary');
       if (closed || request !== libraryRequest) return;
       ({playlists, tracks} = library);
+      const latest = new Map(tracks.map(track => [musicItemKey(track), track]));
+      queue = queue.map(track => latest.get(musicItemKey(track)) ?? track);
+      naturalOrder = naturalOrder.map(track => latest.get(musicItemKey(track)) ?? track);
       if (!playlists.some(item => musicItemKey(item) === selected)) selected = musicItemKey(playlists[0]);
       status.textContent = library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'
         : !playlists.length ? 'Configure as pastas em Painel de Controle → Configuração de aplicativos → Opções de Música.'
@@ -616,6 +771,7 @@ function openMusic() {
   };
   state.onClose = () => {
     closed = true;
+    if (tagDialog.open) tagDialog.close();
     clearCover();
     visualizer.close();
     audio.pause();

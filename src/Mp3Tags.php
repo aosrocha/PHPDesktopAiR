@@ -30,7 +30,7 @@ final class Mp3Tags
         }
     }
 
-    private static function syncSize(string $bytes): int
+    public static function syncSize(string $bytes): int
     {
         $size = 0;
         foreach (str_split($bytes) as $byte) {
@@ -89,7 +89,7 @@ final class Mp3Tags
         return $tags;
     }
 
-    private static function decode(string $bytes, int $format): string
+    public static function decode(string $bytes, int $format): string
     {
         if ($format === 3) return preg_match('//u', $bytes) ? $bytes : '';
         if ($format === 0) return preg_replace_callback('/[\x80-\xff]/', static function (array $match): string {
