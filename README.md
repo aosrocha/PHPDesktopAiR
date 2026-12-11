@@ -1004,14 +1004,27 @@ Canais ao vivo identificados são separados na entrada **TV**. Entradas não
 identificadas, de rádio e sem URL HTTP/HTTPS válida são ignoradas. Um manifesto HLS
 de um único vídeo não é um catálogo de importação. Reimporte a lista que
 já estava configurada para incluir os canais anteriormente ignorados.
+Após atualizar esta versão, reimporte a lista para criar as categorias
+a partir de `group-title`. A TV lista as categorias primeiro. O VOD exibe
+Filmes e Séries, seguidos pelas categorias de cada seção. Itens sem grupo
+ficam em **Sem categoria**. O app usa o atributo `tvg-logo` como capa VOD
+ou logo de TV quando a lista inclui a imagem. Na falta dela, exibe a arte
+padrão. Séries e temporadas podem aproveitar a imagem de um de seus episódios.
 
-A reprodução acontece diretamente da origem no navegador. Quando o PHPFileMan
+Em **TV**, o servidor retransmite os canais autorizados para o navegador
+na própria origem do PHPFileMan. Isso permite usar fontes HTTP mesmo quando
+o PHPFileMan está em HTTPS e evita depender do CORS do provedor para o fluxo
+de TV. O player usa mpegts.js para canais MPEG-TS contínuos e HLS nativo
+ou hls.js para manifestos HLS. O servidor precisa de cURL, acesso ao provedor
+e largura de banda para as sessões de TV ativas.
+
+A reprodução do VOD acontece diretamente da origem no navegador. Quando o PHPFileMan
 está em HTTPS e o vídeo usa HTTP, o player oferece **Abrir endereço original**
 em outra aba. Para reprodução integrada nesse caso, use uma fonte HTTPS. Se o navegador
 não oferecer HLS nativo, o aplicativo carrega hls.js sob demanda. Para esse
 modo, a origem precisa habilitar CORS para o manifesto e os segmentos.
 Os links de reprodução ficam disponíveis ao navegador de quem tem acesso ao
-VOD ou à TV. Use uma lista autorizada para esse compartilhamento. A integração
+VOD. Use uma lista autorizada para esse compartilhamento. A integração
 direta com Xtream Codes fica para uma etapa futura.
 
 ## Temas de cores

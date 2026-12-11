@@ -42,6 +42,7 @@ require_once dirname(__DIR__) . '/src/VideoMetadata.php';
 require_once dirname(__DIR__) . '/src/VideoVod.php';
 require_once dirname(__DIR__) . '/src/VideoVodStore.php';
 require_once dirname(__DIR__) . '/src/VideoVodUpload.php';
+require_once dirname(__DIR__) . '/src/VideoTvRelay.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -352,6 +353,7 @@ try {
         }
 
         case 'videoVodCatalog':
+        case 'videoVodArtwork':
         case 'videoVodSource': {
             $section = $_GET['kind'] ?? 'vod';
             if (!is_string($section)) throw new FileManagerException('Entrada de vídeo inválida.',400);
@@ -380,13 +382,45 @@ try {
                         'page'=>(int)$page,'more'=>count($items)>$offset+VideoVodStore::PAGE_SIZE];
                 }
                 echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
+            } elseif ($action === 'videoVodArtwork') {
+                $art = $feed->artwork($section,$path);
+                if ($art === null || stripos($art,'http://') !== 0) {
+                    http_response_code(204);
+                } else {
+                    session_write_close();
+                    $configFile = dirname(__DIR__) . '/config/video-library.local.php';
+                    $config = is_file($configFile) ? require $configFile : [];
+                    VideoTvRelay::image($art,$config['ca_file'] ?? null);
+                }
             } else {
                 $link = $info !== null ? $feed->source($section,$path) : ($catalog['links'][$path] ?? null);
                 if ($link === null || ($info === null && ($link['section'] ?? 'vod') !== $section)) {
                     throw new FileManagerException('Vídeo indisponível nesta entrada da lista.',404);
                 }
-                echo json_encode(['ok'=>true,'url'=>$link['url'],'hls'=>$link['hls']],JSON_THROW_ON_ERROR);
+                if ($section === 'tv') {
+                    $key = $_SESSION['videoTvRelayKey'] ??= bin2hex(random_bytes(32));
+                    $extension = strtolower(pathinfo(parse_url($link['url'],PHP_URL_PATH) ?? '',PATHINFO_EXTENSION));
+                    $transport = $link['hls'] || $extension === 'm3u8' || $extension === '' ? 'hls'
+                        : (in_array($extension,['ts','m2ts'],true) ? 'mpegts' : 'native');
+                    echo json_encode(['ok'=>true,'relay'=>VideoTvRelay::link($link['url'],$key),'transport'=>$transport],JSON_THROW_ON_ERROR);
+                } else {
+                    echo json_encode(['ok'=>true,'url'=>$link['url'],'hls'=>$link['hls']],JSON_THROW_ON_ERROR);
+                }
             }
+            break;
+        }
+
+        case 'videoTvRelay': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || !$desktopAccess->canUseVideoSource($userId,Auth::isAdmin(),'tv')) {
+                throw new FileManagerException('Este fluxo de TV não está disponível para sua conta.',403);
+            }
+            $key = $_SESSION['videoTvRelayKey'] ?? null;
+            if (!is_string($key)) throw new FileManagerException('Abra o canal novamente para continuar.',403);
+            $url = VideoTvRelay::authorizedUrl($_GET,$key);
+            session_write_close();
+            $configFile = dirname(__DIR__) . '/config/video-library.local.php';
+            $config = is_file($configFile) ? require $configFile : [];
+            VideoTvRelay::send($url,$key,$_SERVER['HTTP_RANGE'] ?? null,$config['ca_file'] ?? null);
             break;
         }
 

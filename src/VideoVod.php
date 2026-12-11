@@ -32,6 +32,21 @@ final class VideoVod
         return $parts;
     }
 
+    /** Resolve a source once and pin it to a public IPv4 address for the request. */
+    public static function pinned(string $url): array
+    {
+        $parsed = self::url($url,true);
+        if (!$parsed) throw new FileManagerException('Origem de TV inválida.',400);
+        $host = $parsed['host'];
+        $addresses = filter_var($host,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4) ? [$host] : gethostbynamel($host);
+        if (!$addresses) throw new FileManagerException('A origem de TV não pôde ser resolvida.',502);
+        foreach ($addresses as $address) {
+            if (!self::publicIp($address)) throw new FileManagerException('A origem de TV precisa ter endereço público.',400);
+        }
+        $port = $parsed['port'] ?? ($parsed['scheme'] === 'https' ? 443 : 80);
+        return [$parsed,$host . ':' . $port . ':' . $addresses[0]];
+    }
+
     public static function download(string $url, ?string $caFile = null)
     {
         $parsed = self::url($url);
@@ -129,7 +144,11 @@ final class VideoVod
                 if ($name === '') $name = $title;
                 $season = preg_match('/^[0-9]{1,3}$/D',$season) ? (string)(int)$season : '0';
             }
-            $consume($section,$kind,$id,self::short($title),$line,(bool)$hls,self::short($name),$season);
+            $group = self::short(trim($attrs['group-title'] ?? '')) ?: 'Sem categoria';
+            $logo = trim($attrs['tvg-logo'] ?? '');
+            if (str_starts_with($logo,'//')) $logo = 'https:' . $logo;
+            if ($logo !== '' && self::url($logo,true) === null) $logo = '';
+            $consume($section,$kind,$id,self::short($title),$line,(bool)$hls,self::short($name),$season,$group,$logo);
         }
         if (!feof($stream)) throw new FileManagerException('Não foi possível concluir a leitura da lista.',500);
         if (!$accepted) throw new FileManagerException('Nenhum filme, série ou canal de TV foi identificado na lista.',400);

@@ -29,7 +29,7 @@ final class DesktopSettings
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
         'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics','musicTrackArtwork'],
-        'video-library' => ['videoHome','videoCatalog','videoArtwork','videoStream','videoMetadataSave','videoMetadataLookup','videoVodCatalog','videoVodSource'],
+        'video-library' => ['videoHome','videoCatalog','videoArtwork','videoStream','videoMetadataSave','videoMetadataLookup','videoVodCatalog','videoVodSource','videoTvRelay','videoVodArtwork'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],

@@ -136,21 +136,29 @@ async function renderVideoVodSettings(host) {
   } catch (error) { if (host.isConnected && !busy) status.textContent = error.message; }
 }
 
-let videoHlsLibrary;
-function loadVideoHls() {
-  if (window.Hls) return Promise.resolve(window.Hls);
-  if (!videoHlsLibrary) {
-    videoHlsLibrary = new Promise((resolve,reject) => {
+const videoLibraries = {};
+function loadVideoLibrary(globalName, url, label) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+  if (!videoLibraries[globalName]) {
+    videoLibraries[globalName] = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.6.13/hls.min.js';
+      script.src = url;
       script.crossOrigin = 'anonymous';
       script.referrerPolicy = 'no-referrer';
-      script.onload = () => window.Hls ? resolve(window.Hls) : reject(new Error('O módulo HLS não foi inicializado.'));
-      script.onerror = () => reject(new Error('Não foi possível carregar o módulo HLS.'));
+      script.onload = () => window[globalName] ? resolve(window[globalName]) : reject(new Error('O módulo ' + label + ' não foi inicializado.'));
+      script.onerror = () => reject(new Error('Não foi possível carregar o módulo ' + label + '.'));
       document.head.append(script);
-    }).catch(error => { videoHlsLibrary = null; throw error; });
+    }).catch(error => { delete videoLibraries[globalName]; throw error; });
   }
-  return videoHlsLibrary;
+  return videoLibraries[globalName];
+}
+
+function loadVideoHls() {
+  return loadVideoLibrary('Hls','https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.6.13/hls.min.js','HLS');
+}
+
+function loadVideoMpegTs() {
+  return loadVideoLibrary('mpegts','https://cdnjs.cloudflare.com/ajax/libs/mpegts.js/1.8.2/mpegts.js','MPEG-TS');
 }
 
 function videoArtwork(kind, item) {
@@ -160,7 +168,10 @@ function videoArtwork(kind, item) {
   const fallback = document.createElement('span');
   fallback.textContent = videoKinds[kind].symbol;
   cover.append(fallback);
-  const url = item.cover ? videoUrl('videoArtwork',kind,item.path) : item.details?.poster;
+  const url = item.cover ? videoUrl('videoArtwork',kind,item.path)
+    : item.relayArtwork ? videoUrl('videoVodArtwork',kind,item.path)
+    : item.artwork || item.details?.poster;
+  if (url && kind === 'tv') cover.classList.add('video-channel-logo');
   if (url) {
     const image = document.createElement('img');
     image.alt = '';
@@ -329,10 +340,12 @@ function openVideoLibrary() {
   let breadcrumbs = [], page = 1, searchTimer;
   const edit = bindVideoMetadata(editor, () => kind, renderItems);
 
-  let playbackRequest = 0, hlsPlayer;
+  let playbackRequest = 0, hlsPlayer, tsPlayer;
   function clearVideoSource() {
     hlsPlayer?.destroy();
     hlsPlayer = null;
+    tsPlayer?.destroy();
+    tsPlayer = null;
     media.pause();
     media.removeAttribute('src');
     media.load();
@@ -358,8 +371,23 @@ function openVideoLibrary() {
       if (!videoKinds[target].remote) {
         media.src = videoUrl('videoStream',target,item.path);
       } else {
-        const {url,hls} = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
+        const source = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
         if (!dialog.open || version !== playbackRequest) return;
+        const url = source.relay ? new URL(API + source.relay,location.href).href : source.url;
+        const hls = source.transport === 'hls' || source.hls;
+        if (source.transport === 'mpegts') {
+          const mpegts = await loadVideoMpegTs();
+          if (!dialog.open || version !== playbackRequest) return;
+          if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('Este navegador não oferece reprodução MPEG-TS ao vivo.');
+          tsPlayer = mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:false});
+          tsPlayer.on(mpegts.Events.ERROR, () => {
+            if (version === playbackRequest) find('[data-player-message]').textContent = 'O canal MPEG-TS não pôde ser reproduzido. Confira a disponibilidade e os codecs da origem.';
+          });
+          tsPlayer.attachMediaElement(media);
+          tsPlayer.load();
+          media.play().catch(() => {});
+          return;
+        }
         if (new URL(url).protocol === 'http:' && location.protocol === 'https:') {
           const message = find('[data-player-message]');
           const link = document.createElement('a');
@@ -374,7 +402,7 @@ function openVideoLibrary() {
           const Hls = await loadVideoHls();
           if (!dialog.open || version !== playbackRequest) return;
           if (!Hls.isSupported()) throw new Error('Este navegador não dispõe de reprodução HLS.');
-          hlsPlayer = new Hls({enableWorker:false});
+          hlsPlayer = new Hls({enableWorker:false,lowLatencyMode:target !== 'tv'});
           hlsPlayer.on(Hls.Events.ERROR, (_,data) => {
             if (data.fatal && version === playbackRequest) {
               find('[data-player-message]').textContent = 'A reprodução HLS falhou. Confira a disponibilidade, os codecs e o CORS da origem.';
@@ -432,7 +460,7 @@ function openVideoLibrary() {
     for (const item of matches) {
       const card = document.createElement('article');
       card.className = 'video-card';
-      if (kind === 'movies' || (kind === 'vod' && path === 'movies') || (!['clips','tv','home-videos','private'].includes(kind) && item.folder)) card.dataset.dvd = '';
+      if (kind === 'movies' || (kind === 'vod' && (path === 'movies' || path.startsWith('movies/'))) || (!['clips','tv','home-videos','private'].includes(kind) && item.folder)) card.dataset.dvd = '';
       const title = document.createElement('strong');
       title.textContent = item.details?.title || item.name;
       const hint = document.createElement('small');
