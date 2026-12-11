@@ -23,7 +23,7 @@ final class DesktopSettings
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
-        'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace'],
+        'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],

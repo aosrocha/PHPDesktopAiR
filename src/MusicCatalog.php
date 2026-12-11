@@ -87,6 +87,48 @@ final class MusicCatalog
         if ($staged!==null && !@unlink($staged)) error_log('PHPFileMan: falha ao limpar arquivo de exclusão temporária.');
     }
 
+    public static function replaceLocal(PDO $db,FileManager $files,int $user,string $folder,mixed $source,array $file): array
+    {
+        if (!is_string($source) || !preg_match('/^[0-9]{6}-.+\.[a-z0-9]+$/iD',$source)) {
+            throw new FileManagerException('Selecione um arquivo local do Karaokê.',400);
+        }
+        $extension=KaraokeLibrary::validateImport($file);
+        $virtual=KaraokeLibrary::media($files,$user,['songs'=>$folder],'songs',$source);
+        $original=$files->transferPath($virtual,$user,true);
+        $directory=dirname($original);
+        $oldSize=filesize($original);
+        if ($oldSize===false) throw new FileManagerException('Não foi possível medir o arquivo atual.',500);
+        $file['name']=pathinfo($source,PATHINFO_FILENAME).'.'.$extension;
+        $temp=$directory.DIRECTORY_SEPARATOR.'.pfm-replace-'.bin2hex(random_bytes(16));
+        $staged=false;
+        $target=null;
+        $mysql=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+        if ($mysql) $db->beginTransaction();
+        try {
+            if ($mysql) {
+                try {
+                    $update=$db->prepare("UPDATE music_assets SET filename=?,extension=?
+                        WHERE app='karaoke' AND BINARY folder=BINARY ? AND BINARY filename=BINARY ? AND extension<>'youtube'");
+                    $update->execute([$file['name'],$extension,$folder,$source]);
+                } catch (PDOException $error) {
+                    if ($error->getCode()!=='42S02') throw $error;
+                }
+            }
+            if (!@rename($original,$temp)) throw new FileManagerException('Não foi possível liberar o arquivo atual para substituição.',409);
+            $staged=true;
+            $upload=$files->upload($folder,$file,$user,false,$oldSize);
+            $target=$directory.DIRECTORY_SEPARATOR.$upload['name'];
+            if ($mysql) $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if ($target!==null) @unlink($target);
+            if ($staged && !@rename($temp,$original)) error_log('PHPFileMan: falha ao restaurar arquivo após substituição.');
+            throw $error;
+        }
+        if (!@unlink($temp)) error_log('PHPFileMan: falha ao limpar cópia temporária da faixa substituída.');
+        return ['name'=>$upload['name']];
+    }
+
     public function replaceYoutube(FileManager $files,int $user,string $folder,mixed $source,array $file): array
     {
         if (!is_string($source) || !preg_match('/^[0-9]{6}-.+\.youtube$/D',$source)) {

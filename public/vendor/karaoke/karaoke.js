@@ -129,7 +129,7 @@ async function renderKaraokeMusicAdmin(host) {
     <div data-admin-editor></div>`;
   const tbody=host.querySelector('tbody'), filter=host.querySelector('[data-music-search]');
   const status=host.querySelector('[data-music-count]');
-  let entries=[], revision=0;
+  let entries=[], revision=0, downloadSite='';
   async function refresh() {
     const request=++revision;
     status.textContent='Carregando músicas…';
@@ -142,8 +142,9 @@ async function renderKaraokeMusicAdmin(host) {
         tbody.replaceChildren();
         return;
       }
+      downloadSite=data.downloadSite || '';
       const local=data.songs.map(name=>({name,youtube:false,metadata:(data.catalog || {})[name]}));
-      const links=(data.youtube || []).map(row=>({name:row.filename,youtube:true,metadata:row}));
+      const links=(data.youtube || []).map(row=>({name:row.filename,youtube:true,videoId:row.videoId,metadata:row}));
       entries=local.concat(links).map(entry=>({
         ...entry,code:/^([0-9]{6})-/.exec(entry.name)?.[1],
         label:entry.metadata?entry.metadata.artist+' — '+entry.metadata.title:entry.name,
@@ -184,16 +185,44 @@ async function renderKaraokeMusicAdmin(host) {
       for (const [column,text] of [['Código',entry.code],['Faixa',entry.label],['Origem',entry.youtube?'YouTube':'Local']]) {
         const cell=document.createElement('td');
         cell.dataset.column=column;
-        cell.textContent=text;
+        if (column==='Origem') {
+          const origin=document.createElement('span');
+          origin.className='karaoke-source-actions';
+          origin.append(karaokeSourceIcon(entry),document.createTextNode(text));
+          cell.append(origin);
+        } else cell.textContent=text;
         tr.append(cell);
       }
-      const action=document.createElement('td'), button=document.createElement('button');
+      const action=document.createElement('td'), controls=document.createElement('div'), button=document.createElement('button');
+      controls.className='karaoke-source-actions';
+      const url=entry.youtube ? karaokeDownloadLink(downloadSite,entry.videoId) :
+        API+'?'+new URLSearchParams({action:'karaokeMedia',kind:'songs',name:entry.name});
+      if (url) {
+        const link=document.createElement('a');
+        link.className='btn';
+        link.href=url;
+        link.textContent=entry.youtube?'↗ Baixar':'↓ Baixar';
+        link.setAttribute('aria-label','Baixar faixa '+entry.code);
+        if (entry.youtube) {
+          link.target='_blank';
+          link.rel='noopener noreferrer';
+        } else link.download=entry.name;
+        controls.append(link);
+      }
+      const replace=document.createElement('button');
+      replace.type='button';
+      replace.className='btn';
+      replace.textContent='⇧ Substituir';
+      replace.setAttribute('aria-label','Substituir faixa '+entry.code);
+      replace.onclick=()=>openKaraokeReplacement(entry.name,refresh,!entry.youtube);
+      controls.append(replace);
       button.type='button';
       button.className='btn danger';
       button.textContent='Excluir';
       button.setAttribute('aria-label','Excluir faixa '+entry.code);
       button.onclick=()=>confirmRemoval(entry);
-      action.append(button);
+      controls.append(button);
+      action.append(controls);
       tr.append(action);
       content.append(tr);
     }
@@ -314,18 +343,19 @@ function karaokeDownloadLink(template,videoId) {
   } catch { return null; }
 }
 
-function openKaraokeReplacement(source,onReplaced) {
-  openModal('Substituir link por arquivo local',`
+function openKaraokeReplacement(source,onReplaced,local = false) {
+  openModal(local?'Substituir arquivo local':'Substituir link por arquivo local',`
     <form data-karaoke-replacement>
       <p>O código e os dados da música serão preservados.</p>
       <label>Arquivo local <input type="file" name="file" accept=".kar,.mid,.midi,.mk1,.st3,.mp4" required></label>
+      ${local?'<label><input type="checkbox" name="confirmed" value="yes" required> Confirmo a substituição do arquivo atual.</label>':''}
     </form>`,async ()=>{
     if (!form.reportValidity() || submit.disabled) return true;
     submit.disabled=true;
     try {
       const data=new FormData(form);
       data.append('source',source);
-      const {name}=await api('karaokeYoutubeReplace',{method:'POST',formData:data});
+      const {name}=await api(local?'karaokeLocalReplace':'karaokeYoutubeReplace',{method:'POST',formData:data});
       toast('Faixa substituída pelo arquivo local.');
       onReplaced(name);
     } finally { submit.disabled=false; }
@@ -458,7 +488,6 @@ function openKaraoke() {
     const whole=Math.floor(seconds);
     return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
   };
-  let downloadSite='';
   const trackLabel=name=>Object.hasOwn(catalog,name)?catalog[name].artist+' — '+catalog[name].title:name;
   function paintDialog() {
     if (!dialog.open) return;
@@ -472,44 +501,7 @@ function openKaraoke() {
       const item=document.createElement('li'), code=document.createElement('strong'), label=document.createElement('span');
       code.textContent=entry.code;
       label.textContent=trackLabel(entry.name);
-      const source=document.createElement('span');
-      source.className='karaoke-source-actions';
-      source.append(karaokeSourceIcon(entry));
-      if (!isQueue && entry.videoId) {
-        const url=karaokeDownloadLink(downloadSite,entry.videoId);
-        if (url) {
-          const link=document.createElement('a');
-          link.className='btn';
-          link.href=url;
-          link.target='_blank';
-          link.rel='noopener noreferrer';
-          link.title='Abrir site de download';
-          link.setAttribute('aria-label',link.title+' para '+entry.code);
-          link.textContent='↗';
-          source.append(link);
-        }
-        const replace=document.createElement('button');
-        replace.type='button';
-        replace.className='btn';
-        replace.title='Substituir por arquivo local';
-        replace.setAttribute('aria-label',replace.title+' para '+entry.code);
-        replace.textContent='⇧';
-        replace.onclick=async ()=>{
-          dialog.close();
-          if (document.fullscreenElement) await document.exitFullscreen().catch(()=>{});
-          openKaraokeReplacement(entry.name,async name=>{
-            if (closed) return;
-            for (const pending of queue) {
-              if (pending===activeEntry || pending.name!==entry.name) continue;
-              pending.name=name;
-              delete pending.videoId;
-            }
-            await library();
-          });
-        };
-        source.append(replace);
-      }
-      item.append(code,source,label);
+      item.append(code,karaokeSourceIcon(entry),label);
       if (isQueue && entry===activeEntry) {
         item.setAttribute('aria-current','true');
         const current=document.createElement('small');
@@ -712,11 +704,13 @@ function openKaraoke() {
       if (!data.errors.songs) {
         const names=new Set(songs.map(entry=>entry.name));
         for (let i=queue.length-1;i>=0;i--) {
-          if (queue[i]!==activeEntry && !names.has(queue[i].name)) queue.splice(i,1);
+          if (queue[i]===activeEntry || names.has(queue[i].name)) continue;
+          const matches=songs.filter(entry=>entry.code===queue[i].code);
+          if (matches.length===1) queue[i]={...matches[0]};
+          else queue.splice(i,1);
         }
       }
       images=data.images;
-      downloadSite=data.downloadSite || '';
       waitMinutes=data.playback?.waitMinutes ?? 5;
       controlsHideSeconds=data.playback?.controlsHideSeconds ?? 5;
       if (document.fullscreenElement===player) revealControls();

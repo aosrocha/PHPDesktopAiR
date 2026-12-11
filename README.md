@@ -782,6 +782,13 @@ Para mídia local, o arquivo é removido da pasta. Para uma faixa do
 YouTube, é removido o vínculo da biblioteca. Os dados reutilizáveis do
 catálogo são preservados.
 
+No gerenciamento, a origem aparece com ícone e texto. **Baixar** oferece
+o arquivo local ou abre o site configurado para uma faixa do YouTube.
+**Substituir** conserva o código e o cadastro. Para trocar um arquivo
+local, marque a confirmação no formulário. Um vínculo com o YouTube
+pode ser convertido diretamente em arquivo local. A lista do player
+mantém a origem e a ação de adicionar à fila.
+
 ### Importação e catálogo musical
 
 Abra **Painel de Controle → Configuração de aplicativos → Opções do Karaokê → Gerenciamento de músicas → Importar arquivo**, selecione um arquivo compatível e

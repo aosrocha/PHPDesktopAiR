@@ -1374,7 +1374,7 @@ class FileManager
     }
 
     /** Salva upload (multipart) dentro de um diretório virtual, respeitando RO e cota */
-    public function upload(string $dirV, array $file, ?int $userId = null, bool $uniqueName = true): array
+    public function upload(string $dirV, array $file, ?int $userId = null, bool $uniqueName = true, int $replacedBytes = 0): array
     {
         [$loc, , $realDir] = $this->resolveVirtualPath($dirV, $userId);
         $this->assertWritable($loc);
@@ -1387,7 +1387,7 @@ class FileManager
         }
         $size = filesize($file['tmp_name']);
         if ($size === false) throw new FileManagerException('Não foi possível medir o arquivo enviado.');
-        $this->assertQuota($loc, $size);
+        $this->assertQuota($loc, $size - $replacedBytes);
 
         $name = basename(str_replace('\\', '/', (string)($file['name'] ?? 'arquivo')));
         if ($name === '') $name = 'arquivo';

@@ -205,7 +205,7 @@ try {
     if (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true)) {
@@ -336,6 +336,7 @@ try {
             break;
         }
 
+        case 'karaokeLocalReplace':
         case 'karaokeYoutubeReplace': {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
                 ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload' ||
@@ -344,8 +345,17 @@ try {
             }
             $folder=$desktopAccess->karaokeSettings()['songs'];
             if ($folder==='') throw new FileManagerException('Configure a pasta de músicas do Karaokê.',400);
-            $catalog=new MusicCatalog(Database::connect($DB));
-            $saved=$catalog->replaceYoutube($fm,$userId,$folder,$_POST['source'] ?? null,$_FILES['file'] ?? []);
+            $db=Database::connect($DB);
+            if ($action==='karaokeLocalReplace') {
+                needAdmin();
+                if (($_POST['confirmed'] ?? '') !== 'yes') {
+                    throw new FileManagerException('Confirme a substituição do arquivo local.',400);
+                }
+                $saved=MusicCatalog::replaceLocal($db,$fm,$userId,$folder,$_POST['source'] ?? null,$_FILES['file'] ?? []);
+            } else {
+                $catalog=new MusicCatalog($db);
+                $saved=$catalog->replaceYoutube($fm,$userId,$folder,$_POST['source'] ?? null,$_FILES['file'] ?? []);
+            }
             echo json_encode(['ok'=>true]+$saved,JSON_THROW_ON_ERROR);
             break;
         }
