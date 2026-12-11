@@ -14,6 +14,7 @@ final class DesktopSettings
         'karaoke' => 'Karaokê',
         'music' => 'Música',
         'video-library' => 'Central de Vídeos',
+        'video-vod' => 'VOD da Central de Vídeos',
         'office' => 'Office',
         'code' => 'Editor de texto e tabelas CSV',
         'paint' => 'Paint',
@@ -27,7 +28,7 @@ final class DesktopSettings
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
         'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics','musicTrackArtwork'],
-        'video-library' => ['videoHome','videoCatalog','videoArtwork','videoStream','videoMetadataSave','videoMetadataLookup'],
+        'video-library' => ['videoHome','videoCatalog','videoArtwork','videoStream','videoMetadataSave','videoMetadataLookup','videoVodCatalog','videoVodSource'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
@@ -123,6 +124,22 @@ final class DesktopSettings
     public function saveVideoFolders(array $folders): void
     {
         $this->save(0, 'video-folders', $folders);
+    }
+
+    public function videoVod(): array
+    {
+        return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];
+    }
+
+    public function saveVideoVod(array $catalog, string $source): void
+    {
+        $this->save(0, 'video-vod', $catalog + ['source'=>$source,'updated'=>time()]);
+    }
+
+    public function canUseVod(int $user, bool $administrator): bool
+    {
+        if (in_array('video-vod',$this->blocked($user),true)) return false;
+        return $administrator || ((new AccessRules($this->db))->effective($user,'app')['video-vod'] ?? null) === 'allow';
     }
 
     public function legacyBlocked(int $user): array

@@ -4,7 +4,8 @@ const videoKinds = {
   movies:{name:'Filmes', symbol:'🎬', intro:'Cinema em casa', placeholder:'Filme (ano).mp4'},
   series:{name:'Séries', symbol:'▤', intro:'Séries, temporadas e episódios', placeholder:'Série / Temporada 01 / Episódio 01.mp4'},
   anime:{name:'Animes', symbol:'✦', intro:'Animação e temporadas', placeholder:'Anime / Temporada 01 / Episódio 01.mp4'},
-  clips:{name:'Clipes', symbol:'♫', intro:'Vídeos musicais', placeholder:'Artista / Clipe.mp4'}
+  clips:{name:'Clipes', symbol:'♫', intro:'Vídeos musicais', placeholder:'Artista / Clipe.mp4'},
+  vod:{name:'VOD', symbol:'▷', intro:'Filmes e séries sob demanda'}
 };
 
 function videoButton(label, callback, primary = false) {
@@ -33,7 +34,7 @@ async function renderVideoSettings(host) {
     <div class="admin-group-actions"><button class="btn primary" type="submit">Salvar</button></div>
   </form>`;
   const form = host.querySelector('form'), save = form.querySelector('[type=submit]');
-  for (const [kind, info] of Object.entries(videoKinds)) {
+  for (const [kind, info] of Object.entries(videoKinds).filter(([key]) => key !== 'vod')) {
     const field = document.createElement('fieldset');
     const label = document.createElement('legend');
     label.textContent = info.name;
@@ -52,6 +53,72 @@ async function renderVideoSettings(host) {
     } catch (error) { toast(error.message, true); }
     finally { save.disabled = false; }
   };
+}
+
+async function renderVideoVodSettings(host) {
+  host.className = 'admin-card admin-group-editor';
+  host.innerHTML = `<p role="status" data-vod-status>Carregando lista…</p>
+    <form data-vod-online>
+      <label>URL HTTPS da lista <input name="url" type="url" maxlength="2048" required></label>
+      <button type="submit" class="btn primary">Importar URL</button>
+      <button type="button" class="btn" data-vod-refresh hidden>Atualizar lista online</button>
+    </form>
+    <form data-vod-upload>
+      <label>Arquivo local <input name="file" type="file" accept=".m3u,.m3u8" required></label>
+      <button type="submit" class="btn primary">Importar arquivo</button>
+    </form>
+    <p>A importação substitui o catálogo VOD atual após validar a nova lista.</p>`;
+  const status = host.querySelector('[data-vod-status]');
+  const online = host.querySelector('[data-vod-online]');
+  const upload = host.querySelector('[data-vod-upload]');
+  const refresh = host.querySelector('[data-vod-refresh]');
+  let busy = false;
+  function display(result) {
+    refresh.hidden = !result.online;
+    const date = result.updated ? new Date(result.updated * 1000).toLocaleString('pt-BR') : '';
+    status.textContent = result.count ? `${result.count} vídeos cadastrados · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
+  }
+  async function importList(options) {
+    if (busy) return;
+    busy = true;
+    const controls = [...host.querySelectorAll('button')];
+    controls.forEach(button => { button.disabled = true; });
+    status.textContent = 'Validando e importando a lista…';
+    try {
+      display(await api('videoVodSettings',{method:'POST', ...options}));
+      online.reset();
+      upload.reset();
+      fileWindows.get('app:video-library')?.reload();
+    } catch (error) { status.textContent = error.message; }
+    finally {
+      busy = false;
+      controls.forEach(button => { button.disabled = false; });
+    }
+  }
+  online.onsubmit = event => { event.preventDefault(); importList({data:{url:online.elements.url.value.trim()}}); };
+  upload.onsubmit = event => { event.preventDefault(); importList({formData:new FormData(upload)}); };
+  refresh.onclick = () => importList({data:{refresh:true}});
+  try {
+    const result = await api('videoVodSettings');
+    if (host.isConnected && !busy) display(result);
+  } catch (error) { if (host.isConnected && !busy) status.textContent = error.message; }
+}
+
+let videoHlsLibrary;
+function loadVideoHls() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (!videoHlsLibrary) {
+    videoHlsLibrary = new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.6.13/hls.min.js';
+      script.crossOrigin = 'anonymous';
+      script.referrerPolicy = 'no-referrer';
+      script.onload = () => window.Hls ? resolve(window.Hls) : reject(new Error('O módulo HLS não foi inicializado.'));
+      script.onerror = () => reject(new Error('Não foi possível carregar o módulo HLS.'));
+      document.head.append(script);
+    }).catch(error => { videoHlsLibrary = null; throw error; });
+  }
+  return videoHlsLibrary;
 }
 
 function videoArtwork(kind, item) {
@@ -229,13 +296,24 @@ function openVideoLibrary() {
   let breadcrumbs = [];
   const edit = bindVideoMetadata(editor, () => kind, renderItems);
 
-  function showVideo(index) {
+  let playbackRequest = 0, hlsPlayer;
+  function clearVideoSource() {
+    hlsPlayer?.destroy();
+    hlsPlayer = null;
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
+
+  async function showVideo(index) {
     const item = queue[index];
     if (!item) return;
+    const version = ++playbackRequest;
+    clearVideoSource();
     current = index;
     find('#video-track-title').textContent = item.details?.title || item.name;
     find('[data-player-message]').textContent = '';
-    media.src = videoUrl('videoStream',kind,item.path);
+    const target = kind;
     prev.disabled = index === 0;
     next.disabled = index >= queue.length - 1;
     random.hidden = kind !== 'clips';
@@ -243,17 +321,44 @@ function openVideoLibrary() {
       lastFocus = document.activeElement;
       dialog.showModal();
     }
-    media.play().catch(() => {});
+    try {
+      if (target !== 'vod') {
+        media.src = videoUrl('videoStream',target,item.path);
+      } else {
+        const {url,hls} = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',path:item.path}));
+        if (!dialog.open || version !== playbackRequest) return;
+        if (hls && !media.canPlayType('application/vnd.apple.mpegurl')) {
+          const Hls = await loadVideoHls();
+          if (!dialog.open || version !== playbackRequest) return;
+          if (!Hls.isSupported()) throw new Error('Este navegador não dispõe de reprodução HLS.');
+          hlsPlayer = new Hls({enableWorker:false});
+          hlsPlayer.on(Hls.Events.ERROR, (_,data) => {
+            if (data.fatal && version === playbackRequest) {
+              find('[data-player-message]').textContent = 'A reprodução HLS falhou. Confira a disponibilidade, os codecs e o CORS da origem.';
+            }
+          });
+          hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+            if (version === playbackRequest) media.play().catch(() => {});
+          });
+          hlsPlayer.loadSource(url);
+          hlsPlayer.attachMedia(media);
+          return;
+        }
+        media.src = url;
+      }
+      media.play().catch(() => {});
+    } catch (error) {
+      if (dialog.open && version === playbackRequest) find('[data-player-message]').textContent = error.message;
+    }
   }
   function stopVideo() {
-    media.pause();
-    media.removeAttribute('src');
-    media.load();
+    playbackRequest++;
+    clearVideoSource();
     if (dialog.open) dialog.close();
   }
   find('[data-close-player]').onclick = stopVideo;
   dialog.onclose = () => {
-    if (media.hasAttribute('src')) stopVideo();
+    if (!dialog.open) { playbackRequest++; clearVideoSource(); }
     if (lastFocus?.isConnected) lastFocus.focus();
   };
   media.onerror = () => {
@@ -283,7 +388,7 @@ function openVideoLibrary() {
     for (const item of matches) {
       const card = document.createElement('article');
       card.className = 'video-card';
-      if (kind === 'movies' || (kind !== 'clips' && item.folder)) card.dataset.dvd = '';
+      if (kind === 'movies' || (kind === 'vod' && path === 'movies') || (kind !== 'clips' && item.folder)) card.dataset.dvd = '';
       const title = document.createElement('strong');
       title.textContent = item.details?.title || item.name;
       const hint = document.createElement('small');
@@ -334,10 +439,10 @@ function openVideoLibrary() {
     status.dataset.feedback = 'Carregando…';
     status.textContent = status.dataset.feedback;
     try {
-      const data = await fetchJson('?' + new URLSearchParams({action:'videoCatalog',kind:target,path:directory}));
+      const data = await fetchJson('?' + new URLSearchParams({action:target === 'vod' ? 'videoVodCatalog' : 'videoCatalog',kind:target,path:directory}));
       if (closed || version !== request) return;
       items = data.items;
-      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder : '';
+      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (target === 'vod' ? 'Nenhum vídeo nesta seção da lista.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
       renderItems();
     } catch (error) {
       if (!closed && version === request) status.textContent = error.message;
@@ -361,7 +466,7 @@ function openVideoLibrary() {
         button.disabled = !entry.available;
         const title = document.createElement('strong'), description = document.createElement('span');
         title.textContent = info.name;
-        description.textContent = entry.available ? info.intro : 'Pasta indisponível para esta conta';
+        description.textContent = entry.available ? info.intro : entry.kind === 'vod' ? 'Lista VOD indisponível para esta conta' : 'Pasta indisponível para esta conta';
         button.append(videoArtwork(entry.kind,{path:'',cover:entry.cover}),title,description);
         return button;
       }));

@@ -67,3 +67,6 @@
 .video-edit fieldset { min-width:0; border:1px solid var(--border); border-radius:.45rem; }
 .video-edit .video-transport { justify-content:end; }
 @media(max-width:32rem) { .video-home { grid-template-columns:1fr; } }
+
+.video-library [data-video-kind="vod"] { --video-ink:#e6b8ff; --video-fade:#6c397b; --video-base:#201637; }
+.video-home [data-video-kind="vod"]:last-child:nth-child(odd) { grid-column:1/-1; }

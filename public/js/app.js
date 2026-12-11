@@ -2668,6 +2668,7 @@ function openControlPanel(page = 'overview') {
       pages.groups = {title:'Grupos',icon:'♟'};
       pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
       pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
+      pages.videoVodSettings = {title:'Lista VOD',icon:'▶',parent:'appSettings'};
       pages.videoSettings = {title:'Opções da Central de Vídeos',icon:'▶',parent:'appSettings'};
       pages.musicSettings = {title:'Opções de Música',icon:'♫',parent:'appSettings'};
       pages.karaokeSettings = {title:'Opções do Karaokê',icon:'♫',parent:'appSettings'};
@@ -2731,6 +2732,10 @@ function openControlPanel(page = 'overview') {
         for (const [target,item] of Object.entries(pages)) {
           if (item.parent===id) body.append(shortcut(item.title,item.icon,()=>navigateAdmin(target)));
         }
+        return;
+      }
+      if (id === 'videoVodSettings') {
+        renderVideoVodSettings(body);
         return;
       }
       if (id === 'videoSettings') {

@@ -985,6 +985,27 @@ A configuração de certificados CA do cURL pode ser indicada em `ca_file`.
 O servidor entrega os vídeos com suporte a intervalos. Use MP4 com H.264/AAC
 ou WebM para maior compatibilidade; a reprodução depende dos codecs do navegador.
 
+### VOD na Central de Vídeos
+
+Em **Painel de Controle → Configuração de aplicativos → Lista VOD**, importe
+um arquivo M3U/M3U8 local ou a URL HTTPS pública da lista. O arquivo deve ser
+UTF-8, ter até 4 MiB e conter entradas `#EXTINF`. A lista online pode ser
+atualizada pelo mesmo painel. Uma importação válida substitui o catálogo anterior.
+
+Para contas comuns, permita **VOD da Central de Vídeos** no usuário ou em
+um grupo, junto do acesso à Central de Vídeos. O catálogo exibe apenas entradas
+identificadas como filmes ou séries pelos grupos, pelo tipo, pelo título de
+episódio ou por caminhos de catálogo como `/movie/` e `/series/`.
+Entradas ao vivo, não identificadas e sem URL HTTPS são ignoradas. Um manifesto
+HLS de um único vídeo não é um catálogo de importação.
+
+A reprodução acontece diretamente da origem no navegador. Se o navegador
+não oferecer HLS nativo, o aplicativo carrega hls.js sob demanda. Para esse
+modo, a origem precisa habilitar CORS para o manifesto e os segmentos.
+Os links de reprodução ficam disponíveis ao navegador de quem tem acesso ao
+VOD. Use uma lista autorizada para esse compartilhamento. TV ao vivo e a
+integração direta com Xtream Codes ficam para etapas futuras.
+
 ## Temas de cores
 
 Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
