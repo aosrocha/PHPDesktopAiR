@@ -81,14 +81,14 @@ async function renderVideoVodSettings(host) {
     const date = result.updated ? new Date(result.updated * 1000).toLocaleString('pt-BR') : '';
     status.textContent = result.count || result.channels ? `${result.count} vídeos VOD · ${result.channels || 0} canais de TV · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
   }
-  async function importList(options) {
+  async function importList(run) {
     if (busy) return;
     busy = true;
     const controls = [...host.querySelectorAll('button')];
     controls.forEach(button => { button.disabled = true; });
     status.textContent = 'Validando e importando a lista…';
     try {
-      display(await api('videoVodSettings',{method:'POST', ...options}));
+      display(await run());
       online.reset();
       upload.reset();
       fileWindows.get('app:video-library')?.reload();
@@ -98,9 +98,38 @@ async function renderVideoVodSettings(host) {
       controls.forEach(button => { button.disabled = false; });
     }
   }
-  online.onsubmit = event => { event.preventDefault(); importList({data:{url:online.elements.url.value.trim()}}); };
-  upload.onsubmit = event => { event.preventDefault(); importList({formData:new FormData(upload)}); };
-  refresh.onclick = () => importList({data:{refresh:true}});
+  online.onsubmit = event => {
+    event.preventDefault();
+    importList(() => api('videoVodSettings',{method:'POST',data:{url:online.elements.url.value.trim()}}));
+  };
+  upload.onsubmit = event => {
+    event.preventDefault();
+    const file = upload.elements.file.files[0];
+    if (!file) return;
+    importList(async () => {
+      const {token,chunkSize} = await api('videoVodUploadStart',{method:'POST',data:{size:file.size}});
+      let offset = 0;
+      try {
+        while (offset < file.size) {
+          const end = Math.min(offset + chunkSize,file.size);
+          status.textContent = 'Enviando a lista… ' + Math.floor(offset * 100 / file.size) + '%';
+          const data = new FormData();
+          data.append('token',token);
+          data.append('offset',String(offset));
+          data.append('file',file.slice(offset,end),'lista.bloco');
+          const result = await api('videoVodUploadChunk',{method:'POST',formData:data});
+          if (result.offset !== end) throw new Error('O servidor recebeu um bloco incompleto.');
+          offset = end;
+        }
+        status.textContent = 'Upload concluído. Indexando a lista…';
+        return await api('videoVodSettings',{method:'POST',data:{upload:token}});
+      } catch (error) {
+        await api('videoVodUploadCancel',{method:'POST',data:{token}}).catch(() => {});
+        throw error;
+      }
+    });
+  };
+  refresh.onclick = () => importList(() => api('videoVodSettings',{method:'POST',data:{refresh:true}}));
   try {
     const result = await api('videoVodSettings');
     if (host.isConnected && !busy) display(result);
@@ -249,6 +278,7 @@ function openVideoLibrary() {
         <label class="video-search">Buscar nesta pasta <input type="search" data-search></label>
         <p role="status" data-status></p>
         <div class="video-items" data-items></div>
+        <nav class="video-transport" aria-label="Paginação" data-pages hidden></nav>
       </section>
     </main>
     <dialog class="video-dialog video-player" aria-labelledby="video-track-title">
@@ -296,7 +326,7 @@ function openVideoLibrary() {
   const editor = find('.video-edit');
   const next = find('[data-next-video]'), prev = find('[data-prev-video]'), random = find('[data-random-video]');
   let kind = '', path = '', items = [], current = -1, queue = [], clipOrder = [], request = 0, closed = false, shuffle = false, lastFocus;
-  let breadcrumbs = [];
+  let breadcrumbs = [], page = 1, searchTimer;
   const edit = bindVideoMetadata(editor, () => kind, renderItems);
 
   let playbackRequest = 0, hlsPlayer;
@@ -330,6 +360,16 @@ function openVideoLibrary() {
       } else {
         const {url,hls} = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
         if (!dialog.open || version !== playbackRequest) return;
+        if (new URL(url).protocol === 'http:' && location.protocol === 'https:') {
+          const message = find('[data-player-message]');
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Abrir endereço original';
+          message.replaceChildren('A origem deste vídeo usa HTTP. Abra o endereço original em outra aba ou use uma fonte HTTPS para reproduzir aqui. ',link);
+          return;
+        }
         if (hls && !media.canPlayType('application/vnd.apple.mpegurl')) {
           const Hls = await loadVideoHls();
           if (!dialog.open || version !== playbackRequest) return;
@@ -385,7 +425,8 @@ function openVideoLibrary() {
 
   function renderItems() {
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
-    const matches = items.filter(item => [item.name,item.details?.title,item.details?.genre,item.details?.artist]
+    if (!kind) return;
+    const matches = videoKinds[kind].remote ? items : items.filter(item => [item.name,item.details?.title,item.details?.genre,item.details?.artist]
       .some(value => value?.toLocaleLowerCase('pt-BR').includes(query)));
     const fragment = document.createDocumentFragment();
     for (const item of matches) {
@@ -424,11 +465,15 @@ function openVideoLibrary() {
     else status.textContent = status.dataset.feedback || '';
   }
 
-  async function navigate(target, directory = '', route = [], keepSearch = false) {
+  async function navigate(target, directory = '', route = [], keepSearch = false, requestedPage = 1) {
+    clearTimeout(searchTimer);
     const version = ++request;
     kind = target;
     path = directory;
     breadcrumbs = route;
+    page = requestedPage;
+    const pages = find('[data-pages]');
+    pages.hidden = true;
     home.hidden = true;
     browser.hidden = false;
     browser.dataset.videoKind = kind;
@@ -442,17 +487,32 @@ function openVideoLibrary() {
     status.dataset.feedback = 'Carregando…';
     status.textContent = status.dataset.feedback;
     try {
-      const data = await fetchJson('?' + new URLSearchParams({action:videoKinds[target].remote ? 'videoVodCatalog' : 'videoCatalog',kind:target,path:directory}));
+      const remote = videoKinds[target].remote;
+      const params = new URLSearchParams({action:remote ? 'videoVodCatalog' : 'videoCatalog',kind:target,path:directory});
+      if (remote) {
+        params.set('q',search.value.trim());
+        params.set('page',String(requestedPage));
+      }
+      const data = await fetchJson('?' + params);
       if (closed || version !== request) return;
       items = data.items;
-      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (videoKinds[target].remote ? 'Nenhuma entrada disponível nesta seção.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
+      status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (remote ? 'Nenhuma entrada encontrada.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
       renderItems();
+      if (remote && (requestedPage > 1 || data.more)) {
+        const previousPage = videoButton('Página anterior',() => navigate(target,directory,route,true,requestedPage-1));
+        const nextPage = videoButton('Próxima página',() => navigate(target,directory,route,true,requestedPage+1));
+        previousPage.disabled = requestedPage <= 1;
+        nextPage.disabled = !data.more;
+        pages.replaceChildren(previousPage,'Página ' + requestedPage,nextPage);
+        pages.hidden = false;
+      }
     } catch (error) {
       if (!closed && version === request) status.textContent = error.message;
     }
   }
 
   async function loadHome() {
+    clearTimeout(searchTimer);
     const version = ++request;
     kind = '';
     browser.hidden = true;
@@ -480,13 +540,17 @@ function openVideoLibrary() {
     } catch (error) { if (!closed && version === request) home.textContent = error.message; }
   }
 
-  search.oninput = renderItems;
-  find('[data-refresh]').onclick = () => navigate(kind,path,breadcrumbs,true);
+  search.oninput = () => {
+    if (!kind || !videoKinds[kind].remote) { renderItems(); return; }
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => navigate(kind,path,breadcrumbs,true),250);
+  };
+  find('[data-refresh]').onclick = () => navigate(kind,path,breadcrumbs,true,page);
   const state = registerFileWindow(key,{name:'Central de Vídeos'},panel);
   state.reload = loadHome;
   state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
-  state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true); else loadHome(); };
-  state.onClose = () => { closed = true; stopVideo(); if (editor.open) editor.close(); };
+  state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true,page); else loadHome(); };
+  state.onClose = () => { closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
   loadHome();
 }
 

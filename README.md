@@ -991,19 +991,23 @@ ou WebM para maior compatibilidade; a reprodução depende dos codecs do navegad
 
 Em **Painel de Controle → Configuração de aplicativos → Lista VOD e TV**, importe
 um arquivo M3U/M3U8 local ou a URL HTTPS pública da lista. O arquivo deve ser
-UTF-8, ter até 4 MiB e conter entradas `#EXTINF`. A lista online pode ser
-atualizada pelo mesmo painel. Uma importação válida substitui os catálogos anteriores de VOD e TV.
+UTF-8, ter até 128 MiB e conter entradas `#EXTINF`. O envio local usa blocos
+de 512 KiB. A lista online pode ser atualizada pelo mesmo painel. O catálogo
+é indexado em lotes no banco e exibido em páginas de 100 entradas. Uma
+importação válida substitui os catálogos anteriores de VOD e TV.
 
 Para contas comuns, permita **VOD da Central de Vídeos** e/ou **TV da Central
 de Vídeos** no usuário ou em um grupo, junto do acesso à Central de Vídeos. O VOD exibe entradas
 identificadas como filmes ou séries pelos grupos, pelo tipo, pelo título de
 episódio ou por caminhos de catálogo como `/movie/` e `/series/`.
 Canais ao vivo identificados são separados na entrada **TV**. Entradas não
-identificadas, de rádio e sem URL HTTPS são ignoradas. Um manifesto HLS
+identificadas, de rádio e sem URL HTTP/HTTPS válida são ignoradas. Um manifesto HLS
 de um único vídeo não é um catálogo de importação. Reimporte a lista que
 já estava configurada para incluir os canais anteriormente ignorados.
 
-A reprodução acontece diretamente da origem no navegador. Se o navegador
+A reprodução acontece diretamente da origem no navegador. Quando o PHPFileMan
+está em HTTPS e o vídeo usa HTTP, o player oferece **Abrir endereço original**
+em outra aba. Para reprodução integrada nesse caso, use uma fonte HTTPS. Se o navegador
 não oferecer HLS nativo, o aplicativo carrega hls.js sob demanda. Para esse
 modo, a origem precisa habilitar CORS para o manifesto e os segmentos.
 Os links de reprodução ficam disponíveis ao navegador de quem tem acesso ao

@@ -132,11 +132,6 @@ final class DesktopSettings
         return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'channels'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];
     }
 
-    public function saveVideoVod(array $catalog, string $source): void
-    {
-        $this->save(0, 'video-vod', $catalog + ['source'=>$source,'updated'=>time()]);
-    }
-
     public function canUseVideoSource(int $user, bool $administrator, string $kind): bool
     {
         $app = match ($kind) {

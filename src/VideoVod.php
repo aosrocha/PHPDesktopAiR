@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 final class VideoVod
 {
-    public const MAX_BYTES = 4 * 1024 * 1024;
-    private const MAX_ITEMS = 10000;
+    public const MAX_BYTES = 128 * 1024 * 1024;
+    private const MAX_ITEMS = 500000;
 
     private static function publicIp(string $ip): bool
     {
@@ -15,11 +15,11 @@ final class VideoVod
             !($a === 198 && in_array($b, [18,19], true)) && !($a === 192 && $b === 0 && $c === 0);
     }
 
-    private static function url(string $url): ?array
+    private static function url(string $url, bool $stream = false): ?array
     {
         if (strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $url) || !filter_var($url, FILTER_VALIDATE_URL)) return null;
         $parts = parse_url($url);
-        if (!$parts || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) ||
+        if (!$parts || !in_array(strtolower($parts['scheme'] ?? ''), $stream ? ['http','https'] : ['https'], true) || empty($parts['host']) ||
             isset($parts['user']) || isset($parts['pass'])) return null;
         $host = strtolower($parts['host']);
         if (filter_var($host, FILTER_VALIDATE_IP)) {
@@ -32,7 +32,7 @@ final class VideoVod
         return $parts;
     }
 
-    public static function download(string $url, ?string $caFile = null): string
+    public static function download(string $url, ?string $caFile = null)
     {
         $parsed = self::url($url);
         if (!$parsed || ($parsed['port'] ?? 443) !== 443 || isset($parsed['fragment'])) {
@@ -45,15 +45,17 @@ final class VideoVod
         foreach ($addresses as $address) {
             if (!self::publicIp($address)) throw new FileManagerException('A origem da lista precisa ter endereço público.', 400);
         }
-        $body = '';
+        $body = tmpfile();
+        if ($body === false) throw new FileManagerException('Não foi possível preparar a lista online.',503);
+        $bytes = 0;
         $curl = curl_init($url);
         $options = [
-            CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>15, CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>180, CURLOPT_FOLLOWLOCATION=>false,
             CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$host . ':443:' . $addresses[0]], CURLOPT_ENCODING=>'',
-            CURLOPT_WRITEFUNCTION=>static function ($handle, string $chunk) use (&$body): int {
-                if (strlen($body) + strlen($chunk) > self::MAX_BYTES) return 0;
-                $body .= $chunk;
-                return strlen($chunk);
+            CURLOPT_WRITEFUNCTION=>static function ($handle, string $chunk) use ($body,&$bytes): int {
+                $bytes += strlen($chunk);
+                if ($bytes > self::MAX_BYTES) return 0;
+                return fwrite($body,$chunk) ?: 0;
             },
         ];
         if ($caFile !== null && $caFile !== '') $options[CURLOPT_CAINFO] = $caFile;
@@ -62,30 +64,44 @@ final class VideoVod
         $status = curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
         curl_close($curl);
         if ($ok === false || $status !== 200) {
-            throw new FileManagerException('Não foi possível baixar a lista. Use o endereço HTTPS final de uma lista de até 4 MiB.', 502);
+            fclose($body);
+            if ($bytes > self::MAX_BYTES) throw new FileManagerException('A lista online excede o limite de 128 MiB.',413);
+            throw new FileManagerException('Não foi possível baixar a lista. Use o endereço HTTPS final.',502);
         }
+        rewind($body);
         return $body;
     }
 
-    public static function parse(string $text, string $base = ''): array
+    /**
+     * Consume one entry at a time so the full catalog never needs to fit in PHP memory.
+     * The callback writes to an uncommitted catalog.
+     */
+    public static function scan($stream, string $base, callable $consume): int
     {
-        $text = str_starts_with($text, "\xef\xbb\xbf") ? substr($text, 3) : $text;
-        if (strlen($text) > self::MAX_BYTES || !preg_match('//u', $text) ||
-            !preg_match('/^#EXTM3U(?:[ \t][^\r\n]*)?(?:\r?\n|$)/D', $text) ||
-            preg_match('/^#EXT-X-/m', $text)) {
-            throw new FileManagerException('Envie um catálogo M3U/M3U8 em UTF-8. Um manifesto HLS avulso não é um catálogo.', 400);
+        $header = fgets($stream,8194);
+        if ($header === false) throw new FileManagerException('O arquivo M3U/M3U8 está vazio.',400);
+        if (str_starts_with($header, "\xef\xbb\xbf")) $header = substr($header,3);
+        if (!preg_match('/^#EXTM3U(?:[ \t][^\r\n]*)?\r?\n?$/D',$header)) {
+            throw new FileManagerException('O arquivo não tem um cabeçalho #EXTM3U válido.',400);
         }
         $source = $base === '' ? null : self::url($base);
-        $movies = [];
-        $series = [];
-        $channels = [];
-        $links = [];
         $ignored = 0;
+        $accepted = 0;
         $entry = null;
-        for ($line = strtok($text, "\n"); $line !== false; $line = strtok("\n")) {
+        $bytes = ftell($stream);
+        while (($line = fgets($stream,8194)) !== false) {
+            $bytes += strlen($line);
+            if ($bytes > self::MAX_BYTES) throw new FileManagerException('A lista excede o limite de 128 MiB.',413);
+            if (strlen($line) === 8193 && !str_ends_with($line,"\n")) {
+                throw new FileManagerException('A lista tem uma linha com mais de 8 KiB.',400);
+            }
+            if (!preg_match('//u',$line)) throw new FileManagerException('A lista contém texto fora da codificação UTF-8.',400);
             $line = trim($line);
+            if (str_starts_with($line,'#EXT-X-')) {
+                throw new FileManagerException('Um manifesto de reprodução HLS não pode ser importado como catálogo.',400);
+            }
             if (str_starts_with($line,'#EXTINF:')) {
-                $entry = strlen($line) <= 8192 ? self::entry(substr($line,8)) : null;
+                $entry = self::entry(substr($line,8));
                 continue;
             }
             if ($line === '' || $line[0] === '#' || $entry === null) continue;
@@ -95,39 +111,29 @@ final class VideoVod
                 $basePath = $source['path'] ?? '/';
                 $line = 'https://' . $source['host'] . (str_starts_with($line,'/') ? $line : rtrim(dirname($basePath), '/') . '/' . $line);
             }
-            $url = self::url($line);
+            $url = self::url($line,true);
             $kind = $url ? self::kind($attrs,$url['path'] ?? '',$title) : '';
             if ($kind === '' || $title === '') { $ignored++; continue; }
+            if (++$accepted > self::MAX_ITEMS) throw new FileManagerException('A lista tem mais de 500.000 entradas de vídeo.',413);
             $section = $kind === 'tv' ? 'tv' : 'vod';
-            $id = hash('sha256', $section . ':' . $line);
-            if (isset($links[$id])) continue;
-            if (count($links) >= self::MAX_ITEMS) throw new FileManagerException('A lista tem mais de 10.000 vídeos. Divida-a antes de importar.',413);
-            $path = $url['path'] ?? '';
-            $hls = (bool)preg_match('/\.m3u8$/iD',$path) || preg_match('/(?:^|&)output=m3u8(?:&|$)/i',$url['query'] ?? '');
-            $links[$id] = ['url'=>$line,'hls'=>(bool)$hls,'section'=>$section];
-            $info = ['id'=>$id,'name'=>self::short($title)];
-            if ($kind === 'tv') {
-                $channels[] = $info;
-                continue;
+            $id = hash('sha256',$section . ':' . $line);
+            $hls = (bool)preg_match('/\.m3u8$/iD',$url['path'] ?? '') || preg_match('/(?:^|&)output=m3u8(?:&|$)/i',$url['query'] ?? '');
+            $name = $season = '';
+            if ($kind === 'series') {
+                $name = trim($attrs['series-title'] ?? $attrs['show-title'] ?? '');
+                $season = $attrs['season'] ?? '';
+                if (preg_match('/^(.+?)[ ._-]+(?:S(\d{1,3})[ ._-]*E\d{1,4}|(\d{1,3})x\d{1,4})\b/iu',$title,$match)) {
+                    if ($name === '') $name = trim($match[1]);
+                    if ($season === '') $season = $match[2] !== '' ? $match[2] : $match[3];
+                }
+                if ($name === '') $name = $title;
+                $season = preg_match('/^[0-9]{1,3}$/D',$season) ? (string)(int)$season : '0';
             }
-            if ($kind === 'movies') {
-                $movies[] = $info;
-                continue;
-            }
-            $name = trim($attrs['series-title'] ?? $attrs['show-title'] ?? '');
-            $season = $attrs['season'] ?? '';
-            if (preg_match('/^(.+?)[ ._-]+(?:S(\d{1,3})[ ._-]*E\d{1,4}|(\d{1,3})x\d{1,4})\b/iu',$title,$match)) {
-                if ($name === '') $name = trim($match[1]);
-                if ($season === '') $season = $match[2] !== '' ? $match[2] : $match[3];
-            }
-            if ($name === '') $name = $title;
-            $key = hash('sha256', $name);
-            $season = preg_match('/^[0-9]{1,3}$/D',$season) ? (string)(int)$season : '0';
-            $series[$key]['name'] = self::short($name);
-            $series[$key]['seasons'][$season][] = $info;
+            $consume($section,$kind,$id,self::short($title),$line,(bool)$hls,self::short($name),$season);
         }
-        if (!$links) throw new FileManagerException('Nenhum filme, série ou canal de TV foi identificado. Confira os grupos e URLs HTTPS da lista.',400);
-        return compact('movies','series','channels','links','ignored');
+        if (!feof($stream)) throw new FileManagerException('Não foi possível concluir a leitura da lista.',500);
+        if (!$accepted) throw new FileManagerException('Nenhum filme, série ou canal de TV foi identificado na lista.',400);
+        return $ignored;
     }
 
     private static function short(string $value): string

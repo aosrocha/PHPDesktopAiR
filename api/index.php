@@ -40,6 +40,8 @@ require_once dirname(__DIR__) . '/src/MusicCollection.php';
 require_once dirname(__DIR__) . '/src/VideoLibrary.php';
 require_once dirname(__DIR__) . '/src/VideoMetadata.php';
 require_once dirname(__DIR__) . '/src/VideoVod.php';
+require_once dirname(__DIR__) . '/src/VideoVodStore.php';
+require_once dirname(__DIR__) . '/src/VideoVodUpload.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -275,39 +277,77 @@ try {
             break;
         }
 
+        case 'videoVodUploadStart':
+        case 'videoVodUploadCancel': {
+            $data = adminJson();
+            if ($action === 'videoVodUploadCancel') {
+                VideoVodUpload::cancel($userId,$data['token'] ?? null);
+                $result = [];
+            } else {
+                $result = VideoVodUpload::start($userId,$data['size'] ?? null);
+            }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'videoVodUploadChunk': {
+            needAdmin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload') {
+                throw new FileManagerException('Envie a lista pelo formulário.',415);
+            }
+            $offset = VideoVodUpload::chunk($userId,$_POST,$_FILES['file'] ?? []);
+            echo json_encode(['ok'=>true,'offset'=>$offset],JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'videoVodSettings': {
             needAdmin();
-            $desktop = new DesktopSettings(Database::connect($DB));
-            $catalog = $desktop->videoVod();
+            $db = Database::connect($DB);
+            $desktop = new DesktopSettings($db);
+            $feed = new VideoVodStore($db);
+            $info = $feed->info();
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+                $data = adminJson();
+                $file = null;
                 $source = '';
-                if (str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''),'multipart/form-data;')) {
-                    if (($_SERVER['HTTP_X_PHPFILEMAN'] ?? '') !== 'upload') throw new FileManagerException('Envie a lista pelo formulário.',415);
-                    $file = $_FILES['file'] ?? [];
-                    $temp = $file['tmp_name'] ?? '';
-                    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_string($temp) || !is_uploaded_file($temp)) {
-                        throw new FileManagerException('Escolha um arquivo M3U/M3U8 de até 4 MiB.',400);
-                    }
-                    $text = file_get_contents($temp,false,null,0,VideoVod::MAX_BYTES + 1);
-                    if ($text === false) throw new FileManagerException('Não foi possível ler o arquivo.',400);
-                } else {
-                    $data = adminJson();
-                    $source = ($data['refresh'] ?? false) === true ? $catalog['source'] : ($data['url'] ?? '');
-                    if (!is_string($source)) throw new FileManagerException('Informe uma URL de catálogo válida.',400);
-                    $source = trim($source);
-                    $configFile = dirname(__DIR__) . '/config/video-library.local.php';
-                    $config = is_file($configFile) ? require $configFile : [];
-                    $text = VideoVod::download($source,$config['ca_file'] ?? null);
+                $input = null;
+                $lock = fopen($DB . '.vod-import.lock','c');
+                if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+                    if (is_resource($lock)) fclose($lock);
+                    throw new FileManagerException('Já existe uma importação de lista em andamento.',409);
                 }
-                $parsed = VideoVod::parse($text,$source);
-                $desktop->saveVideoVod($parsed,$source);
-                $catalog = $desktop->videoVod();
+                try {
+                    @set_time_limit(240);
+                    if (array_key_exists('upload',$data)) {
+                        $file = VideoVodUpload::finish($userId,$data['upload']);
+                        session_write_close();
+                        $input = @fopen($file,'rb');
+                        if ($input === false) throw new FileManagerException('Não foi possível abrir o arquivo enviado.',503);
+                    } else {
+                        $source = ($data['refresh'] ?? false) === true ? ($info['source'] ?? $desktop->videoVod()['source']) : ($data['url'] ?? '');
+                        if (!is_string($source)) throw new FileManagerException('Informe uma URL de catálogo válida.',400);
+                        $source = trim($source);
+                        session_write_close();
+                        $configFile = dirname(__DIR__) . '/config/video-library.local.php';
+                        $config = is_file($configFile) ? require $configFile : [];
+                        $input = VideoVod::download($source,$config['ca_file'] ?? null);
+                    }
+                    $info = $feed->import($input,$source);
+                } finally {
+                    if (is_resource($input)) fclose($input);
+                    if ($file !== null) @unlink($file);
+                    fclose($lock);
+                }
             } elseif (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
                 throw new FileManagerException('Método não permitido.',405);
             }
-            echo json_encode(['ok'=>true,'count'=>count($catalog['links'])-count($catalog['channels']),
-                'channels'=>count($catalog['channels']),'ignored'=>$catalog['ignored'],
-                'online'=>$catalog['source'] !== '', 'updated'=>$catalog['updated']],JSON_THROW_ON_ERROR);
+            if ($info === null) {
+                $legacy = $desktop->videoVod();
+                $info = ['vod_count'=>count($legacy['links'])-count($legacy['channels']),
+                    'tv_count'=>count($legacy['channels']),'ignored'=>$legacy['ignored'],'source'=>$legacy['source'],'updated'=>$legacy['updated']];
+            }
+            echo json_encode(['ok'=>true,'count'=>(int)$info['vod_count'],'channels'=>(int)$info['tv_count'],
+                'ignored'=>(int)$info['ignored'],'online'=>$info['source'] !== '', 'updated'=>$info['updated']],JSON_THROW_ON_ERROR);
             break;
         }
 
@@ -318,14 +358,31 @@ try {
             if (!$desktopAccess->canUseVideoSource($userId,Auth::isAdmin(),$section)) {
                 throw new FileManagerException('Esta entrada não foi liberada para sua conta.',403);
             }
-            $catalog = $desktopAccess->videoVod();
+            $feed = new VideoVodStore(Database::connect($DB));
+            $info = $feed->info();
+            $catalog = $info === null ? $desktopAccess->videoVod() : null;
             $path = $_GET['path'] ?? '';
             if (!is_string($path) || strlen($path) > 200) throw new FileManagerException('Item VOD inválido.',400);
             if ($action === 'videoVodCatalog') {
-                echo json_encode(['ok'=>true,'items'=>VideoVod::items($catalog,$path,$section)],JSON_THROW_ON_ERROR);
+                $search = $_GET['q'] ?? '';
+                $page = $_GET['page'] ?? '1';
+                if (!is_string($search) || strlen($search) > 240 || !is_string($page) ||
+                    !ctype_digit($page) || (int)$page < 1 || (int)$page > 5001) {
+                    throw new FileManagerException('Busca ou página inválida.',400);
+                }
+                if ($info !== null) {
+                    $result = $feed->page($section,$path,trim($search),(int)$page);
+                } else {
+                    $items = VideoVod::items($catalog,$path,$section);
+                    $items = array_values(array_filter($items, static fn(array $item): bool => stripos($item['name'],trim($search)) !== false));
+                    $offset = ((int)$page - 1) * VideoVodStore::PAGE_SIZE;
+                    $result = ['items'=>array_slice($items,$offset,VideoVodStore::PAGE_SIZE),
+                        'page'=>(int)$page,'more'=>count($items)>$offset+VideoVodStore::PAGE_SIZE];
+                }
+                echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
             } else {
-                $link = $catalog['links'][$path] ?? null;
-                if ($link === null || ($link['section'] ?? 'vod') !== $section) {
+                $link = $info !== null ? $feed->source($section,$path) : ($catalog['links'][$path] ?? null);
+                if ($link === null || ($info === null && ($link['section'] ?? 'vod') !== $section)) {
                     throw new FileManagerException('Vídeo indisponível nesta entrada da lista.',404);
                 }
                 echo json_encode(['ok'=>true,'url'=>$link['url'],'hls'=>$link['hls']],JSON_THROW_ON_ERROR);
@@ -350,12 +407,15 @@ try {
                 }
                 if ($available) $categories[] = compact('kind','label','available','cover');
             }
-            $catalog = $desktopAccess->videoVod();
+            $info = (new VideoVodStore(Database::connect($DB)))->info();
+            $legacy = $info === null ? $desktopAccess->videoVod() : [];
+            $hasVod = $info === null ? (!empty($legacy['movies']) || !empty($legacy['series'])) : (int)$info['vod_count'] > 0;
+            $hasTv = $info === null ? !empty($legacy['channels']) : (int)$info['tv_count'] > 0;
             $administrator = Auth::isAdmin();
-            if ((!empty($catalog['movies']) || !empty($catalog['series'])) && $desktopAccess->canUseVideoSource($userId,$administrator,'vod')) {
+            if ($hasVod && $desktopAccess->canUseVideoSource($userId,$administrator,'vod')) {
                 $categories[] = ['kind'=>'vod','label'=>'VOD','available'=>true,'cover'=>false];
             }
-            if (!empty($catalog['channels']) && $desktopAccess->canUseVideoSource($userId,$administrator,'tv')) {
+            if ($hasTv && $desktopAccess->canUseVideoSource($userId,$administrator,'tv')) {
                 $categories[] = ['kind'=>'tv','label'=>'TV','available'=>true,'cover'=>false];
             }
             echo json_encode(['ok'=>true,'categories'=>$categories],JSON_THROW_ON_ERROR);
