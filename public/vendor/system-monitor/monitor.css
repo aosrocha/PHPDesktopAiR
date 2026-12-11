@@ -24,3 +24,10 @@
 .monitor-table-wrap :is(th,td) { padding:.58rem .7rem; border-bottom:1px solid var(--border); text-align:start; overflow-wrap:anywhere; }
 .monitor-table-wrap th { background:var(--hover); }
 .monitor-main section + section { margin-top:1rem; }
+.monitor-details { display:grid; gap:.9rem; }
+.monitor-details > section + section { margin-top:0; }
+.monitor-chart { display:flex; align-items:end; gap:clamp(.15rem,.8vw,.65rem); height:4.75rem; border-bottom:1px solid var(--border); }
+.monitor-chart span { width:clamp(.5rem,2.5vw,2rem); height:var(--sample); background:var(--theme-accent,var(--primary)); }
+.monitor-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.65rem 1rem; margin:.5rem 0 0; }
+.monitor-facts dt { color:var(--muted); font-size:.8rem; }
+.monitor-facts dd { margin:.18rem 0 0; overflow-wrap:anywhere; font-weight:600; }

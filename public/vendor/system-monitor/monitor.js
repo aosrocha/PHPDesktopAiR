@@ -50,6 +50,7 @@ function openSystemMonitor() {
   const storageButton = find('[data-monitor-view=storage]');
   const views = [...panel.querySelectorAll('[data-monitor-view]')];
   let view = 'overview', page = 1, query = '', revision = 0, previousCpu, timer, busy = false, admin = false;
+  const history = [];
   const number = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
 
   function node(tag,text,cssClass) {
@@ -91,15 +92,60 @@ function openSystemMonitor() {
       card('Servidor',metrics.status === 'online' ? 'Operacional' : 'Degradado',
         metrics.uptime === null ? '' : 'Em operação há ' + number.format(metrics.uptime/3600) + ' h'),
       card('Processador',cpu === null ? (metrics.cpuCounters ? 'Calculando…' : 'Indisponível') : number.format(cpu) + '%',
-        load ? 'Carga de 1, 5 e 15 min · ' + load : '',cpu),
+        [metrics.cores ? metrics.cores + ' processadores lógicos' : '',load ? 'Carga de 1, 5 e 15 min · ' + load : ''].filter(Boolean).join(' · '),cpu),
       card('Memória',memory ? number.format(memory.percent) + '%' : 'Indisponível',
         memory ? fmtSize(memory.free) + ' disponíveis de ' + fmtSize(memory.total) : '',memory?.percent)
     );
     if (metrics.database) {
       grid.append(card('Banco de dados',metrics.database === 'online' ? 'Conectado' : 'Indisponível',
-        [metrics.platform,metrics.databaseMs === null ? '' : number.format(metrics.databaseMs) + ' ms na consulta de teste'].filter(Boolean).join(' · ')));
+        [metrics.runtime?.databaseDriver,metrics.databaseMs === null ? '' : number.format(metrics.databaseMs) + ' ms na consulta de teste'].filter(Boolean).join(' · ')));
     }
-    return grid;
+    if (cpu !== null) {
+      history.push(cpu);
+      if (history.length > 20) history.shift();
+    }
+    const details = node('div',undefined,'monitor-details');
+    details.append(grid);
+    if (history.length) {
+      const trend = node('section',undefined,'monitor-card');
+      trend.append(node('h2','CPU recente'));
+      const chart = node('div',undefined,'monitor-chart');
+      chart.setAttribute('aria-hidden','true');
+      for (const sample of history) {
+        const bar = node('span');
+        bar.style.setProperty('--sample',Math.max(2,Math.min(sample,100)) + '%');
+        bar.title = number.format(sample) + '%';
+        chart.append(bar);
+      }
+      trend.append(chart,node('p','Últimas ' + history.length + ' amostras desta janela'));
+      details.append(trend);
+    }
+    if (metrics.runtime) {
+      const runtime = metrics.runtime;
+      const section = node('section',undefined,'monitor-card');
+      section.append(node('h2','Ambiente de execução'));
+      const fields = node('dl',undefined,'monitor-facts');
+      const info = {
+        Sistema:metrics.platform,
+        PHP:runtime.php + ' · ' + runtime.sapi,
+        'Servidor web':runtime.webServer || 'Indisponível',
+        'Memória desta requisição':fmtSize(runtime.requestMemory),
+        'Limite de memória do PHP':runtime.memoryLimit,
+        'Fonte de CPU e memória':metrics.source || 'Indisponível'
+      };
+      if (runtime.collection) {
+        info['Extensão COM'] = runtime.collection.com ? 'Disponível' : 'Indisponível';
+        info['Execução de sonda externa'] = runtime.collection.process ? 'Permitida pelo PHP' : 'Desativada no PHP';
+      }
+      for (const [label,value] of Object.entries(info)) {
+        const item = node('div');
+        item.append(node('dt',label),node('dd',value));
+        fields.append(item);
+      }
+      section.append(fields);
+      details.append(section);
+    }
+    return details;
   }
 
   function table(columns) {
@@ -161,7 +207,7 @@ function openSystemMonitor() {
       const row = rows.insertRow();
       row.insertCell().textContent = device.name;
       if (showPath) row.insertCell().textContent = device.path || '—';
-      row.insertCell().textContent = device.type;
+      row.insertCell().textContent = device.aliasOf ? 'Alias de ' + device.aliasOf : device.type;
       row.insertCell().textContent = device.capacity ? fmtSize(device.capacity.free) : 'Indisponível';
       row.insertCell().textContent = device.capacity ? fmtSize(device.capacity.total) : '—';
     }
@@ -193,7 +239,12 @@ function openSystemMonitor() {
       search.hidden = !admin || view !== 'quotas';
       if (view === 'overview') content.replaceChildren(statusCards(data.metrics));
       else if (view === 'quotas') content.replaceChildren(quotaTable(data));
-      else content.replaceChildren(capacityTable('Volumes detectados',data.disks,false),capacityTable('Mapeamentos ativos',data.mounts,true));
+      else {
+        content.replaceChildren(capacityTable('Volumes detectados',data.disks,false),
+          capacityTable('Caminhos monitorados',data.custom || [],true),
+          capacityTable('Mapeamentos ativos',data.mounts,true));
+        if (data.platform === 'Windows') content.append(node('p','As unidades exibidas são as visíveis à conta que executa o Apache. As linhas de alias podem repetir a capacidade da unidade de origem.'));
+      }
       if (focusPager) (content.querySelector('.monitor-pager button:not(:disabled)') || refresh).focus();
       status.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
     } catch (error) {
@@ -239,3 +290,51 @@ document.querySelector('[data-open-monitor]').onclick = () => {
   try { openSystemMonitor(); }
   catch (error) { toast(error.message,true); }
 };
+
+
+function parseMonitorTargets(text) {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line,index) => {
+    const fields = line.split('|').map(value => value.trim());
+    if (fields.length < 2 || fields.length > 3 || !fields[0] || !fields[1]) {
+      throw new Error('Na linha ' + (index+1) + ', informe Nome | Caminho | Origem opcional.');
+    }
+    return {name:fields[0],path:fields[1],aliasOf:fields[2] || ''};
+  });
+}
+
+async function renderSystemMonitorSettings(host) {
+  host.className = 'admin-card admin-group-editor';
+  host.innerHTML = `<p>Informe até 24 discos, pastas ou caminhos de rede. No Windows, informe a unidade de origem na terceira coluna para identificar um alias manualmente.</p>
+    <form>
+      <label>Um caminho por linha, no formato Nome | Caminho | Origem opcional
+        <textarea name="targets" rows="8" maxlength="27500" spellcheck="false"></textarea>
+      </label>
+      <button type="submit" class="btn primary" disabled>Salvar caminhos</button>
+    </form>
+    <p role="status"></p>`;
+  const form = host.querySelector('form');
+  const field = form.elements.targets;
+  field.placeholder = 'Acervo | E:/\nUnidade virtual | W:/ | E:\nRede | //servidor/compartilhamento';
+  const submit = form.querySelector('button');
+  const status = host.querySelector('[role=status]');
+  try {
+    const {targets} = await api('systemMonitorSettings');
+    field.value = targets.map(({name,path,aliasOf})=>[name,path,aliasOf].filter(Boolean).join(' | ')).join('\n');
+    submit.disabled = false;
+  } catch (error) {
+    status.textContent = error.message;
+    return;
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await api('systemMonitorSettings',{method:'POST',data:{targets:parseMonitorTargets(field.value)}});
+      status.textContent = 'Caminhos salvos. Atualize a aba Discos e mapeamentos para consultar a capacidade.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}

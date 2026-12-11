@@ -70,6 +70,35 @@ final class DesktopSettings
         $query->execute([$user,$key,json_encode($data,JSON_THROW_ON_ERROR)]);
     }
 
+    public function monitorTargets(): array
+    {
+        return $this->load(0,'monitorTargets');
+    }
+
+    public function saveMonitorTargets(mixed $targets): array
+    {
+        if (!is_array($targets) || !array_is_list($targets) || count($targets) > 24) {
+            throw new FileManagerException('Informe até 24 caminhos para monitorar.',400);
+        }
+        $clean = [];
+        foreach ($targets as $target) {
+            if (!is_array($target) || !is_string($target['name'] ?? null) || !is_string($target['path'] ?? null)
+                || !is_string($target['aliasOf'] ?? null)) throw new FileManagerException('Caminho de monitoramento inválido.',400);
+            $name = trim($target['name']);
+            $path = str_replace('\\','/',trim($target['path']));
+            $alias = strtoupper(rtrim(trim($target['aliasOf']),'/\\'));
+            $absolute = preg_match('~^(?:[A-Z]:/|//[^/]+/[^/]+(?:/|$)|/(?!/))~i',$path);
+            if (!$absolute || $name === '' || strlen($name) > 100 || strlen($path) > 1024
+                || preg_match('/[\x00-\x1f\x7f]/',$path) || str_contains(substr($path,2),':')
+                || ($alias !== '' && (!preg_match('/^[A-Z]:$/D',$alias) || !preg_match('~^[A-Z]:/$~iD',$path)))) {
+                throw new FileManagerException('Informe um nome e um caminho absoluto. Para um alias, use a raiz da unidade e a letra de origem.',400);
+            }
+            $clean[] = ['name'=>$name,'path'=>$path,'aliasOf'=>$alias];
+        }
+        $this->save(0,'monitorTargets',$clean);
+        return $clean;
+    }
+
     public function wallpaperSettings(): array
     {
         return $this->load(0,'wallpapers') + ['folder'=>'','interval'=>30,'login'=>true,'desktop'=>true];

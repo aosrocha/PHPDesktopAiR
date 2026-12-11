@@ -907,6 +907,15 @@ try {
             break;
         }
 
+        case 'systemMonitorSettings': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $targets = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+                ? $desktop->monitorTargets() : $desktop->saveMonitorTargets(adminJson()['targets'] ?? null);
+            echo json_encode(['ok'=>true,'targets'=>$targets],JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'systemMonitor': {
             needLogin();
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new FileManagerException('Método não permitido.',405);
@@ -922,7 +931,7 @@ try {
             if ($view === 'overview') {
                 $result['metrics'] = $monitor->overview($admin);
             } elseif ($view === 'storage') {
-                $result += $monitor->storage();
+                $result += $monitor->storage((new DesktopSettings(Database::connect($DB)))->monitorTargets());
             } else {
                 $page = 1;
                 $pages = 1;

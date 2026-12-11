@@ -2666,6 +2666,7 @@ function openControlPanel(page = 'overview') {
       pages.locations = {title:'Locais',icon:'▤'};
       pages.groups = {title:'Grupos',icon:'♟'};
       pages.administration = {title:'Administração',icon:'⚙',buttons:['btnAdSettings','btnDavSettings','btnFtpSettings']};
+      pages.monitorSettings = {title:'Monitoramento de discos',icon:'▥',parent:'administration'};
       pages.appSettings = {title:'Configuração de aplicativos',icon:'▦'};
       pages.videoTvGuideSettings = {title:'Guia de TV (EPG)',icon:'▤',parent:'appSettings'};
       pages.videoVodSettings = {title:'Lista VOD e TV',icon:'▶',parent:'appSettings'};
@@ -2758,6 +2759,10 @@ function openControlPanel(page = 'overview') {
         renderWallpaperSettings(body);
         return;
       }
+      if (id === 'monitorSettings') {
+        renderSystemMonitorSettings(body);
+        return;
+      }
       if (id === 'appearanceThemes') {
         renderInterfaceThemes(body);
         return;
@@ -2784,6 +2789,7 @@ function openControlPanel(page = 'overview') {
           if (target !== 'overview' && !item.parent) body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
         }
       } else {
+        if (id === 'administration') body.append(shortcut(pages.monitorSettings.title,pages.monitorSettings.icon,()=>navigateAdmin('monitorSettings')));
         if (id==='appearance') {
           for (const child of ['appearanceThemes','wallpapers']) {
             if (pages[child]) body.append(shortcut(pages[child].title,pages[child].icon,()=>navigateAdmin(child)));

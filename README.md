@@ -1195,6 +1195,17 @@ Administradores podem pesquisar e paginar **Cotas por usuário** e consultar
 que contém o caminho, e mapeamentos do mesmo volume podem mostrar os mesmos
 valores. Cotas são medidas ao abrir a aba ou solicitar atualização. Capacidades
 de serviços remotos que o sistema de arquivos não pode consultar aparecem
-como indisponíveis. O Windows usa a extensão COM do PHP e WMI, quando
-disponíveis, para CPU, memória e inventário de unidades. Sem COM/WMI, ainda
-é possível consultar a unidade do sistema e os caminhos configurados.
+como indisponíveis. No Windows, o monitor usa COM/WMI ou uma sonda PowerShell
+com comandos fixos e limite de execução de seis segundos. Mesmo quando os
+coletores estão bloqueados, o monitor consulta as unidades referenciadas
+pelos caminhos locais, pelo diretório da instalação e pelas configurações.
+
+Em **Painel de Controle → Administração → Monitoramento de discos**, inclua
+caminhos absolutos no formato `Nome | Caminho`, um por linha. Exemplos para
+Windows são `Acervo | E:/` e `Rede | //servidor/compartilhamento`. Para
+informar um alias manualmente, use `Unidade virtual | W:/ | E:`. Quando o
+Windows informa o alias criado por SUBST, ele é identificado automaticamente.
+Unidades de rede da sessão do usuário podem estar invisíveis para o Apache.
+Nesse caso, cadastre o caminho UNC e conceda acesso à conta que executa o
+serviço. O monitor inclui dados selecionados do ambiente PHP para
+administradores, além do histórico recente de CPU na janela.
