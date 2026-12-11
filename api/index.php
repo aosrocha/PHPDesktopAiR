@@ -410,6 +410,7 @@ try {
             break;
         }
 
+        case 'videoTvProbe':
         case 'videoTvRelay': {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || !$desktopAccess->canUseVideoSource($userId,Auth::isAdmin(),'tv')) {
                 throw new FileManagerException('Este fluxo de TV não está disponível para sua conta.',403);
@@ -420,7 +421,11 @@ try {
             session_write_close();
             $configFile = dirname(__DIR__) . '/config/video-library.local.php';
             $config = is_file($configFile) ? require $configFile : [];
-            VideoTvRelay::send($url,$key,$_SERVER['HTTP_RANGE'] ?? null,$config['ca_file'] ?? null);
+            if ($action === 'videoTvProbe') {
+                echo json_encode(['ok'=>true] + VideoTvRelay::probe($url,$config['ca_file'] ?? null),JSON_THROW_ON_ERROR);
+            } else {
+                VideoTvRelay::send($url,$key,$_SERVER['HTTP_RANGE'] ?? null,$config['ca_file'] ?? null);
+            }
             break;
         }
 

@@ -54,15 +54,15 @@ final class VideoTvRelay
         return $origin . substr($path,0,$slash+1) . $ref;
     }
 
-    public static function rewrite(string $body, string $url, string $key): string
+    public static function rewrite(string $body, string $url, string $key, string $endpoint = ''): string
     {
         if (!str_starts_with(ltrim($body,"\xef\xbb\xbf\r\n\t "), '#EXTM3U')) {
             throw new FileManagerException('A origem não enviou um manifesto HLS válido.',502);
         }
-        $convert = static function (string $ref) use ($url,$key): string {
+        $convert = static function (string $ref) use ($url,$key,$endpoint): string {
             $resolved = self::resolve($url,$ref);
             if ($resolved === '') throw new FileManagerException('O manifesto HLS usa um endereço incompatível.',415);
-            return self::link($resolved,$key);
+            return $endpoint . self::link($resolved,$key);
         };
         $lines = preg_split('/\r?\n/', $body);
         foreach ($lines as &$line) {
@@ -109,6 +109,57 @@ final class VideoTvRelay
         echo $body;
     }
 
+    public static function sampleFormat(string $bytes): string
+    {
+        $trimmed = ltrim($bytes,"\xef\xbb\xbf\r\n\t ");
+        if (str_starts_with($trimmed,'#EXTM3U')) return 'hls';
+        if (preg_match('/^<(?:!doctype|html|\?xml)\b/i',$trimmed)) return 'text';
+        $length = strlen($bytes);
+        foreach ([188,192,204] as $size) {
+            for ($start = 0; $start < $size && $start + 3 * $size < $length; $start++) {
+                if ($bytes[$start] === "G" && $bytes[$start+$size] === "G" &&
+                    $bytes[$start+2*$size] === "G" && $bytes[$start+3*$size] === "G") return 'mpegts';
+            }
+        }
+        return $bytes === '' ? 'empty' : 'other';
+    }
+
+    public static function probe(string $url,?string $caFile = null): array
+    {
+        if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL no PHP para diagnosticar a TV.',503);
+        for ($redirect = 0; $redirect <= 3; $redirect++) {
+            [, $resolve] = VideoVod::pinned($url);
+            $curl = curl_init($url);
+            $sample = '';
+            $location = '';
+            $opts = [
+                CURLOPT_CONNECTTIMEOUT=>4, CURLOPT_TIMEOUT=>8, CURLOPT_FOLLOWLOCATION=>false,
+                CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$resolve], CURLOPT_ENCODING=>'',
+                CURLOPT_USERAGENT=>'PHPFileMan TV/1.0',
+                CURLOPT_HEADERFUNCTION=>static function ($handle,string $line) use (&$location): int {
+                    if (stripos($line,'Location:') === 0) $location = trim(substr($line,9));
+                    return strlen($line);
+                },
+                CURLOPT_WRITEFUNCTION=>static function ($handle,string $chunk) use (&$sample): int {
+                    $sample .= substr($chunk,0,max(0,65536-strlen($sample)));
+                    return strlen($sample) >= 65536 ? 0 : strlen($chunk);
+                },
+            ];
+            if ($caFile) $opts[CURLOPT_CAINFO] = $caFile;
+            curl_setopt_array($curl,$opts);
+            curl_exec($curl);
+            $status = (int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+            $error = curl_errno($curl);
+            curl_close($curl);
+            if (in_array($status,[301,302,303,307,308],true) && $location !== '' && $redirect < 3) {
+                $url = self::resolve($url,$location);
+                continue;
+            }
+            return ['status'=>$status,'bytes'=>strlen($sample),'format'=>self::sampleFormat($sample),'timeout'=>$error === 28];
+        }
+        return ['status'=>0,'bytes'=>0,'format'=>'empty','timeout'=>false];
+    }
+
     public static function send(string $url,string $key,?string $range,?string $caFile = null): void
     {
         if (!function_exists('curl_init')) throw new FileManagerException('Ative cURL no PHP para ver TV.',503);
@@ -126,7 +177,7 @@ final class VideoTvRelay
             $body = '';
             $options = [
                 CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>0, CURLOPT_LOW_SPEED_LIMIT=>32, CURLOPT_LOW_SPEED_TIME=>15,
-                CURLOPT_BUFFERSIZE=>8192,
+                CURLOPT_BUFFERSIZE=>8192, CURLOPT_USERAGENT=>'PHPFileMan TV/1.0',
                 CURLOPT_FOLLOWLOCATION=>false, CURLOPT_PROXY=>'', CURLOPT_RESOLVE=>[$resolve],
                 CURLOPT_ENCODING=>'', CURLOPT_NOPROGRESS=>false,
                 CURLOPT_PROGRESSFUNCTION=>static fn(): int => connection_aborted() ? 1 : 0,
@@ -193,7 +244,9 @@ final class VideoTvRelay
                 throw new FileManagerException('O canal não respondeu com um vídeo ou manifesto válido.',502);
             }
             if ($manifest) {
-                $body = self::rewrite($body,$url,$key);
+                $endpoint = $_SERVER['SCRIPT_NAME'] ?? '';
+                if (!is_string($endpoint) || !preg_match('~^/(?!/)[a-zA-Z0-9_.%/-]+\.php$~D',$endpoint)) $endpoint = '';
+                $body = self::rewrite($body,$url,$key,$endpoint);
                 header('Content-Type: application/vnd.apple.mpegurl');
             } else {
                 header('Content-Type: application/octet-stream');

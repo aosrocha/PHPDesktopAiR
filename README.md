@@ -1019,7 +1019,9 @@ ou hls.js para manifestos HLS. O servidor precisa de cURL, acesso ao provedor
 e largura de banda para as sessões de TV ativas. Para URLs de canal com o formato
 `/live/…/id.ts`, o player tenta primeiro a variante HLS `id.m3u8` e volta
 ao MPEG-TS original se o provedor não a entregar. O player informa quando
-o fluxo demora ou falha e oferece **Tentar novamente**.
+o fluxo demora ou falha, verifica uma amostra recebida do provedor pelo servidor
+e oferece **Tentar novamente**. O diagnóstico mostra o tipo de dados e o
+status HTTP, preservando o endereço do canal.
 
 A reprodução do VOD acontece diretamente da origem no navegador. Quando o PHPFileMan
 está em HTTPS e o vídeo usa HTTP, o player oferece **Abrir endereço original**
