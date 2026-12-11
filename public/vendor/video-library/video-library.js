@@ -406,7 +406,7 @@ function openVideoLibrary() {
       <button class="btn office-window-button office-close" type="button" data-window-close aria-label="Fechar">×</button>
     </header>
     <main class="video-library-main">
-      <div class="video-home" data-home></div>
+      <nav class="video-home" aria-label="Bibliotecas de vídeo" data-home></nav>
       <section class="video-browser" data-browser hidden>
         <div class="video-bar"><nav aria-label="Local atual" data-route></nav><button type="button" class="btn" data-refresh>Atualizar biblioteca</button></div>
         <div class="tv-workspace" data-tv-workspace hidden>
@@ -1136,7 +1136,7 @@ function openVideoLibrary() {
     page = requestedPage;
     const pages = find('[data-pages]');
     pages.hidden = true;
-    home.hidden = true;
+    const fromHome = !home.hidden;
     browser.hidden = false;
     browser.dataset.videoKind = kind;
     if (!keepSearch) search.value = '';
@@ -1149,6 +1149,8 @@ function openVideoLibrary() {
     find('[data-route]').replaceChildren(videoButton('Bibliotecas',loadHome),
       videoButton(videoKinds[kind].name,() => navigate(kind)),
       ...route.slice(0,-1).map((parent,index) => videoButton(parent.title,() => navigate(kind,parent.path,route.slice(0,index+1)))));
+    home.hidden = true;
+    if (fromHome && target !== 'tv') find('[data-route] button')?.focus();
     results.replaceChildren();
     items = [];
     status.dataset.feedback = 'Carregando…';
@@ -1179,6 +1181,42 @@ function openVideoLibrary() {
     }
   }
 
+  let lastHomeCategory = '';
+  function homeCategoryFocus(button) {
+    if (!button) return;
+    button.focus({preventScroll:true});
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+
+  home.addEventListener('focusin', event => {
+    const button = event.target.closest('.video-category');
+    if (!button) return;
+    lastHomeCategory = button.dataset.videoKind;
+    for (const category of home.querySelectorAll('.video-category')) category.tabIndex = category === button ? 0 : -1;
+  });
+
+  panel.addEventListener('keydown', event => {
+    if (home.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const {key} = event;
+    const buttons = [...home.querySelectorAll('.video-category')];
+    const selected = buttons.indexOf(document.activeElement);
+    if (['Escape','BrowserBack','GoBack','Back','NavigateBackward','Backspace'].includes(key)) {
+      event.preventDefault();
+      if (!event.repeat) closeFileWindow(state);
+    } else if (['ArrowLeft','ArrowRight','Home','End'].includes(key) && buttons.length) {
+      event.preventDefault();
+      let next = Math.max(0,selected);
+      if (key === 'Home') next = 0;
+      else if (key === 'End') next = buttons.length - 1;
+      else if (selected >= 0) next = Math.max(0, Math.min(buttons.length - 1,selected + (key === 'ArrowRight' ? 1 : -1)));
+      else next = buttons.findIndex(button => button.tabIndex === 0);
+      homeCategoryFocus(buttons[next]);
+    } else if (selected >= 0 && (['Select','Accept','OK'].includes(key) || (key === 'Enter' && event.repeat))) {
+      event.preventDefault();
+      if (!event.repeat) buttons[selected].click();
+    }
+  });
+
   async function loadHome(focusTv = false) {
     clearTimeout(searchTimer);
     const version = ++request;
@@ -1200,13 +1238,21 @@ function openVideoLibrary() {
         const button = videoButton('',() => navigate(entry.kind));
         button.dataset.videoKind = entry.kind;
         button.classList.add('video-category');
+        button.tabIndex = -1;
         const title = document.createElement('strong'), description = document.createElement('span');
         title.textContent = info.name;
         description.textContent = info.intro;
-        button.append(videoArtwork(entry.kind,{path:'',cover:entry.cover}),title,description);
+        const copy = document.createElement('span');
+        copy.className = 'video-category-copy';
+        copy.append(title,description);
+        button.append(videoArtwork(entry.kind,{path:'',cover:entry.cover}),copy);
         return button;
       }));
-      if (focusTv === true) home.querySelector('[data-video-kind=tv]')?.focus();
+      const buttons = [...home.querySelectorAll('.video-category')];
+      const preferred = focusTv === true ? 'tv' : lastHomeCategory;
+      const selected = buttons.find(button => button.dataset.videoKind === preferred) || buttons[0];
+      selected.tabIndex = 0;
+      if (!panel.hidden) homeCategoryFocus(selected);
     } catch (error) { if (!closed && version === request) home.textContent = error.message; }
   }
 
