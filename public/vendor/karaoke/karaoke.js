@@ -486,6 +486,8 @@ function openKaraoke() {
             const index=queue.indexOf(entry);
             if (index>=0) queue.splice(index,1);
             paintQueue();
+            const actions = [...dialogItems.querySelectorAll('button')];
+            (actions[Math.min(index,actions.length-1)] || find('[data-dialog-close]')).focus();
           } else if (enqueueCode(entry.code)) dialog.close();
         };
         item.append(action);
@@ -505,6 +507,7 @@ function openKaraoke() {
     showDialogCode();
     if (!dialog.open) dialog.showModal();
     paintDialog();
+    (dialogItems.querySelector('button') || find('[data-dialog-close]')).focus();
   }
   find('[data-music]').onclick=()=>openList('songs');
   find('[data-queue]').onclick=()=>openList('queue');
@@ -1116,6 +1119,7 @@ function openKaraoke() {
     control.value=Math.min(Number(control.max),Math.max(Number(control.min),Number(control.value)+step));
     (control.oninput || control.onchange)?.();
   }
+  let karaokeVolumeBeforeMute = .65;
   function keyboard(event) {
     if (activeFileWindow!==windowState || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
         !document.querySelector('#modal').classList.contains('hidden')) return;
@@ -1124,18 +1128,43 @@ function openKaraoke() {
       if (key==='k') { event.preventDefault(); revealControls(); codeField.focus({preventScroll:true}); }
       return;
     }
-    if (/^\d$/.test(key) || (key==='backspace' && codeField.value) || (key==='enter' && codeField.value)) {
+    const confirmsCode = ['enter','select','ok','accept'].includes(key);
+    if (/^\d$/.test(key) || (key==='backspace' && codeField.value) || (confirmsCode && codeField.value)) {
       event.preventDefault();
       event.stopPropagation();
       revealControls();
       if (event.repeat) return;
-      if (key==='enter') {
+      if (confirmsCode) {
         if (enqueueCode(codeField.value) && dialog.open) dialog.close();
       } else if (key==='backspace') codeField.value=codeField.value.slice(0,-1);
       else if (codeField.value.length<6) codeField.value+=key;
-      if (key!=='enter') showDialogCode();
+      if (!confirmsCode) showDialogCode();
       return;
     }
+    if (isPlayerBackKey(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (dialog.open) dialog.close();
+      else if (document.fullscreenElement===player) fullscreen.click();
+      else find('[data-window-minimize]').click();
+      return;
+    }
+    if (event.target === player && ['Enter','Select','OK','Accept'].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        revealControls();
+        find('[data-music]').focus();
+      }
+      return;
+    }
+    if (event.target !== player && navigatePlayerControls(dialog.open ? dialog : document.fullscreenElement === player ? player : panel,event)) {
+      revealControls();
+      return;
+    }
+    if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea,button,a[href]') &&
+        [' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)) return;
+    const isPlaying=()=>youtubeMode() ? youtubePlaying : videoMode() ? !video.paused : playing;
     const adjustDifficulty=step=>{
       difficultyChanged=true;
       difficulty=Math.max(1,Math.min(5,difficulty+step));
@@ -1144,6 +1173,18 @@ function openKaraoke() {
     const shortcuts={
       ' ':()=>play.click(), f:()=>openList('queue'), m:()=>openList('songs'), t:()=>fullscreen.click(),
       n:()=>skip.click(), s:()=>stop.click(),
+      mediaplaypause:()=>play.click(),
+      mediaplay:()=>{ if (!isPlaying()) play.click(); },
+      mediapause:()=>{ if (isPlaying()) play.click(); },
+      mediastop:()=>stop.click(), mediatracknext:()=>skip.click(),
+      mediatrackprevious:()=>moveRange(slider,-Number(slider.value)),
+      mediarewind:()=>moveRange(slider,-5), mediafastforward:()=>moveRange(slider,5),
+      audiovolumeup:()=>moveRange(volume,.05), audiovolumedown:()=>moveRange(volume,-.05),
+      audiovolumemute:()=>{
+        const level = Number(volume.value);
+        if (level > 0) karaokeVolumeBeforeMute = level;
+        moveRange(volume,level > 0 ? -level : karaokeVolumeBeforeMute);
+      },
       ',':()=>adjustDifficulty(-1), '<':()=>adjustDifficulty(-1),
       '.':()=>adjustDifficulty(1), '>':()=>adjustDifficulty(1),
       arrowleft:()=>moveRange(slider,-5), arrowright:()=>moveRange(slider,5),
@@ -1155,7 +1196,7 @@ function openKaraoke() {
       event.preventDefault();
       event.stopPropagation();
       revealControls();
-      if (!event.repeat || key.startsWith('arrow')) shortcuts[key]();
+      if (!event.repeat || key.startsWith('arrow') || ['mediarewind','mediafastforward','audiovolumeup','audiovolumedown'].includes(key)) shortcuts[key]();
     }
   }
   function changeOption(select,direction) {

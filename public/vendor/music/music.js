@@ -673,13 +673,6 @@ function openMusic() {
   }
   meterExpand.setAttribute('aria-pressed', 'false');
   meterExpand.onclick = toggleMeterSize;
-  panel.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !meterStage.hidden) {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleMeterSize();
-    }
-  });
   const cover = find('[data-cover]'), shuffleButton = find('[data-shuffle]'), repeatButton = find('[data-repeat]');
   const coverStatus = find('[data-cover-status]');
   let coverRequest, coverUrl;
@@ -1021,6 +1014,56 @@ function openMusic() {
     };
     scope.querySelector('[data-next]').onclick = () => playTrack(nextMusicTrack(queue.length, current, repeat));
   }
+  function musicKeyboard(event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const scope = event.currentTarget;
+    if (scope.hidden || !document.querySelector('#modal').classList.contains('hidden')) return;
+    const modal = [toolsDialog,tagDialog].find(dialog => dialog.open);
+    const editing = event.target.matches('input:not([type="range"]), textarea, select, [contenteditable]');
+    if (isPlayerBackKey(event.key) && !(editing && event.key === 'Backspace')) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (modal) modal.close();
+      else if (scope === mini) miniRestore.click();
+      else if (!meterStage.hidden) toggleMeterSize();
+      else find('[data-window-minimize]').click();
+      return;
+    }
+    if (navigatePlayerControls(modal || scope,event) || editing || modal) return;
+    const volume = find('[data-volume]');
+    const changeVolume = step => {
+      audio.volume = Math.max(0,Math.min(1,audio.volume + step));
+      volume.value = audio.volume;
+    };
+    const jump = step => {
+      if (Number.isFinite(audio.duration)) audio.currentTime = Math.max(0,Math.min(audio.duration,audio.currentTime + step));
+    };
+    const transport = selector => scope.querySelector(selector).click();
+    const shortcuts = {
+      k:()=>transport('[data-play]'), mediaplaypause:()=>transport('[data-play]'),
+      mediaplay:()=>{ if (audio.paused || audio.ended) transport('[data-play]'); },
+      mediapause:()=>audio.pause(),
+      s:()=>{ audio.pause(); if (Number.isFinite(audio.duration)) audio.currentTime = 0; },
+      '[':()=>transport('[data-prev]'), mediatrackprevious:()=>transport('[data-prev]'),
+      ']':()=>transport('[data-next]'), mediatracknext:()=>transport('[data-next]'),
+      j:()=>jump(-10), mediarewind:()=>jump(-10), l:()=>jump(10), mediafastforward:()=>jump(10),
+      '+':()=>changeVolume(.05), '=':()=>changeVolume(.05), audiovolumeup:()=>changeVolume(.05),
+      '-':()=>changeVolume(-.05), audiovolumedown:()=>changeVolume(-.05),
+      audiovolumemute:()=>{ audio.muted = !audio.muted; },
+    };
+    shortcuts.mediastop = shortcuts.s;
+    if (scope === panel) Object.assign(shortcuts,{
+      a:()=>shuffleButton.click(), r:()=>repeatButton.click(), q:()=>renderQueue(),
+      c:()=>showLyrics(), v:toggleMeterSize, t:()=>find('[data-window-fullscreen]').click(),
+    });
+    const key = event.key.toLowerCase();
+    if (!Object.hasOwn(shortcuts,key)) return;
+    event.preventDefault();
+    if (!event.repeat || ['j','l','+','=','-','mediarewind','mediafastforward','audiovolumeup','audiovolumedown'].includes(key)) shortcuts[key]();
+  }
+  panel.addEventListener('keydown',musicKeyboard);
+  mini.addEventListener('keydown',musicKeyboard);
+
   shuffleButton.onclick = () => {
     shuffle = !shuffle;
     shuffleButton.setAttribute('aria-pressed', String(shuffle));
@@ -1225,6 +1268,7 @@ function openMusic() {
     audio.removeAttribute('src');
     audio.load();
     mini.hidden = true;
+    mini.removeEventListener('keydown',musicKeyboard);
     mini.replaceChildren();
   };
   visualizer.setVisible(!panel.hidden);

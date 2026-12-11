@@ -756,6 +756,31 @@ criptografia contendo uma faixa KAR, MID ou MIDI. A leitura de ZIP
 usa a extensão PHP `zip`. Contêineres que não forneçam uma faixa MIDI
 compatível são contabilizados na mensagem da biblioteca.
 
+### Teclado e controle remoto MCE no Karaokê
+
+Use os comandos com a janela do Karaokê ativa. O navegador precisa receber o
+botão correspondente do MCE. O Windows pode tratar alguns botões de volume
+diretamente, e o player embutido do YouTube pode usar seus próprios comandos
+quando o foco estiver dentro dele.
+
+| Função | Teclado | Controle MCE |
+| --- | --- | --- |
+| Mostrar e focar os controles a partir do palco | Enter ou Tab | OK |
+| Navegar pela lista de músicas, fila e controles | Setas ou Tab / Shift+Tab | Setas |
+| Acionar o controle em foco | Enter | OK |
+| Adicionar uma música pelo código | Seis dígitos e Enter, Backspace apaga o último dígito | Seis dígitos e OK quando o controle envia números |
+| Focar o campo de código | Alt+K | Setas até o campo |
+| Abrir ou fechar a lista de músicas e a fila | M e F | Setas e OK em **Músicas** ou **Fila** |
+| Reproduzir ou pausar | Espaço no palco ou Enter em **Tocar** | Reproduzir / Pausar |
+| Parar ou pular a faixa | S ou N | Parar ou Próxima |
+| Voltar ao início da faixa atual | Controle de posição | Anterior |
+| Voltar ou avançar 5 segundos | ← / → no palco | Retroceder / Avançar |
+| Alterar volume | ↑ / ↓ no palco | Volume + / − ou Mudo |
+| Alterar dificuldade | , / . ou < / > | — |
+| Alterar velocidade ou tom | + / − e [ / ] | Setas nos seletores |
+| Alternar tela cheia | T | Setas e OK em **Tela cheia** |
+| Fechar lista, sair da tela cheia ou minimizar | Esc | Voltar |
+
 ### Permissões e pastas do Karaokê
 
 Em **Painel de Controle → Grupos**, edite as permissões do grupo. Em
@@ -920,6 +945,27 @@ Em **Painel de Controle → Configuração de aplicativos → Opções de Músic
 selecione um local ou uma subpasta, clique em **Adicionar à biblioteca**
 e salve. Você pode adicionar até 20 pastas iniciais, configuradas
 separadamente da biblioteca do Karaokê.
+
+#### Teclado e controle remoto MCE no Música
+
+Os controles funcionam com foco na janela de Música ou no miniplayer. O MCE
+precisa entregar os comandos de mídia ao navegador. Se o Windows interceptar
+um botão, use o controle equivalente na interface.
+
+| Função | Teclado | Controle MCE |
+| --- | --- | --- |
+| Navegar pelas playlists, faixas e controles | Setas ou Tab / Shift+Tab | Setas |
+| Abrir a playlist, tocar a faixa ou acionar o botão em foco | Enter | OK |
+| Reproduzir ou pausar | K | Reproduzir / Pausar |
+| Parar e voltar ao início | S | Parar |
+| Faixa anterior ou próxima | [ / ] | Anterior / Próxima |
+| Voltar ou avançar 10 segundos | J / L | Retroceder / Avançar |
+| Alterar volume | + / − | Volume + / − ou Mudo |
+| Alternar aleatório ou repetição | A / R | Setas e OK nos botões |
+| Abrir a fila ou a letra | Q / C | Setas e OK em **Fila** ou **Letra** |
+| Ampliar o visualizador ou alternar a tela cheia da janela | V / T | Setas e OK no controle correspondente |
+| Fechar painel, sair do visualizador ou minimizar | Esc | Voltar |
+| Restaurar Música quando o miniplayer tem foco | Esc | Voltar |
 
 Abra **Música** na área de trabalho. Cada pasta inicial aparece como uma
 playlist com suas faixas e as de toda a sua árvore. Cada subpasta é também uma

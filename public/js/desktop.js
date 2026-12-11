@@ -515,3 +515,36 @@ async function renderWallpaperSettings(host) {
     status.textContent = error.message;
   }
 }
+
+function isPlayerBackKey(key) {
+  return ['Escape','Backspace','BrowserBack','GoBack','Back','NavigateBackward'].includes(key);
+}
+
+function navigatePlayerControls(root,event) {
+  const {key,target} = event;
+  if (!(target instanceof HTMLElement) || !root.contains(target)) return false;
+  if (['Select','Accept','OK'].includes(key)) {
+    if (!target.matches('button, a[href], summary, input[type="checkbox"], input[type="radio"]')) return false;
+    event.preventDefault();
+    if (!event.repeat) target.click();
+    return true;
+  }
+  const directions = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if (!Object.hasOwn(directions,key) || target.matches('input, textarea, select, [contenteditable]')) return false;
+  const [dx,dy] = directions[key];
+  const rect = target.getBoundingClientRect();
+  let best, distance = Infinity;
+  for (const node of root.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')) {
+    if (node === target || node.tabIndex < 0 || node.closest('[hidden],[inert]') || !node.getClientRects().length) continue;
+    const next = node.getBoundingClientRect();
+    const x = (next.left + next.right - rect.left - rect.right) / 2;
+    const y = (next.top + next.bottom - rect.top - rect.bottom) / 2;
+    const forward = x*dx + y*dy;
+    const score = forward + Math.abs(x*dy + y*dx)*3;
+    if (forward > 1 && score < distance) { distance = score; best = node; }
+  }
+  if (!best) return false;
+  event.preventDefault();
+  best.focus();
+  return true;
+}
