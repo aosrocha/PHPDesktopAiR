@@ -432,7 +432,8 @@ async function refreshDesktopWallpapers() {
     const choices = images.length > 1 ? images.filter(name => name !== previous) : images;
     previous = choices[Math.floor(Math.random() * choices.length)];
     const name = previous;
-    const url = './api/index.php?' + new URLSearchParams({action:'desktopWallpaperImage',name});
+    const url = new URL(API,document.baseURI);
+    url.search = new URLSearchParams({action:'desktopWallpaperImage',name});
     const image = new Image();
     loading = true;
     image.onload = () => {

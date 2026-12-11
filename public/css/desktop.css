@@ -135,7 +135,7 @@
 
 .desktop-home:not([data-background="custom"]) {
   background:
-    linear-gradient(121deg,color-mix(in srgb,var(--desktop-focus-color,transparent) 38%,transparent),transparent 78%),
+    linear-gradient(121deg,color-mix(in srgb,var(--desktop-focus-color,transparent) 23%,transparent),transparent 78%),
     var(--rotating-wallpaper,none) center / cover no-repeat,
     var(--desktop-background);
 }
@@ -144,7 +144,7 @@
   align-items:center; gap:clamp(2rem,12vw,12rem); min-height:100dvh;
   padding:clamp(1rem,7vw,7rem); box-sizing:border-box;
   background:
-    linear-gradient(115deg,#08162b24 12%,#0a172cca 76%,#0a172ced),
+    linear-gradient(115deg,#08162b33 12%,#0a172c60 70%,#0a172c88),
     var(--rotating-wallpaper,none) center / cover no-repeat,
     radial-gradient(ellipse at 17% 20%,#487b97,transparent 63%),linear-gradient(125deg,#162c46,#171d39);
 }
