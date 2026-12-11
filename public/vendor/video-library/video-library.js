@@ -106,34 +106,75 @@ async function renderVideoVodSettings(host) {
     event.preventDefault();
     const file = upload.elements.file.files[0];
     if (!file) return;
-    importList(async () => {
-      const {token,chunkSize} = await api('videoVodUploadStart',{method:'POST',data:{size:file.size}});
-      let offset = 0;
-      try {
-        while (offset < file.size) {
-          const end = Math.min(offset + chunkSize,file.size);
-          status.textContent = 'Enviando a lista… ' + Math.floor(offset * 100 / file.size) + '%';
-          const data = new FormData();
-          data.append('token',token);
-          data.append('offset',String(offset));
-          data.append('file',file.slice(offset,end),'lista.bloco');
-          const result = await api('videoVodUploadChunk',{method:'POST',formData:data});
-          if (result.offset !== end) throw new Error('O servidor recebeu um bloco incompleto.');
-          offset = end;
-        }
-        status.textContent = 'Upload concluído. Indexando a lista…';
-        return await api('videoVodSettings',{method:'POST',data:{upload:token}});
-      } catch (error) {
-        await api('videoVodUploadCancel',{method:'POST',data:{token}}).catch(() => {});
-        throw error;
-      }
-    });
+    importList(() => uploadVideoLibraryFile(file,'videoVodSettings',message => { status.textContent = message; }));
   };
   refresh.onclick = () => importList(() => api('videoVodSettings',{method:'POST',data:{refresh:true}}));
   try {
     const result = await api('videoVodSettings');
     if (host.isConnected && !busy) display(result);
   } catch (error) { if (host.isConnected && !busy) status.textContent = error.message; }
+}
+
+async function uploadVideoLibraryFile(file, action, onProgress) {
+  const {token,chunkSize} = await api('videoVodUploadStart',{method:'POST',data:{size:file.size}});
+  let offset = 0;
+  try {
+    while (offset < file.size) {
+      const end = Math.min(offset + chunkSize,file.size);
+      onProgress('Enviando arquivo… ' + Math.floor(offset * 100 / file.size) + '%');
+      const data = new FormData();
+      data.append('token',token);
+      data.append('offset',String(offset));
+      data.append('file',file.slice(offset,end),'arquivo.bloco');
+      const result = await api('videoVodUploadChunk',{method:'POST',formData:data});
+      if (result.offset !== end) throw new Error('O servidor recebeu um bloco incompleto.');
+      offset = end;
+    }
+    onProgress('Upload concluído. Indexando…');
+    return await api(action,{method:'POST',data:{upload:token}});
+  } catch (error) {
+    await api('videoVodUploadCancel',{method:'POST',data:{token}}).catch(() => {});
+    throw error;
+  }
+}
+
+function renderVideoTvGuideSettings(host) {
+  host.className = 'admin-card admin-group-editor';
+  host.innerHTML = `<p>Importe um arquivo XMLTV para mostrar a programação atual e a próxima nos canais de TV. Uma importação válida substitui o guia anterior.</p>
+    <form>
+      <label>Arquivo XMLTV <input name="guide" type="file" accept=".xml,.xmltv" required></label>
+      <button type="submit" class="btn primary">Importar guia</button>
+    </form>
+    <p role="status"></p>`;
+  const form = host.querySelector('form');
+  const button = form.querySelector('button');
+  const status = host.querySelector('[role=status]');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const file = form.elements.guide.files[0];
+    if (!file || button.disabled) return;
+    button.disabled = true;
+    status.textContent = 'Preparando importação…';
+    try {
+      const result = await uploadVideoLibraryFile(file,'videoTvGuideImport',message => { status.textContent = message; });
+      status.textContent = `Guia importado · ${result.channels} canais · ${result.programs} programas`;
+      form.reset();
+      fileWindows.get('app:video-library')?.refreshGuide?.();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+function tvBufferAhead(media) {
+  for (let index = 0; index < media.buffered.length; index++) {
+    if (media.buffered.start(index) <= media.currentTime && media.buffered.end(index) >= media.currentTime) {
+      return media.buffered.end(index) - media.currentTime;
+    }
+  }
+  return 0;
 }
 
 const videoLibraries = {};
@@ -318,11 +359,36 @@ function openVideoLibrary() {
       <div class="video-home" data-home></div>
       <section class="video-browser" data-browser hidden>
         <div class="video-bar"><nav aria-label="Local atual" data-route></nav><button type="button" class="btn" data-refresh>Atualizar biblioteca</button></div>
+        <div class="tv-workspace" data-tv-workspace hidden>
+          <aside class="tv-groups" aria-label="Grupos de canais"><h2>Grupos</h2><div data-tv-groups></div></aside>
+          <div class="tv-center">
+            <div class="tv-screen" data-tv-player-slot><p data-tv-placeholder><span aria-hidden="true">▶</span>Selecione um canal para assistir</p></div>
+            <section class="tv-info" aria-label="Programação">
+              <h2><span aria-hidden="true">▤</span> Programação</h2>
+              <div class="tv-programs">
+                <article><h3>Agora</h3><strong data-tv-now>Selecione um canal</strong><small data-tv-now-meta></small><p data-tv-description hidden></p></article>
+                <article><h3>A seguir</h3><strong data-tv-next>—</strong><small data-tv-next-meta></small></article>
+              </div>
+            </section>
+            <section class="tv-info" aria-label="Informações da transmissão">
+              <h2><span aria-hidden="true">◉</span> Transmissão</h2>
+              <dl class="tv-stats">
+                <div><dt><span aria-hidden="true">◈</span> Formato</dt><dd data-tv-format>—</dd></div>
+                <div><dt><span aria-hidden="true">▣</span> Qualidade</dt><dd data-tv-quality>—</dd></div>
+                <div><dt><span aria-hidden="true">♫</span> Áudio</dt><dd data-tv-audio>—</dd></div>
+                <div><dt><span aria-hidden="true">▰</span> Buffer</dt><dd><span data-tv-buffer>—</span><meter aria-label="Segundos disponíveis no buffer, referência de 20 segundos" max="20" value="0"></meter></dd></div>
+              </dl>
+            </section>
+          </div>
+          <aside class="tv-channels" aria-label="Canais" data-tv-channels></aside>
+        </div>
+        <div data-video-list>
         <h2 data-title></h2>
         <label class="video-search">Buscar nesta pasta <input type="search" data-search></label>
         <p role="status" data-status></p>
         <div class="video-items" data-items></div>
         <nav class="video-transport" aria-label="Paginação" data-pages hidden></nav>
+        </div>
       </section>
     </main>
     <dialog class="video-dialog video-player" aria-labelledby="video-track-title">
@@ -384,6 +450,108 @@ function openVideoLibrary() {
   const playerMessage = find('[data-player-message]');
   const tvRoute = find('[data-tv-route]');
   let playbackRequest = 0, hlsPlayer, tsPlayer, vhsPlayer, startupTimer, tvAttempt = 0, tvFailed, tvBufferChanged;
+
+  const tvWorkspace = find('[data-tv-workspace]');
+  const tvGroups = find('[data-tv-groups]');
+  const videoList = find('[data-video-list]');
+  const tvClock = new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  let tvChannel = '', tvFormat = '', guideVersion = 0, groupsVersion = 0, tvTimer, guideTimer;
+
+  function tvLayout(enabled) {
+    if (enabled === !tvWorkspace.hidden) return;
+    if (!enabled) {
+      groupsVersion++;
+      stopVideo();
+      browser.append(videoList);
+      panel.append(dialog);
+    } else {
+      find('[data-tv-channels]').append(videoList);
+      find('[data-tv-player-slot]').append(dialog);
+      tvGroups.textContent = 'Carregando grupos…';
+    }
+    tvWorkspace.hidden = !enabled;
+  }
+
+  function markTvSelection() {
+    for (const button of tvGroups.querySelectorAll('[data-group]')) {
+      button.setAttribute('aria-current',String(button.dataset.group === path));
+    }
+    for (const button of results.querySelectorAll('[data-channel]')) {
+      button.setAttribute('aria-current',String(button.dataset.channel === tvChannel));
+    }
+  }
+
+  async function loadTvGroups() {
+    const version = ++groupsVersion;
+    try {
+      const groups = [];
+      let page = 1, more;
+      do {
+        const data = await fetchJson('?' + new URLSearchParams({action:'videoVodCatalog',kind:'tv',page}));
+        if (closed || kind !== 'tv' || version !== groupsVersion) return;
+        groups.push(...data.items.filter(item => item.folder));
+        more = data.more && data.items.every(item => item.folder);
+        page++;
+      } while (more);
+      tvGroups.replaceChildren();
+      for (const group of groups) {
+        const button = videoButton(group.name,() => navigate('tv',group.path,[{path:group.path,title:group.name}]));
+        button.dataset.group = group.path;
+        tvGroups.append(button);
+      }
+      if (!groups.length) tvGroups.textContent = 'Todos os canais';
+      markTvSelection();
+      if (!path && !search.value && groups.length) {
+        const group = groups[0];
+        navigate('tv',group.path,[{path:group.path,title:group.name}]);
+      }
+    } catch (error) {
+      if (version === groupsVersion) tvGroups.textContent = error.message;
+    }
+  }
+
+  function displayGuide({current, next: upcoming} = {}, empty = 'Sem programação disponível') {
+    const format = program => {
+      if (!program) return '';
+      const start = tvClock.format(Number(program.starts) * 1000);
+      const end = program.ends ? tvClock.format(Number(program.ends) * 1000) : '';
+      return [end ? start + '–' + end : start, program.category].filter(Boolean).join(' · ');
+    };
+    find('[data-tv-now]').textContent = current?.title || empty;
+    find('[data-tv-now-meta]').textContent = format(current);
+    find('[data-tv-next]').textContent = upcoming?.title || '—';
+    find('[data-tv-next-meta]').textContent = format(upcoming);
+    const description = find('[data-tv-description]');
+    description.textContent = current?.description || '';
+    description.hidden = !description.textContent;
+  }
+
+  async function refreshTvGuide() {
+    if (!tvChannel) return;
+    const version = ++guideVersion;
+    try {
+      const guide = await fetchJson('?' + new URLSearchParams({action:'videoTvSchedule',id:tvChannel}));
+      if (version === guideVersion) displayGuide(guide);
+    } catch {
+      if (version === guideVersion) displayGuide({},'Não foi possível consultar o guia');
+    }
+  }
+
+  function updateTvStats() {
+    const active = Boolean(tvChannel);
+    const video = vhsPlayer?.el()?.querySelector('video') || media;
+    const height = active ? video.videoHeight : 0;
+    const quality = height >= 2160 ? 'UHD' : height >= 1080 ? 'Full HD' : height >= 720 ? 'HD' : 'SD';
+    const seconds = active ? tvBufferAhead(video) : 0;
+    const tracks = active ? vhsPlayer?.audioTracks() || hlsPlayer?.audioTracks || video.audioTracks : null;
+    const labels = tracks ? Array.from(tracks).filter(Boolean).map(track => [track.lang || track.language, track.label || track.name].filter(Boolean).join(' · ')).filter(Boolean) : [];
+    const codec = active ? hlsPlayer?.levels?.[hlsPlayer.currentLevel]?.audioCodec || tsPlayer?.mediaInfo?.audioCodec : '';
+    find('[data-tv-format]').textContent = active ? tvFormat || 'Aguardando dados' : '—';
+    find('[data-tv-quality]').textContent = height ? `${quality} · ${video.videoWidth} × ${height}` : '—';
+    find('[data-tv-audio]').textContent = [...new Set(labels),codec].filter(Boolean).join(' / ') || '—';
+    find('[data-tv-buffer]').textContent = active ? seconds.toFixed(1).replace('.',',') + ' s disponíveis' : '—';
+    tvWorkspace.querySelector('meter').value = seconds;
+  }
 
   function tvErrorCode(value) {
     const code = Number(value);
@@ -495,6 +663,8 @@ function openVideoLibrary() {
     }
     tvRoute.hidden = false;
     tvRoute.textContent = source.direct ? 'Conexão direta com a origem' : 'Conexão pela retransmissão do PHPFileMan';
+    tvFormat = [source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls' ? 'HLS' : 'Vídeo', source.direct ? 'Direto' : 'Retransmissão'].join(' · ');
+    updateTvStats();
     const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls'
       ? (preferVideoJs ? 'HLS via Video.js' : 'HLS via hls.js') : 'vídeo';
     playerMessage.textContent = 'Aguardando transmissão (' + label + ')…';
@@ -597,9 +767,25 @@ function openVideoLibrary() {
     prev.disabled = index === 0;
     next.disabled = index >= queue.length - 1;
     random.hidden = kind !== 'clips';
+    if (target === 'tv') {
+      if (tvChannel !== item.path) {
+        tvChannel = item.path;
+        displayGuide({},'Consultando programação…');
+        refreshTvGuide();
+      }
+      tvFormat = '';
+      markTvSelection();
+      updateTvStats();
+      clearInterval(tvTimer);
+      clearInterval(guideTimer);
+      tvTimer = setInterval(updateTvStats,1000);
+      guideTimer = setInterval(refreshTvGuide,60000);
+      find('[data-tv-placeholder]').hidden = true;
+    }
     if (!dialog.open) {
       lastFocus = document.activeElement;
-      dialog.showModal();
+      if (target === 'tv') dialog.show();
+      else dialog.showModal();
     }
     try {
       if (!videoKinds[target].remote) {
@@ -654,8 +840,20 @@ function openVideoLibrary() {
     playbackRequest++;
     clearVideoSource();
     if (dialog.open) dialog.close();
+    if (tvChannel) {
+      tvChannel = '';
+      tvFormat = '';
+      guideVersion++;
+      clearInterval(tvTimer);
+      clearInterval(guideTimer);
+      find('[data-tv-placeholder]').hidden = false;
+      displayGuide({},'Selecione um canal');
+      markTvSelection();
+      updateTvStats();
+    }
   }
   find('[data-close-player]').onclick = stopVideo;
+  dialog.oncancel = event => { if (kind === 'tv') { event.preventDefault(); stopVideo(); } };
   dialog.onclose = () => {
     if (!dialog.open) { playbackRequest++; clearVideoSource(); }
     if (lastFocus?.isConnected) lastFocus.focus();
@@ -718,6 +916,10 @@ function openVideoLibrary() {
         }
       });
       open.classList.add('video-card-open');
+      if (kind === 'tv' && !item.folder) {
+        open.dataset.channel = item.path;
+        open.setAttribute('aria-current',String(item.path === tvChannel));
+      }
       open.append(videoArtwork(kind,item),title,hint);
       card.append(open);
       if (item.details?.plot) {
@@ -738,8 +940,11 @@ function openVideoLibrary() {
   async function navigate(target, directory = '', route = [], keepSearch = false, requestedPage = 1) {
     clearTimeout(searchTimer);
     const version = ++request;
+    const enteringTv = target === 'tv' && tvWorkspace.hidden;
+    tvLayout(target === 'tv');
     kind = target;
     path = directory;
+    if (target === 'tv') markTvSelection();
     breadcrumbs = route;
     page = requestedPage;
     const pages = find('[data-pages]');
@@ -748,6 +953,7 @@ function openVideoLibrary() {
     browser.hidden = false;
     browser.dataset.videoKind = kind;
     if (!keepSearch) search.value = '';
+    if (target === 'tv' && (enteringTv || (!directory && !search.value))) loadTvGroups();
     find('[data-title]').textContent = route.at(-1)?.title || videoKinds[kind].name;
     find('[data-route]').replaceChildren(videoButton('Bibliotecas',loadHome),
       videoButton(videoKinds[kind].name,() => navigate(kind)),
@@ -765,7 +971,7 @@ function openVideoLibrary() {
       }
       const data = await fetchJson('?' + params);
       if (closed || version !== request) return;
-      items = data.items;
+      items = target === 'tv' ? data.items.filter(item => !item.folder) : data.items;
       status.dataset.feedback = data.partial ? 'A pasta excedeu o limite de leitura.' : !items.length ? (remote ? 'Nenhuma entrada encontrada.' : 'Nenhum vídeo ou subpasta encontrado. Exemplo: ' + videoKinds[target].placeholder) : '';
       renderItems();
       if (remote && (requestedPage > 1 || data.more)) {
@@ -784,6 +990,7 @@ function openVideoLibrary() {
   async function loadHome() {
     clearTimeout(searchTimer);
     const version = ++request;
+    tvLayout(false);
     kind = '';
     browser.hidden = true;
     home.hidden = false;
@@ -818,6 +1025,7 @@ function openVideoLibrary() {
   find('[data-refresh]').onclick = () => navigate(kind,path,breadcrumbs,true,page);
   const state = registerFileWindow(key,{name:'Central de Vídeos'},panel);
   state.reload = loadHome;
+  state.refreshGuide = refreshTvGuide;
   state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
   state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true,page); else loadHome(); };
   state.onClose = () => { closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };

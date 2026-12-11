@@ -34,3 +34,4 @@
 /config/video-library.local.php
 /config/*.anidb.lock
 /config/*.vod-import.lock
+/config/*.tv-guide.lock

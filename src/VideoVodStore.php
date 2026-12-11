@@ -18,6 +18,9 @@ final class VideoVodStore
         $db->exec('CREATE TABLE IF NOT EXISTS video_feed_artwork (
             id CHAR(64) PRIMARY KEY, url TEXT NOT NULL
         )');
+        $db->exec('CREATE TABLE IF NOT EXISTS video_feed_tvg (
+            id CHAR(64) PRIMARY KEY, tvg_id VARCHAR(200) NOT NULL
+        )');
         // Keep the index portable between SQLite and MySQL.
         if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $db->exec('CREATE INDEX IF NOT EXISTS video_feed_parent ON video_feed_items(parent_id,title)');
@@ -42,15 +45,17 @@ final class VideoVodStore
     {
         $rows = [];
         $art = [];
+        $tvg = [];
         $folders = [];
         $this->db->beginTransaction();
         try {
             $this->db->exec('DELETE FROM video_feed_items');
             $this->db->exec('DELETE FROM video_feed_artwork');
+            $this->db->exec('DELETE FROM video_feed_tvg');
             $this->db->exec('DELETE FROM video_feed_info WHERE id=1');
             $ignored = VideoVod::scan($stream, $source, function (
-                string $section, string $kind, string $id, string $title, string $url, bool $hls, string $show, string $season, string $group, string $logo
-            ) use (&$rows,&$folders,&$art): void {
+                string $section, string $kind, string $id, string $title, string $url, bool $hls, string $show, string $season, string $group, string $logo, string $tvgId
+            ) use (&$rows,&$folders,&$art,&$tvg): void {
                 $parent = '';
                 $addFolder = static function (string $parent, string $path, string $title) use (&$rows,&$folders,$section): void {
                     $key = self::key($section,$path);
@@ -86,11 +91,14 @@ final class VideoVodStore
                         }
                     }
                 }
+                if ($section === 'tv' && $tvgId !== '') $tvg[] = [$id,$tvgId];
+                if (count($tvg) >= 125) $this->writeTvg($tvg);
                 if (count($rows) >= 125) $this->write($rows);
                 if (count($art) >= 125) $this->writeArt($art);
             });
             if ($rows) $this->write($rows);
             if ($art) $this->writeArt($art);
+            if ($tvg) $this->writeTvg($tvg);
             $counts = $this->db->query('SELECT section,COUNT(*) FROM video_feed_items WHERE url IS NOT NULL GROUP BY section')->fetchAll(PDO::FETCH_KEY_PAIR);
             $info = ['source'=>$source,'updated'=>time(),'ignored'=>$ignored,'vod_count'=>(int)($counts['vod'] ?? 0),'tv_count'=>(int)($counts['tv'] ?? 0)];
             $save = $this->db->prepare('INSERT INTO video_feed_info (id,source,updated,ignored,vod_count,tv_count) VALUES (1,?,?,?,?,?)');
@@ -121,6 +129,24 @@ final class VideoVodStore
             implode(',',array_fill(0,count($rows),'(?,?)')));
         $stmt->execute($values);
         $rows = [];
+    }
+
+    private function writeTvg(array &$rows): void
+    {
+        $values = [];
+        foreach ($rows as $row) array_push($values,...$row);
+        $stmt = $this->db->prepare('REPLACE INTO video_feed_tvg (id,tvg_id) VALUES ' .
+            implode(',',array_fill(0,count($rows),'(?,?)')));
+        $stmt->execute($values);
+        $rows = [];
+    }
+
+    public function tvChannel(string $id): ?array
+    {
+        $stmt = $this->db->prepare("SELECT item.title,tvg.tvg_id FROM video_feed_items item
+            LEFT JOIN video_feed_tvg tvg ON tvg.id=item.id WHERE item.id=? AND item.section='tv' AND item.url IS NOT NULL");
+        $stmt->execute([$id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     public function artwork(string $section,string $path): ?string

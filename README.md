@@ -996,6 +996,17 @@ de 512 KiB. A lista online pode ser atualizada pelo mesmo painel. O catálogo
 é indexado em lotes no banco e exibido em páginas de 100 entradas. Uma
 importação válida substitui os catálogos anteriores de VOD e TV.
 
+Em **Painel de Controle → Configuração de aplicativos → Guia de TV (EPG)**,
+envie um arquivo XMLTV. A importação usa as extensões PHP XMLReader e SimpleXML.
+O guia exibe o programa atual, a descrição e o próximo horário. O horário aparece
+no fuso do navegador. A associação usa `tvg-id` e, quando necessário, o nome do
+canal, desde que corresponda a um único canal do guia. Reimporte uma lista M3U
+já cadastrada para registrar seus identificadores `tvg-id`.
+
+Abaixo do player, o painel mostra o formato em uso, a resolução detectada, os
+segundos disponíveis no buffer e as informações de áudio fornecidas pelo player.
+A barra de buffer usa 20 segundos como referência visual.
+
 Para contas comuns, permita **VOD da Central de Vídeos** e/ou **TV da Central
 de Vídeos** no usuário ou em um grupo, junto do acesso à Central de Vídeos. O VOD exibe entradas
 identificadas como filmes ou séries pelos grupos, pelo tipo, pelo título de
@@ -1005,7 +1016,7 @@ identificadas, de rádio e sem URL HTTP/HTTPS válida são ignoradas. Um manifes
 de um único vídeo não é um catálogo de importação. Reimporte a lista que
 já estava configurada para incluir os canais anteriormente ignorados.
 Após atualizar esta versão, reimporte a lista para criar as categorias
-a partir de `group-title`. A TV lista as categorias primeiro. O VOD exibe
+a partir de `group-title`. Na TV, os grupos ficam no menu lateral e os canais do grupo selecionado aparecem ao lado do player. O VOD exibe
 Filmes e Séries, seguidos pelas categorias de cada seção. Itens sem grupo
 ficam em **Sem categoria**. O app usa o atributo `tvg-logo` como capa VOD
 ou logo de TV quando a lista inclui a imagem. Na falta dela, exibe a arte

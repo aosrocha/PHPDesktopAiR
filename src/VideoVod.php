@@ -148,7 +148,7 @@ final class VideoVod
             $logo = trim($attrs['tvg-logo'] ?? '');
             if (str_starts_with($logo,'//')) $logo = 'https:' . $logo;
             if ($logo !== '' && self::url($logo,true) === null) $logo = '';
-            $consume($section,$kind,$id,self::short($title),$line,(bool)$hls,self::short($name),$season,$group,$logo);
+            $consume($section,$kind,$id,self::short($title),$line,(bool)$hls,self::short($name),$season,$group,$logo,self::short(trim($attrs['tvg-id'] ?? '')));
         }
         if (!feof($stream)) throw new FileManagerException('Não foi possível concluir a leitura da lista.',500);
         if (!$accepted) throw new FileManagerException('Nenhum filme, série ou canal de TV foi identificado na lista.',400);

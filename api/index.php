@@ -43,6 +43,7 @@ require_once dirname(__DIR__) . '/src/VideoVod.php';
 require_once dirname(__DIR__) . '/src/VideoVodStore.php';
 require_once dirname(__DIR__) . '/src/VideoVodUpload.php';
 require_once dirname(__DIR__) . '/src/VideoTvRelay.php';
+require_once dirname(__DIR__) . '/src/VideoTvGuide.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
 require_once dirname(__DIR__) . '/src/MusicCatalog.php';
 require_once dirname(__DIR__) . '/src/KaraokeYoutube.php';
@@ -298,6 +299,49 @@ try {
             }
             $offset = VideoVodUpload::chunk($userId,$_POST,$_FILES['file'] ?? []);
             echo json_encode(['ok'=>true,'offset'=>$offset],JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'videoTvGuideImport': {
+            $data = adminJson();
+            $lock = fopen($DB . '.tv-guide.lock','c');
+            if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+                if (is_resource($lock)) fclose($lock);
+                throw new FileManagerException('Já existe uma importação de guia em andamento.',409);
+            }
+            $file = null;
+            try {
+                @set_time_limit(240);
+                $file = VideoVodUpload::finish($userId,$data['upload'] ?? null);
+                session_write_close();
+                $result = (new VideoTvGuide(Database::connect($DB)))->import($file);
+                echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
+            } finally {
+                if ($file !== null) @unlink($file);
+                fclose($lock);
+            }
+            break;
+        }
+
+        case 'videoTvSchedule': {
+            if (!$desktopAccess->canUseVideoSource($userId,Auth::isAdmin(),'tv')) {
+                throw new FileManagerException('A programação não foi liberada para sua conta.',403);
+            }
+            $id = $_GET['id'] ?? '';
+            if (!is_string($id) || !preg_match('/^[a-f0-9]{64}$/D',$id)) {
+                throw new FileManagerException('Canal inválido.',400);
+            }
+            session_write_close();
+            $db = Database::connect($DB);
+            $channel = (new VideoVodStore($db))->tvChannel($id);
+            if ($channel === null) {
+                foreach ($desktopAccess->videoVod()['channels'] as $legacy) {
+                    if ($legacy['id'] === $id) { $channel = ['title'=>$legacy['name']]; break; }
+                }
+            }
+            if ($channel === null) throw new FileManagerException('Canal indisponível.',404);
+            $result = (new VideoTvGuide($db))->schedule($channel['tvg_id'] ?? '',$channel['title'],time());
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
             break;
         }
 
