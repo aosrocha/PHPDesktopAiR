@@ -186,7 +186,7 @@ async function openDesktopAppearance() {
       '<input type="file" id="desktopWallpaper" accept="image/png,image/jpeg,image/webp">' +
       '<label for="desktopDensity">Tamanho dos atalhos</label><select id="desktopDensity">' +
       '<option value="comfortable">Confortável</option><option value="compact">Compacto</option></select>' +
-      '<label><input type="checkbox" id="desktopShowCreate"> Mostrar atalhos de criação</label>',
+      '<label><input type="checkbox" id="desktopShowCreate"> Mostrar atalhos do Office</label>',
       async () => {
         const submit = $('#modalOk');
         submit.disabled = true;
