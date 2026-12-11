@@ -14,7 +14,7 @@ if (isset($_GET['isolated'])) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Emulador</title>
 <link rel="stylesheet" href="games.css?v=1">
-<script defer src="player.js?v=runtime-paths"></script>
+<script defer src="player.js?v=autostart"></script>
 </head>
 <body class="games-player">
 <div id="game"></div>

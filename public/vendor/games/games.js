@@ -77,7 +77,8 @@ function openGames() {
     stage.replaceChildren();
     session.hidden = true;
     library.hidden = false;
-    [...games.children].find(button => button.dataset.file === lastGame)?.focus();
+    ([...games.children].find(button => button.dataset.file === lastGame) ||
+      consoles.querySelector('[aria-pressed=true]') || find('[data-refresh]')).focus();
   }
 
   function launch(system, game) {
@@ -86,6 +87,11 @@ function openGames() {
     const player = document.createElement('iframe');
     player.title = 'Emulador de ' + system.label;
     player.allowFullscreen = true;
+    player.allow = 'autoplay';
+    player.onload = () => {
+      if (activeFileWindow !== win) player.contentWindow.postMessage('pfm-games-pause', location.origin);
+      else if (panel.contains(document.activeElement)) player.focus();
+    };
     const color = getComputedStyle(panel).getPropertyValue('--theme-accent').trim();
     const core = game.core || system.core;
     const params = new URLSearchParams({folder:system.folder, core, file:game.file, title:game.title, id:game.id, color});
@@ -116,26 +122,38 @@ function openGames() {
     if (game.hasCover) artwork.src = API + '?' + new URLSearchParams({action:'gamesCover', folder:system.folder, file:game.file});
   }
 
-  function render() {
-    const system = systems.find(entry => entry.folder === selected);
-    find('#games-heading').textContent = system?.label || 'Biblioteca';
+  function selectConsole(entry, button) {
+    if (entry.folder !== selected) {
+      selected = entry.folder;
+      search.value = '';
+      for (const consoleButton of consoles.children) {
+        consoleButton.setAttribute('aria-pressed', String(consoleButton === button));
+      }
+      renderGames();
+    }
+    button.focus();
+    button.scrollIntoView({block:'nearest', inline:'nearest'});
+  }
+
+  function renderConsoles() {
+    const restoreFocus = consoles.contains(document.activeElement);
     consoles.replaceChildren(...systems.map(entry => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.setAttribute('aria-pressed', String(entry === system));
+      button.setAttribute('aria-pressed', String(entry.folder === selected));
       button.textContent = entry.label;
       const tally = document.createElement('span');
       tally.textContent = entry.games.length;
       button.append(tally);
-      button.onclick = () => {
-        if (selected === entry.folder) return;
-        selected = entry.folder;
-        search.value = '';
-        render();
-        consoles.querySelector('[aria-pressed=true]')?.focus();
-      };
+      button.onclick = () => selectConsole(entry, button);
       return button;
     }));
+    if (restoreFocus) consoles.querySelector('[aria-pressed=true]')?.focus();
+  }
+
+  function renderGames() {
+    const system = systems.find(entry => entry.folder === selected);
+    find('#games-heading').textContent = system?.label || 'Biblioteca';
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
     const matches = system?.games.filter(game => game.title.toLocaleLowerCase('pt-BR').includes(query)) || [];
     search.disabled = !system;
@@ -166,7 +184,8 @@ function openGames() {
       if (request !== current) return;
       systems = result.systems;
       if (!systems.some(entry => entry.folder === selected)) selected = systems[0]?.folder || '';
-      render();
+      renderConsoles();
+      renderGames();
     } catch (error) {
       if (request === current) status.textContent = error.message;
     } finally {
@@ -174,38 +193,54 @@ function openGames() {
     }
   }
 
+  function goBack() {
+    if (document.fullscreenElement && panel.contains(document.fullscreenElement)) {
+      document.exitFullscreen().catch(() => {});
+    } else if (!session.hidden) {
+      endGame();
+    } else {
+      hideFileWindow(win);
+      focusDesktopLauncher();
+    }
+  }
+
+  library.addEventListener('pointerdown', event => {
+    if (!event.target.closest('button,input')) {
+      event.preventDefault();
+      consoles.querySelector('[aria-pressed=true]')?.focus();
+    }
+  });
+
   panel.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === 'Escape' && !session.hidden && !document.fullscreenElement) {
+    const editing = event.target === search;
+    if (['Escape','BrowserBack','GoBack','Back','NavigateBackward'].includes(event.key) ||
+        (!editing && event.key === 'Backspace')) {
       event.preventDefault();
-      endGame();
+      if (!event.repeat) goBack();
       return;
     }
-    const inConsoles = consoles.contains(event.target);
-    const inGames = games.contains(event.target);
-    if (!inConsoles && !inGames) return;
-    let target;
-    if (inConsoles && ['ArrowLeft','ArrowRight'].includes(event.key)) {
-      const siblings = [...consoles.children];
-      target = siblings[siblings.indexOf(event.target) + (event.key === 'ArrowLeft' ? -1 : 1)];
-      target?.click();
-      if (target) event.preventDefault();
+    if (editing || library.hidden || !['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const current = consoles.querySelector('[aria-pressed=true]');
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const next = event.key === 'ArrowLeft' ? current?.previousElementSibling : current?.nextElementSibling;
+      if (next) next.click();
+      else current?.focus();
       return;
     }
-    if (inConsoles && event.key === 'ArrowDown') target = games.firstElementChild;
-    if (inGames && event.key === 'ArrowUp') {
-      target = event.target.previousElementSibling || consoles.querySelector('[aria-pressed=true]');
-    }
-    if (inGames && event.key === 'ArrowDown') target = event.target.nextElementSibling;
-    if (inGames && event.key === 'ArrowRight') target = details.querySelector('[data-play]');
-    if (inGames && event.key === 'ArrowLeft') target = consoles.querySelector('[aria-pressed=true]');
-    if (target) { event.preventDefault(); target.focus(); }
+    const gameFocused = games.contains(event.target);
+    const next = event.key === 'ArrowUp'
+      ? (gameFocused ? event.target.previousElementSibling : null) || current
+      : (gameFocused ? event.target.nextElementSibling : games.firstElementChild);
+    next?.focus();
   });
 
   window.addEventListener('message', playerMessage);
   function playerMessage(event) {
     if (event.origin !== location.origin || event.source !== stage.querySelector('iframe')?.contentWindow) return;
     if (event.data === 'pfm-games-exit') endGame();
+    if (event.data === 'pfm-games-back' && activeFileWindow === win) goBack();
     if (event.data === 'pfm-games-home' && activeFileWindow === win) {
       if (document.fullscreenElement && panel.contains(document.fullscreenElement)) {
         document.exitFullscreen().catch(() => {});
@@ -217,9 +252,13 @@ function openGames() {
 
   find('[data-back]').onclick = endGame;
   find('[data-refresh]').onclick = reload;
-  search.oninput = render;
+  search.oninput = renderGames;
   win.onHide = () => stage.querySelector('iframe')?.contentWindow.postMessage('pfm-games-pause', location.origin);
-  win.onShow = () => (session.hidden ? consoles.querySelector('[aria-pressed=true]') || search : find('[data-back]')).focus();
+  win.onShow = () => {
+    const player = stage.querySelector('iframe');
+    player?.contentWindow.postMessage('pfm-games-resume', location.origin);
+    (player || consoles.querySelector('[aria-pressed=true]') || find('[data-refresh]')).focus();
+  };
   win.onClose = () => {
     request++;
     stage.replaceChildren();

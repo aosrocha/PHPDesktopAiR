@@ -41,18 +41,28 @@ close.hidden = parent !== window;
 close.onclick = () => notify('pfm-games-exit');
 
 window.addEventListener('keydown', event => {
-  if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-  if (['Home','BrowserHome','GoHome','Start'].includes(event.key)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    notify('pfm-games-home');
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const home = ['Home','BrowserHome','GoHome','Start'].includes(event.key);
+  const editing = event.target instanceof Element && event.target.closest('input,textarea,[contenteditable=true]');
+  const back = ['Escape','BrowserBack','GoBack','Back','NavigateBackward'].includes(event.key) ||
+    (!editing && event.key === 'Backspace');
+  if (!home && !back) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return;
+  if (back && document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+    return;
   }
+  notify(home ? 'pfm-games-home' : 'pfm-games-back');
 }, true);
 
+let desktopPaused = false;
 window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== parent || event.data !== 'pfm-games-pause') return;
-  const emulator = window.EJS_emulator;
-  if (emulator?.started && typeof emulator.pause === 'function') emulator.pause();
+  if (event.origin !== location.origin || event.source !== parent ||
+      !['pfm-games-pause','pfm-games-resume'].includes(event.data)) return;
+  desktopPaused = event.data === 'pfm-games-pause';
+  if (desktopPaused && window.EJS_emulator?.started) window.EJS_emulator.pause?.();
 });
 
 async function loadGameFile(action, name) {
@@ -93,9 +103,10 @@ async function setup() {
     EJS_pathtodata:runtime.href,
     EJS_CacheLimit:0,
     EJS_color:/^#[a-f\d]{6}$/i.test(color) ? color : '#2563eb',
-    EJS_startButtonName:'Iniciar jogo',
+    EJS_startOnLoaded:true,
     EJS_askBeforeExit:false,
     EJS_ready:() => { status.hidden = true; },
+    EJS_onGameStart:() => { if (desktopPaused) window.EJS_emulator?.pause?.(); },
     EJS_onExit:() => notify('pfm-games-exit'),
   });
   const script = document.createElement('script');
