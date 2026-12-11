@@ -216,6 +216,20 @@ final class MusicCatalog
         }
     }
 
+    private static function capitalizeWords(string $value): string
+    {
+        return preg_replace_callback('/(\p{L})([\p{L}\p{M}]*)/u',static function (array $word): string {
+            if (function_exists('mb_strtoupper') && function_exists('mb_strtolower')) {
+                return mb_strtoupper($word[1],'UTF-8').mb_strtolower($word[2],'UTF-8');
+            }
+            // Latin-1 includes the accented letters used in Portuguese.
+            $lower=preg_split('//u','àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ',-1,PREG_SPLIT_NO_EMPTY);
+            $upper=preg_split('//u','ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŸ',-1,PREG_SPLIT_NO_EMPTY);
+            return strtr(strtoupper($word[1]),array_combine($lower,$upper)).
+                strtr(strtolower($word[2]),array_combine($upper,$lower));
+        },$value) ?? $value;
+    }
+
     public static function fields(array $input): array
     {
         $result = [];
@@ -225,6 +239,7 @@ final class MusicCatalog
                 throw new FileManagerException('Informe dados válidos para a música.',400);
             }
             $value = trim($value);
+            if ($key==='artist' || $key==='title') $value=self::capitalizeWords($value);
             if (strlen($value)>$limit || preg_match('/[\x00-\x1f\x7f]/',$value)) {
                 throw new FileManagerException('Os dados da música são longos ou contêm caracteres inválidos.',400);
             }

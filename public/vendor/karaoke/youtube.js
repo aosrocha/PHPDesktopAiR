@@ -170,13 +170,16 @@ function openKaraokeYoutubeImport(onImported) {
         const source=box.querySelector('[data-source]');
         source.href='https://www.youtube.com/watch?v='+encodeURIComponent(entry.id);
         source.textContent=entry.label || 'Abrir no YouTube';
-        row.title.value=(entry.label || '').slice(0,180);
+        row.title.value=karaokeCapitalizeWords(entry.label || '').slice(0,180);
         const update=()=>{
           const query=[row.artist.value.trim(),row.title.value.trim()].filter(Boolean).join(' ');
           box.querySelector('[data-discogs]').href='https://www.discogs.com/search/?'+new URLSearchParams({q:query,type:'release'});
           box.querySelector('[data-immub]').href='https://www.google.com/search?'+new URLSearchParams({q:'site:immub.org '+query});
         };
         row.artist.oninput=row.title.oninput=update;
+        for (const field of [row.artist,row.title]) {
+          field.onchange=()=>{ field.value=karaokeCapitalizeWords(field.value); update(); };
+        }
         update();
         rows.push(row);
         results.append(box);

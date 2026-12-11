@@ -97,9 +97,10 @@
   height:max(.75rem,env(safe-area-inset-bottom)); border:0; padding:0; background:transparent; cursor:pointer;
 }
 .karaoke-controls-line::after {
-  content:''; position:absolute; inset:auto 0 0; height:3px; background:#f1f5f9a6;
+  content:''; position:absolute; inset:auto 0 0; height:3px;
+  background:linear-gradient(to right,#d4eee7c9 var(--karaoke-progress,0%),#f1f5f94d var(--karaoke-progress,0%));
 }
-.karaoke-controls-line:focus-visible::after { height:5px; background:#fff; }
+.karaoke-controls-line:focus-visible::after { height:5px; }
 .karaoke-youtube-entry { margin:.65rem 0; padding:.65rem; border:1px solid var(--border); border-radius:.5rem; }
 .karaoke-embedded .karaoke-stage { display:grid; grid-template-rows:auto minmax(0,1fr); justify-items:stretch; align-items:stretch; background:#000; }
 .karaoke-embedded .karaoke-stage::before,.karaoke-embedded .karaoke-lyrics { display:none; }

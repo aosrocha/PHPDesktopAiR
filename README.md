@@ -744,7 +744,8 @@ Abra **Karaokê** na área de trabalho, selecione a música e clique em
 destaca a letra sincronizada. As imagens JPG, PNG, WebP, GIF e AVIF
 alternam a cada 10 segundos. MP4 usa a imagem, a letra e o áudio
 embutidos no vídeo. O botão **Tela cheia** do player amplia o palco
-com controles translúcidos no rodapé. Eles recolhem para uma linha após
+com controles translúcidos no rodapé. Eles recolhem para uma linha que
+mostra o progresso da faixa após
 o tempo configurado nas **Opções do Karaokê**. Mova o mouse ou use um
 atalho para mostrar a barra novamente. Um tempo de 0 mantém a barra visível.
 
@@ -798,7 +799,9 @@ PHP karaoke com microfone e páginas de catálogo numeradas.
 ### Importação e catálogo musical
 
 Abra **Painel de Controle → Configuração de aplicativos → Opções do Karaokê → Gerenciamento de músicas → Importar arquivo**, selecione um arquivo compatível e
-informe artista ou banda e nome da música. Álbum, ano e gênero são opcionais.
+informe artista ou banda e nome da música. O cadastro capitaliza cada
+palavra do artista e do título nas novas importações. Álbum, ano e gênero
+são opcionais.
 A pasta de músicas configurada precisa ter permissão RW para o importador,
 e a aplicação precisa estar usando MySQL. O upload respeita as extensões da
 classificação, a cota e os limites do PHP.

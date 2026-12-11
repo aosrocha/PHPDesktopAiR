@@ -241,6 +241,11 @@ async function renderKaraokeMusicAdmin(host) {
   await refresh();
 }
 
+function karaokeCapitalizeWords(value) {
+  return value.replace(/(\p{L})([\p{L}\p{M}]*)/gu,(_,first,rest)=>
+    first.toLocaleUpperCase('pt-BR')+rest.toLocaleLowerCase('pt-BR'));
+}
+
 function openKaraokeImport(onImported) {
   openModal('Importar música',`
     <form class="karaoke-import">
@@ -284,6 +289,9 @@ function openKaraokeImport(onImported) {
     form.querySelector('[data-immub]').href=query?'https://www.google.com/search?'+new URLSearchParams({q:'site:immub.org '+query}):'https://immub.org/';
   };
   form.elements.artist.oninput=form.elements.title.oninput=update;
+  for (const field of [form.elements.artist,form.elements.title]) {
+    field.onchange=()=>{ field.value=karaokeCapitalizeWords(field.value); update(); };
+  }
   update();
   search.onclick=async ()=>{
     const data=values();
@@ -765,12 +773,20 @@ function openKaraoke() {
       if (!closed && id===libraryRequest) libraryStatus.textContent=error.message;
     }
   }
+  function displayProgress(elapsed,duration) {
+    const end=Number.isFinite(duration) && duration>0?duration:0;
+    const current=Number.isFinite(elapsed)?Math.max(0,Math.min(elapsed,end)):0;
+    slider.max=end;
+    slider.value=current;
+    slider.setAttribute('aria-valuetext',format(current));
+    time.textContent=format(current)+' / '+format(end);
+    controlsLine.style.setProperty('--karaoke-progress',(end?100*current/end:0).toFixed(2)+'%');
+  }
+
   function renderPosition() {
     const elapsed=Math.min(clock(),song?.duration || 0);
     if (videoMode() || youtubeMode()) return;
-    slider.value=elapsed;
-    slider.setAttribute('aria-valuetext',format(elapsed));
-    time.textContent=format(elapsed)+' / '+format(song?.duration || 0);
+    displayProgress(elapsed,song?.duration || 0);
     const index=karaokeIndexAt(lines,elapsed);
     if (index!==shownLine) {
       const spans=(lines[index]?.words || []).map(word=>{
@@ -927,6 +943,7 @@ function openKaraoke() {
     video.removeAttribute('src');
     video.load();
     position=0; song=null; lines=[]; shownLine=-2;
+    displayProgress(0,0);
     slider.disabled=play.disabled=stop.disabled=true;
     title.textContent=trackLabel(name);
     pitch.disabled=Boolean(entry?.videoId) || /\.mp4$/i.test(name);
@@ -940,8 +957,6 @@ function openKaraoke() {
       player.classList.add('karaoke-video');
       photo.hidden=true;
       slide=-2;
-      slider.value=0;
-      time.textContent='0:00 / 0:00';
       notesStatus.textContent='Carregando vídeo…';
       video.volume=Number(volume.value);
       video.src=endpoint('songs',name);
@@ -990,9 +1005,7 @@ function openKaraoke() {
     if (!youtubePlayer?.getDuration) return;
     const duration=youtubePlayer.getDuration(), elapsed=youtubePlayer.getCurrentTime();
     if (!Number.isFinite(duration) || !Number.isFinite(elapsed) || duration<=0) return;
-    slider.max=duration;
-    slider.value=elapsed;
-    time.textContent=format(elapsed)+' / '+format(duration);
+    displayProgress(elapsed,duration);
   }
   async function openYoutubePlayer(id,request) {
     autoVideo=false;
@@ -1003,8 +1016,6 @@ function openKaraoke() {
     youtubeLink.hidden=false;
     player.classList.add('karaoke-embedded');
     notesStatus.textContent='Carregando vídeo do YouTube…';
-    slider.value=0;
-    time.textContent='0:00 / 0:00';
     const current=()=>!closed && !request.signal.aborted && trackRequest===request && youtubeMode();
     try {
       const YT=await loadKaraokeYoutubeAPI();
@@ -1049,10 +1060,7 @@ function openKaraoke() {
   find('[data-reload]').onclick=library;
   function updateVideoPosition() {
     if (!videoMode() || !Number.isFinite(video.duration)) return;
-    slider.max=video.duration;
-    slider.value=video.currentTime;
-    slider.setAttribute('aria-valuetext',format(video.currentTime));
-    time.textContent=format(video.currentTime)+' / '+format(video.duration);
+    displayProgress(video.currentTime,video.duration);
   }
   video.onloadedmetadata=()=>{
     if (!videoMode()) return;
