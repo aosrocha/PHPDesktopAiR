@@ -7,6 +7,7 @@ final class DesktopSettings
 {
     public const APPS = [
         'files' => 'Gerenciador de Arquivos',
+        'monitor' => 'Monitor do Sistema',
         'mail' => 'E-mail',
         'calendar' => 'Calendário',
         'contacts' => 'Contatos',
@@ -25,6 +26,7 @@ final class DesktopSettings
     private const ACTIONS = [
         'files' => ['locations','list','download','zip','upload','copy','move','delete','rename','mkdir','setFolderIcon',
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
+        'monitor' => ['systemMonitor'],
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],

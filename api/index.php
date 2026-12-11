@@ -907,6 +907,44 @@ try {
             break;
         }
 
+        case 'systemMonitor': {
+            needLogin();
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new FileManagerException('Método não permitido.',405);
+            $view = $_GET['view'] ?? 'overview';
+            if (!in_array($view,['overview','quotas','storage'],true)) throw new FileManagerException('Visão inválida.',400);
+            $admin = Auth::isAdmin();
+            if ($view === 'storage') needAdmin();
+            $username = Auth::username();
+            session_write_close();
+            require_once dirname(__DIR__) . '/src/SystemMonitor.php';
+            $monitor = new SystemMonitor($fm,Database::connect($DB));
+            $result = ['admin'=>$admin];
+            if ($view === 'overview') {
+                $result['metrics'] = $monitor->overview($admin);
+            } elseif ($view === 'storage') {
+                $result += $monitor->storage();
+            } else {
+                $page = 1;
+                $pages = 1;
+                if ($admin) {
+                    $query = $_GET['q'] ?? '';
+                    if (!is_string($query) || strlen($query) > 160) throw new FileManagerException('Busca inválida.',400);
+                    $page = filter_var($_GET['page'] ?? 1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                    if ($page === false) throw new FileManagerException('Página inválida.',400);
+                    $users = array_values(array_filter($auth->listUsers(true),static fn(array $user): bool =>
+                        stripos($user['username'],trim($query)) !== false));
+                    $pages = max(1,(int)ceil(count($users)/10));
+                    $page = min($page,$pages);
+                    $users = array_slice($users,($page-1)*10,10);
+                } else {
+                    $users = [['id'=>$userId,'username'=>$username,'deleted'=>false]];
+                }
+                $result += ['users'=>$monitor->userQuotas($users),'page'=>$page,'pages'=>$pages];
+            }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
         case 'desktopWallpaperPublic':
         case 'desktopWallpaperImage': {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new FileManagerException('Método não permitido.',405);

@@ -953,11 +953,11 @@ class FileManager
     }
 
     /** Estatísticas de cota. A listagem de locais não mede o conteúdo de cada pasta. */
-    public function getQuota(FileLocation $loc, bool $measure = true): array
+    public function getQuota(FileLocation $loc, bool $measure = true, bool $measureUnlimited = false): array
     {
         $limit = $loc->limitBytes();
         $used = null;
-        if ($measure && $limit !== null && is_dir($loc->path)) {
+        if ($measure && ($limit !== null || $measureUnlimited) && is_dir($loc->path)) {
             try {
                 $used = $this->dirSize($loc->path);
             } catch (RuntimeException $e) {
@@ -967,8 +967,8 @@ class FileManager
         return [
             'limitKB' => $limit === null ? null : (int)($limit / 1024),
             'usedKB' => $used === null ? null : (int)($used / 1024),
-            'freeKB' => $used === null ? null : max(0, (int)(($limit - $used) / 1024)),
-            'percent' => $used === null ? null : round(min(100, $used / $limit * 100), 1),
+            'freeKB' => $used === null || $limit === null ? null : max(0, (int)(($limit - $used) / 1024)),
+            'percent' => $used === null || $limit === null ? null : round(min(100, $used / $limit * 100), 1),
         ];
     }
 

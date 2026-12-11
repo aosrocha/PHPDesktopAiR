@@ -1181,3 +1181,20 @@ slideshow no login e no desktop separadamente. Deixe a subpasta em branco para
 usar a pasta principal. Nomes de pastas aceitam letras sem acento, números,
 hífen e sublinhado. Use apenas imagens que possam ser exibidas antes do login.
 A imagem pessoal do desktop tem prioridade sobre o slideshow compartilhado.
+
+
+### Monitor do Sistema
+
+Abra **Sistemas → Monitor do Sistema**. A aba **Servidor** exibe o estado da
+consulta, CPU, memória e carga quando disponíveis. A atualização ocorre a cada
+15 segundos enquanto a janela está visível. A aba **Minhas cotas** mede a
+pasta pessoal e os locais próprios com limite de armazenamento.
+
+Administradores podem pesquisar e paginar **Cotas por usuário** e consultar
+**Discos e mapeamentos**. Os valores de disco mostram a capacidade do volume
+que contém o caminho, e mapeamentos do mesmo volume podem mostrar os mesmos
+valores. Cotas são medidas ao abrir a aba ou solicitar atualização. Capacidades
+de serviços remotos que o sistema de arquivos não pode consultar aparecem
+como indisponíveis. O Windows usa a extensão COM do PHP e WMI, quando
+disponíveis, para CPU, memória e inventário de unidades. Sem COM/WMI, ainda
+é possível consultar a unidade do sistema e os caminhos configurados.
