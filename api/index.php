@@ -346,6 +346,23 @@ try {
             break;
         }
 
+        case 'musicTrackArtwork': {
+            $root = MusicLibrary::requestedRoot($desktopAccess->musicRoots($userId), (string)($_GET['root'] ?? ''));
+            [$path, $mime] = MusicLibrary::track($fm, $userId, $root, (string)($_GET['path'] ?? ''));
+            session_write_close();
+            $art = $mime === 'audio/mpeg' && strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'mp3'
+                ? Mp3Tags::artwork($path) : null;
+            if ($art === null) {
+                http_response_code(204);
+                break;
+            }
+            header('Content-Type: ' . $art['mime']);
+            header('Content-Length: ' . strlen($art['bytes']));
+            header('X-Content-Type-Options: nosniff');
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') echo $art['bytes'];
+            break;
+        }
+
         case 'musicTrackTags':
         case 'musicSaveTrackTags': {
             $save = $action === 'musicSaveTrackTags';

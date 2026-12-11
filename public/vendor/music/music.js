@@ -54,6 +54,35 @@ function musicItemKey(item) {
   return item ? item.root + '/' + item.path : '';
 }
 
+function musicRecordHue(key) {
+  let hash = 2166136261;
+  for (let index = 0; index < key.length; index++) {
+    hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
+  }
+  return (hash >>> 0) % 360;
+}
+
+function musicTrackArtwork(track) {
+  const art = document.createElement('span');
+  art.className = 'music-track-art';
+  art.setAttribute('aria-hidden', 'true');
+  art.style.setProperty('--record-hue', musicRecordHue(musicItemKey(track)));
+  const record = document.createElement('span');
+  record.className = 'music-track-record';
+  art.append(record);
+  if (/\.mp3$/i.test(track.path)) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.onload = () => art.classList.add('has-embedded-art');
+    image.onerror = () => image.remove();
+    image.src = API + '?' + new URLSearchParams({action:'musicTrackArtwork', root:track.root, path:track.path});
+    art.append(image);
+  }
+  return art;
+}
+
 function musicPlaylistTracks(tracks, playlist) {
   if (!playlist) return [];
   return tracks.filter(track => track.root === playlist.root && (!playlist.path || track.path.startsWith(playlist.path + '/')));
@@ -569,7 +598,7 @@ function openMusic() {
         <button type="button" class="btn" data-edit-playlist hidden>Editar playlist</button>
       </div>
       <div class="music-track-table"><table class="music-tracks">
-        <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th><th scope="col">Ações</th></tr></thead>
+        <thead><tr><th scope="col" aria-label="Número da faixa">#</th><th class="music-art-heading" scope="col" aria-label="Capa"></th><th scope="col">Nome da faixa</th><th scope="col">Artista</th><th scope="col">Álbum</th><th scope="col">Ano</th><th scope="col">Ações</th></tr></thead>
         <tbody data-tracks></tbody>
       </table></div>
     </section>
@@ -893,7 +922,7 @@ function openMusic() {
     } catch (error) { if (request === lyricRequest && tool === 'lyrics' && toolsDialog.open) body.textContent = error.message; }
   }
 
-  let libraryRequest = 0, closed = false;
+  let libraryRequest = 0, closed = false, trackAnimating = false;
   let shuffle = false, repeat = 'off', naturalOrder = [];
   const repeatModes = ['off','playlist','track'];
   const repeatLabels = {off:'Repetição desativada', playlist:'Repetir playlist', track:'Repetir faixa'};
@@ -939,7 +968,9 @@ function openMusic() {
       const playing = button.dataset.path === musicItemKey(queue[current]);
       if (playing) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
-      button.closest('tr').classList.toggle('music-current-track', playing);
+      const row = button.closest('tr');
+      row.classList.toggle('music-current-track', playing);
+      row.classList.toggle('music-playing-track', playing && trackAnimating);
     }
   }
 
@@ -960,6 +991,7 @@ function openMusic() {
     const track = queue[index];
     if (!track) return;
     current = index;
+    trackAnimating = false;
     audio.src = API + '?' + new URLSearchParams({action:'musicStream', root:track.root, path:track.path});
     if (tool === 'lyrics') showLyrics();
     if (tool === 'queue') renderQueue();
@@ -1016,6 +1048,12 @@ function openMusic() {
   for (const event of ['playing','pause','ended','emptied','waiting']) {
     audio.addEventListener(event, visualizer.refresh);
   }
+  for (const event of ['playing','pause','ended','waiting','seeking','seeked','emptied','error']) {
+    audio.addEventListener(event, () => {
+      trackAnimating = event === 'playing' || (event === 'seeked' && !audio.paused && !audio.ended && audio.readyState >= 3);
+      if (!closed) markTrack();
+    });
+  }
   audio.addEventListener('ended', () => {
     const next = nextMusicTrack(queue.length, current, repeat, true);
     if (next < 0) updatePlayback();
@@ -1055,6 +1093,9 @@ function openMusic() {
     for (const [index, track] of visibleTracks.entries()) {
       const row = document.createElement('tr');
       row.insertCell().textContent = String(index + 1);
+      const art = row.insertCell();
+      art.className = 'music-art-cell';
+      art.append(musicTrackArtwork(track));
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.path = musicItemKey(track);

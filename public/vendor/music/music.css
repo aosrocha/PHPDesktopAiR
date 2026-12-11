@@ -35,7 +35,7 @@
 .music-tracks th { color:var(--muted); font-size:.82rem; white-space:nowrap; }
 .music-tracks :is(td:first-child,td:last-child) { font-variant-numeric:tabular-nums; }
 .music-tracks td { overflow-wrap:anywhere; }
-.music-tracks td:nth-child(2) { min-width:8rem; }
+.music-tracks td:nth-child(3) { min-width:8rem; }
 .music-tracks tbody tr { cursor:pointer; }
 .music-tracks tbody tr:hover { background:var(--hover); }
 .music-tracks .music-current-track { background:var(--music-tint); }
@@ -210,3 +210,35 @@
 .music-visual-only .music-now > span,.music-visual-only .music-mode[data-mode]:not([data-mode="off"]),
 .music-visual-only .music-mode[aria-pressed="true"] { color:#9dd8ff; }
 .music-visual-only .music-controls [data-playback-status] { color:#ffc2c2; }
+
+.music-tracks :is(.music-art-cell,.music-art-heading) { width:2.6rem; min-width:2.6rem; padding:0; }
+.music-art-cell { position:relative; }
+.music-track-art {
+  position:absolute; inset:.16rem .18rem; display:grid; place-items:center;
+  isolation:isolate; overflow:hidden;
+}
+.music-track-art img {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0;
+  border-radius:.18rem;
+}
+.music-track-art.has-embedded-art img { opacity:1; }
+.music-track-art.has-embedded-art .music-track-record { visibility:hidden; }
+.music-track-record {
+  display:block; aspect-ratio:1; height:100%; max-height:2.25rem; max-width:100%; border-radius:50%;
+  box-shadow:0 0 0 1px #10141daa;
+  background:
+    radial-gradient(circle, #090d15 0 5%, hsl(var(--record-hue) 69% 57%) 6% 29%, transparent 31%),
+    conic-gradient(from 25deg, #fff0 0 10%, #fff3 21%, #fff0 33% 59%, #fff2 70%, #fff0 81%),
+    repeating-radial-gradient(circle, #121824 0 2px, #313d53 2px 3px);
+}
+.music-track-record::after {
+  content:""; display:block; width:17%; height:2px; border-radius:1px; margin:40% auto 0;
+  background:#fff9; transform:rotate(-20deg);
+}
+@keyframes music-record-spin { to { transform:rotate(360deg); } }
+@keyframes music-art-sheen { 0%,100% { filter:brightness(1); } 50% { filter:brightness(1.25); } }
+@media(prefers-reduced-motion:no-preference) {
+  .music-playing-track .music-track-record { animation:music-record-spin 2.8s linear infinite; }
+  .music-playing-track .has-embedded-art img { animation:music-art-sheen 2.4s ease-in-out infinite; }
+  .music-playing-track .has-embedded-art .music-track-record { animation:none; }
+}

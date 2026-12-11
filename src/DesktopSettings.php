@@ -25,7 +25,7 @@ final class DesktopSettings
         'mail' => ['mail'],
         'calculator' => ['calculatorQuote'],
         'karaoke' => ['karaokeLibrary','karaokeTrackDelete','karaokeMedia','karaokeImport','musicLookup','karaokeYoutubePreview','karaokeYoutubeImport','karaokeYoutubeDownload','karaokeYoutubeReplace','karaokeLocalReplace'],
-        'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics'],
+        'music' => ['musicLibrary','musicStream','musicCover','musicDownload','musicTrackTags','musicSaveTrackTags','musicPersonalFolder','musicPersonalFolders','musicCollection','musicLyrics','musicTrackArtwork'],
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],

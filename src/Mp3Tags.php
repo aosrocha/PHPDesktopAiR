@@ -30,6 +30,43 @@ final class Mp3Tags
         }
     }
 
+    public static function artwork(string $path): ?array
+    {
+        $stream = @fopen($path, 'rb');
+        if ($stream === false) return null;
+        try {
+            $header = fread($stream, 10);
+            if (!is_string($header) || strlen($header) !== 10 || !str_starts_with($header, 'ID3')) return null;
+            $pictures = self::readFrames($stream, $header, true);
+            return $pictures['front'] ?? $pictures['other'] ?? null;
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    private static function picture(string $data, int $version): ?array
+    {
+        if (strlen($data) < 6) return null;
+        $end = $version === 2 ? 3 : strpos($data, "\0", 1);
+        if ($end === false || !isset($data[$end + 1])) return null;
+        $type = ord($data[$end + 1]);
+        $step = in_array(ord($data[0]), [1,2], true) ? 2 : 1;
+        $start = $end + 2;
+        $length = strlen($data);
+        for ($cursor = $start; $cursor + $step < $length; $cursor += $step) {
+            if (substr($data, $cursor, $step) !== str_repeat("\0", $step)) continue;
+            $bytes = substr($data, $cursor + $step);
+            $info = @getimagesizefromstring($bytes);
+            if ($info === false || $info[0] > 4096 || $info[1] > 4096) return null;
+            $mime = match ($info[2]) {
+                IMAGETYPE_JPEG=>'image/jpeg', IMAGETYPE_PNG=>'image/png',
+                IMAGETYPE_GIF=>'image/gif', IMAGETYPE_WEBP=>'image/webp', default=>null,
+            };
+            return $mime === null ? null : compact('bytes','mime','type');
+        }
+        return null;
+    }
+
     public static function syncSize(string $bytes): int
     {
         $size = 0;
@@ -41,13 +78,13 @@ final class Mp3Tags
         return $size;
     }
 
-    private static function readFrames($stream, string $header): array
+    private static function readFrames($stream, string $header, bool $artwork = false): array
     {
         $version = ord($header[3]);
         $flags = ord($header[5]);
         $length = self::syncSize(substr($header, 6, 4));
         if ($length <= 0 || !in_array($version, [2,3,4], true) || ($version === 2 && ($flags & 0x40))) return [];
-        $body = fread($stream, min($length, 2 * 1024 * 1024));
+        $body = fread($stream, min($length, ($artwork ? 8 : 2) * 1024 * 1024));
         if ($body === false) return [];
         if ($version < 4 && ($flags & 0x80)) $body = str_replace("\xff\0", "\xff", $body);
         $end = strlen($body);
@@ -61,7 +98,7 @@ final class Mp3Tags
         $headerSize = $version === 2 ? 6 : 10;
         $idSize = $version === 2 ? 3 : 4;
         $tags = [];
-        while ($offset + $headerSize <= $end && count($tags) < 4) {
+        while ($offset + $headerSize <= $end && ($artwork ? !isset($tags['front']) : count($tags) < 4)) {
             $id = substr($body, $offset, $idSize);
             if (!preg_match('/^[A-Z0-9]+$/D', $id)) break;
             $sizeBytes = substr($body, $offset + $idSize, $idSize);
@@ -74,7 +111,8 @@ final class Mp3Tags
             $offset += $headerSize;
             if ($size < 0 || $size > $end - $offset) break;
             $compressedOrEncrypted = $version === 3 ? ($frameFlags & 0xc0) : ($frameFlags & 0x0c);
-            if ($size > 1 && $size <= 4096 && isset(self::FIELDS[$id]) && !$compressedOrEncrypted) {
+            $wanted = $artwork ? in_array($id, ['APIC','PIC'], true) : ($size <= 4096 && isset(self::FIELDS[$id]));
+            if ($size > 1 && $wanted && !$compressedOrEncrypted) {
                 $data = substr($body, $offset, $size);
                 if ($version === 3 && ($frameFlags & 0x20)) $data = substr($data, 1);
                 if ($version === 4) {
@@ -82,7 +120,15 @@ final class Mp3Tags
                     if ($frameFlags & 0x40) $data = substr($data, 1);
                     if ($frameFlags & 0x01) $data = substr($data, 4);
                 }
-                if ($data !== '') self::put($tags, self::FIELDS[$id], self::decode(substr($data, 1), ord($data[0])));
+                if ($artwork) {
+                    $picture = self::picture($data, $version);
+                    if ($picture !== null) {
+                        $key = $picture['type'] === 3 ? 'front' : 'other';
+                        $tags[$key] ??= $picture;
+                    }
+                } elseif ($data !== '') {
+                    self::put($tags, self::FIELDS[$id], self::decode(substr($data, 1), ord($data[0])));
+                }
             }
             $offset += $size;
         }
