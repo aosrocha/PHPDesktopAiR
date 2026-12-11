@@ -1011,10 +1011,11 @@ ficam em **Sem categoria**. O app usa o atributo `tvg-logo` como capa VOD
 ou logo de TV quando a lista inclui a imagem. Na falta dela, exibe a arte
 padrão. Séries e temporadas podem aproveitar a imagem de um de seus episódios.
 
-Em **TV**, o servidor retransmite os canais autorizados para o navegador
-na própria origem do PHPFileMan. Isso permite usar fontes HTTP mesmo quando
-o PHPFileMan está em HTTPS e evita depender do CORS do provedor para o fluxo
-de TV. O player usa mpegts.js para canais MPEG-TS contínuos e HLS nativo
+Em **TV**, o player tenta primeiro o endereço original da lista quando o
+protocolo é compatível com a página e o provedor permite o acesso direto.
+Caso a conexão falhe, usa a retransmissão autenticada do PHPFileMan. Isso
+também permite usar fontes HTTP quando a página está em HTTPS. O player
+indica qual das duas conexões está em uso. O player usa mpegts.js para canais MPEG-TS contínuos e HLS nativo
 ou hls.js para manifestos HLS. O servidor precisa de cURL, acesso ao provedor
 e largura de banda para as sessões de TV ativas. Para URLs de canal com o formato
 `/live/…/id.ts`, o player tenta primeiro a variante HLS `id.m3u8` e volta

@@ -330,6 +330,7 @@ function openVideoLibrary() {
       <video controls playsinline preload="metadata" data-primary-video></video>
       <div class="tv-videojs-host" data-tv-videojs-host hidden></div>
       <p data-player-message role="status"></p>
+      <p data-tv-route hidden></p>
       <div class="video-transport">
         <button type="button" class="btn" data-prev-video>Anterior</button>
         <button type="button" class="btn" data-next-video>Próximo</button>
@@ -381,6 +382,7 @@ function openVideoLibrary() {
 
   const retry = find('[data-retry-video]');
   const playerMessage = find('[data-player-message]');
+  const tvRoute = find('[data-tv-route]');
   let playbackRequest = 0, hlsPlayer, tsPlayer, vhsPlayer, startupTimer, tvAttempt = 0, tvFailed, tvBufferChanged;
 
   function tvErrorCode(value) {
@@ -418,7 +420,7 @@ function openVideoLibrary() {
   }
 
   async function diagnoseTv(sources, version, attempt, previous) {
-    const source = sources.find(item => item.transport === 'mpegts') || sources[0];
+    const source = sources.find(item => item.relay && item.transport === 'mpegts') || sources.find(item => item.relay);
     if (!source) return;
     const params = new URLSearchParams(source.relay.slice(1));
     params.set('action','videoTvProbe');
@@ -474,10 +476,25 @@ function openVideoLibrary() {
     if (!source) {
       playerMessage.textContent = previous || 'Nenhuma fonte foi disponibilizada para este canal.';
       retry.hidden = false;
+      tvRoute.hidden = true;
       if (previous) diagnoseTv(sources,version,attempt,previous);
       return;
     }
     const active = () => dialog.open && version === playbackRequest && attempt === tvAttempt;
+    let url;
+    if (source.direct) {
+      const original = new URL(source.direct);
+      if (!['http:','https:'].includes(original.protocol) ||
+          (original.protocol === 'http:' && location.protocol !== 'http:')) {
+        await startTv(sources,version,index+1,previous);
+        return;
+      }
+      url = original.href;
+    } else {
+      url = new URL(API + source.relay, location.href).href;
+    }
+    tvRoute.hidden = false;
+    tvRoute.textContent = source.direct ? 'Conexão direta com a origem' : 'Conexão pela retransmissão do PHPFileMan';
     const label = source.transport === 'mpegts' ? 'MPEG-TS' : source.transport === 'hls'
       ? (preferVideoJs ? 'HLS via Video.js' : 'HLS via hls.js') : 'vídeo';
     playerMessage.textContent = 'Aguardando transmissão (' + label + ')…';
@@ -493,7 +510,7 @@ function openVideoLibrary() {
     };
     const fail = message => {
       if (!active()) return;
-      const detail = [previous,message].filter(Boolean).join(' ');
+      const detail = [previous, source.direct ? 'Conexão direta: ' + message : message].filter(Boolean).join(' ');
       startTv(sources,version,index + 1,detail);
     };
     tvFailed = () => {
@@ -505,7 +522,6 @@ function openVideoLibrary() {
       fail(received || mediaFailed ? 'O player ' + label + ' abriu a transmissão, mas nenhuma imagem foi decodificada.'
         : 'Nenhuma imagem chegou por ' + label + ' no tempo esperado.');
     },15000);
-    const url = new URL(API + source.relay, location.href).href;
     const play = () => media.play().catch(error => {
       if (!active() || error.name !== 'NotAllowedError') return;
       if (media.readyState >= 2) clearTimeout(startupTimer);
@@ -574,6 +590,7 @@ function openVideoLibrary() {
     current = index;
     find('#video-track-title').textContent = item.details?.title || item.name;
     playerMessage.textContent = '';
+    tvRoute.hidden = true;
     retry.hidden = true;
     const target = kind;
     switchTvPlayer.hidden = target !== 'tv';
@@ -588,7 +605,8 @@ function openVideoLibrary() {
       if (!videoKinds[target].remote) {
         media.src = videoUrl('videoStream',target,item.path);
       } else {
-        const source = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path}));
+        const source = await fetchJson('?' + new URLSearchParams({action:'videoVodSource',kind:target,path:item.path,
+          directHttp:target === 'tv' && location.protocol === 'http:' ? '1' : '0'}));
         if (!dialog.open || version !== playbackRequest) return;
         if (target === 'tv') {
           await startTv(source.sources ?? [],version);
