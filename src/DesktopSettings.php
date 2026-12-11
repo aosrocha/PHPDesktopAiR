@@ -108,6 +108,8 @@ final class DesktopSettings
     private const COLOR_THEMES = [
         'default','mercado-livre','shopee','amazon','nubank','itau','ifood','magalu','whatsapp',
         'youtube','spotify','discord','bradesco','banco-do-brasil','globo','whatsapp-escuro','spotify-escuro',
+        'facebook','windows-mce','youtube-escuro','flamengo','palmeiras','corinthians','sao-paulo',
+        'figma-lavanda','figma-lago','figma-oliveiras','figma-melancia',
     ];
 
     public function appearance(int $user): array
@@ -117,6 +119,15 @@ final class DesktopSettings
 
     public function saveAppearance(int $user, array $data): array
     {
+        if (array_keys($data)===['colorTheme']) {
+            if (!in_array($data['colorTheme'],self::COLOR_THEMES,true)) {
+                throw new FileManagerException('Escolha um tema de cores válido.',400);
+            }
+            $settings = $this->appearance($user);
+            $settings['colorTheme'] = $data['colorTheme'];
+            $this->save($user,'appearance',$settings);
+            return $settings;
+        }
         $background = $data['background'] ?? null;
         $density = $data['density'] ?? null;
         $showCreate = $data['showCreate'] ?? null;

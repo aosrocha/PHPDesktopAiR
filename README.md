@@ -911,10 +911,10 @@ decomposição em números primos.
 
 ## Temas de cores
 
-Abra **Painel de Controle → Aparência → Personalizar**, escolha um tema
-e clique em **Salvar**. São 16 paletas inspiradas em serviços populares
-no Brasil, além do tema PHPFileMan. WhatsApp e Spotify têm versões
-claras e escuras. A configuração é individual e vale para a área de
+Abra **Painel de Controle → Aparência → Temas de cores**, escolha um tema
+e clique em **Salvar**. São 27 paletas inspiradas em marcas, sistemas, times brasileiros e
+combinações de cores do Figma, além do tema PHPFileMan. WhatsApp,
+Spotify e YouTube têm versões claras e escuras. A configuração é individual e vale para a área de
 trabalho, o Painel de Controle, o Gerenciador de Arquivos, o Calendário,
 o E-mail, os Contatos, a Calculadora e o Karaokê. O pano de fundo e o
 tamanho dos atalhos continuam configuráveis na mesma página.

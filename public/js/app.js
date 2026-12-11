@@ -2657,6 +2657,7 @@ function openControlPanel(page = 'overview') {
     const pages = {
       overview:{title:'Visão geral',icon:'▦'},
       appearance:{title:'Aparência',icon:'◐',buttons:['btnDesktopAppearance']},
+      appearanceThemes:{title:'Temas de cores',icon:'◈',parent:'appearance'},
       account:{title:'Conta e segurança',icon:'⚿',buttons:['btnProfile','btnAvatar','btnSecurity','btnGoogleAccount','btnMicrosoftAccount']},
       storage:{title:'Armazenamento e conexões',icon:'▤',buttons:['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']}
     };
@@ -2733,6 +2734,10 @@ function openControlPanel(page = 'overview') {
         renderKaraokeSettings(body,id==='karaokeFolders'?'folders':'player');
         return;
       }
+      if (id === 'appearanceThemes') {
+        renderInterfaceThemes(body);
+        return;
+      }
       if (id === 'karaokeMusic') {
         renderKaraokeMusicAdmin(body);
         return;
@@ -2755,6 +2760,7 @@ function openControlPanel(page = 'overview') {
           if (target !== 'overview' && !item.parent) body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
         }
       } else {
+        if (id==='appearance') body.append(shortcut(pages.appearanceThemes.title,pages.appearanceThemes.icon,()=>navigateAdmin('appearanceThemes')));
         for (const buttonId of pageInfo.buttons) {
           const source = document.getElementById(buttonId);
           if (source.classList.contains('hidden') || source.disabled) continue;

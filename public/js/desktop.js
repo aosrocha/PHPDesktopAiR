@@ -83,6 +83,10 @@ const interfaceThemes={
   youtube:'YouTube', spotify:'Spotify claro', discord:'Discord', bradesco:'Bradesco',
   'banco-do-brasil':'Banco do Brasil', globo:'Globo',
   'whatsapp-escuro':'WhatsApp escuro', 'spotify-escuro':'Spotify escuro',
+  facebook:'Facebook', 'windows-mce':'Windows Media Center (MCE)', 'youtube-escuro':'YouTube escuro',
+  flamengo:'Flamengo', palmeiras:'Palmeiras', corinthians:'Corinthians', 'sao-paulo':'São Paulo',
+  'figma-lavanda':'Campos de lavanda', 'figma-lago':'Lago congelado',
+  'figma-oliveiras':'Bosque de oliveiras', 'figma-melancia':'Explosão de melancia',
 };
 
 function applyDesktopAppearance(settings) {
@@ -109,13 +113,7 @@ async function openDesktopAppearance() {
       '<label class="desktop-theme-option"><input type="radio" name="desktopBackground" value="' + theme + '"' +
       (theme === settings.background ? ' checked' : '') + '><span class="desktop-swatch" data-background="' + theme +
       '"></span><span>' + label + '</span></label>').join('');
-    const selectedTheme=Object.hasOwn(interfaceThemes,settings.colorTheme)?settings.colorTheme:'default';
-    const colorOptions=Object.entries(interfaceThemes).map(([id,label])=>
-      '<label class="interface-theme-option"><input type="radio" name="interfaceTheme" value="'+id+'"'+
-      (id===selectedTheme?' checked':'')+'><span class="interface-theme-swatches" data-color-theme="'+id+
-      '" aria-hidden="true"></span><span>'+label+'</span></label>').join('');
-    openModal('Aparência',
-      '<fieldset><legend>Tema de cores</legend><div class="interface-theme-list">'+colorOptions+'</div></fieldset>'+
+    openModal('Personalizar área de trabalho',
       '<fieldset class="desktop-theme-list"><legend>Pano de fundo</legend>' + options + '</fieldset>' +
       '<label for="desktopWallpaper">Imagem PNG, JPEG ou WebP de até 1 MiB</label>' +
       '<input type="file" id="desktopWallpaper" accept="image/png,image/jpeg,image/webp">' +
@@ -127,7 +125,6 @@ async function openDesktopAppearance() {
         submit.disabled = true;
         try {
           const background = $('#modalBody input[name="desktopBackground"]:checked').value;
-          const colorTheme=$('#modalBody input[name="interfaceTheme"]:checked').value;
           const density = $('#desktopDensity').value;
           const showCreate = $('#desktopShowCreate').checked;
           const file = $('#desktopWallpaper').files[0];
@@ -141,7 +138,7 @@ async function openDesktopAppearance() {
               reader.readAsDataURL(file);
             });
           }
-          const result = await api('desktopAppearance', { method:'POST', data:{ background,density,showCreate,wallpaper,colorTheme } });
+          const result = await api('desktopAppearance', { method:'POST', data:{ background,density,showCreate,wallpaper } });
           applyDesktopAppearance(result.settings);
           toast('Aparência atualizada.');
         } finally {
@@ -156,6 +153,57 @@ async function openDesktopAppearance() {
   } catch (error) {
     toast(error.message,true);
   }
+}
+
+async function renderInterfaceThemes(host) {
+  host.textContent='Carregando temas…';
+  let settings;
+  try { ({settings}=desktopAppearance ? {settings:desktopAppearance} : await api('desktopAppearance')); }
+  catch (error) { host.textContent=error.message; return; }
+  if (!host.isConnected) return;
+  const selected=Object.hasOwn(interfaceThemes,settings.colorTheme)?settings.colorTheme:'default';
+  const groups={'Marcas e sistemas':[], 'Times brasileiros':[], 'Combinações do Figma':[]};
+  const teams=new Set(['flamengo','palmeiras','corinthians','sao-paulo']);
+  for (const [id,label] of Object.entries(interfaceThemes)) {
+    const group=id.startsWith('figma-')?'Combinações do Figma':teams.has(id)?'Times brasileiros':'Marcas e sistemas';
+    groups[group].push('<label class="interface-theme-option"><input type="radio" name="interfaceTheme" value="'+id+'"'+
+      (id===selected?' checked':'')+'><span class="interface-theme-swatches" data-color-theme="'+id+
+      '" aria-hidden="true"></span><span>'+label+'</span></label>');
+  }
+  host.className='admin-card admin-group-editor';
+  host.innerHTML=`<form class="interface-theme-gallery">
+    <section class="interface-theme-preview" data-color-theme="${selected}" aria-label="Prévia do tema">
+      <header><span>Prévia</span><strong data-preview-title></strong></header>
+      <div><span aria-hidden="true"></span><b aria-hidden="true"></b></div>
+    </section>
+    ${Object.entries(groups).map(([label,items])=>'<fieldset><legend>'+label+'</legend><div class="interface-theme-list">'+items.join('')+'</div></fieldset>').join('')}
+    <div class="admin-group-actions"><button type="submit" class="btn primary">Salvar tema</button><span class="muted" role="status"></span></div>
+  </form>`;
+  const form=host.querySelector('form'), preview=form.querySelector('.interface-theme-preview');
+  const status=form.querySelector('[role=status]'), submit=form.querySelector('button');
+  const currentChoice=()=>form.querySelector('input[name=interfaceTheme]:checked').value;
+  const updatePreview=()=>{
+    const chosen=currentChoice();
+    preview.dataset.colorTheme=chosen;
+    preview.querySelector('[data-preview-title]').textContent=interfaceThemes[chosen];
+  };
+  form.onchange=()=>{
+    status.textContent='';
+    updatePreview();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled=true;
+    try {
+      const result=await api('desktopAppearance',{method:'POST',data:{colorTheme:currentChoice()}});
+      applyDesktopAppearance(result.settings);
+      status.textContent='Tema salvo.';
+    } catch (error) {
+      status.textContent=error.message;
+    } finally { submit.disabled=false; }
+  };
+  updatePreview();
 }
 
 async function openDesktopPermissions(user) {

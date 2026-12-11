@@ -98,3 +98,62 @@
   background:linear-gradient(to right,var(--theme-nav,#173543) 33%,var(--theme-accent,#2563eb) 33% 66%,var(--theme-paper,#f4f6f9) 66%);
   border:1px solid var(--border);
 }
+
+[data-color-theme="facebook"] { --theme-action:#2458bb; --theme-accent:#68a1ff; --theme-nav:#1e386a; --theme-paper:#f0f5ff; }
+[data-color-theme="windows-mce"] {
+  --theme-action:#173d91; --theme-accent:#64caf5; --theme-nav:#101e50; --theme-paper:#18284f;
+  --theme-surface:#20345f; --theme-ink:#f1f7ff; --theme-secondary:#bacce6; --theme-link:#96dcff;
+}
+[data-color-theme="youtube-escuro"] {
+  --theme-action:#a11b32; --theme-accent:#ff5c69; --theme-nav:#241c24; --theme-paper:#1b181e;
+  --theme-surface:#2b222a; --theme-ink:#fcf3f7; --theme-secondary:#d4beca; --theme-link:#ff9ba7;
+}
+[data-color-theme="flamengo"] { --theme-action:#a21e2b; --theme-accent:#f15255; --theme-nav:#292126; --theme-paper:#fff3f3; }
+[data-color-theme="palmeiras"] { --theme-action:#136242; --theme-accent:#61bd95; --theme-nav:#143e2d; --theme-paper:#f2fbf5; }
+[data-color-theme="corinthians"] { --theme-action:#343a49; --theme-accent:#a0a5b3; --theme-nav:#20222a; --theme-paper:#f5f6f8; }
+[data-color-theme="sao-paulo"] { --theme-action:#b32232; --theme-accent:#e4696d; --theme-nav:#26232b; --theme-paper:#fff6f5; }
+[data-color-theme="figma-lavanda"] { --theme-action:#604488; --theme-accent:#c1a7e6; --theme-nav:#483858; --theme-paper:#fcf7ff; }
+[data-color-theme="figma-lago"] { --theme-action:#365b75; --theme-accent:#9bd3e8; --theme-nav:#2c475e; --theme-paper:#f2faff; }
+[data-color-theme="figma-oliveiras"] { --theme-action:#445f2b; --theme-accent:#a8bf7f; --theme-nav:#344b29; --theme-paper:#f6f8ed; }
+[data-color-theme="figma-melancia"] { --theme-action:#a62946; --theme-accent:#a9d663; --theme-nav:#343940; --theme-paper:#fff4f6; }
+:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"]) {
+  color-scheme:dark;
+  --danger:#ff989b;
+}
+:root:is([data-color-theme="windows-mce"],[data-color-theme="youtube-escuro"]) .desktop-home:is([data-background="forest"],[data-background="sand"]) .desktop-main :is(h1,h2) { color:#192722; }
+.interface-theme-gallery { display:grid; gap:1rem; }
+.interface-theme-gallery fieldset { min-width:0; margin:0; padding:.6rem; border:1px solid var(--border); border-radius:.55rem; }
+.interface-theme-gallery legend { font-weight:650; }
+.interface-theme-preview { background:var(--theme-paper,#f4f6f9); color:var(--theme-ink,#22303c); border:1px solid var(--border); border-radius:.65rem; overflow:hidden; }
+.interface-theme-preview header { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem 1rem; padding:.65rem .8rem; color:#fff; background:var(--theme-nav,#173543); }
+.interface-theme-preview header span { font-size:.82rem; }
+.interface-theme-preview > div { display:flex; align-items:center; gap:.65rem; min-height:3.25rem; padding:.7rem .8rem; }
+.interface-theme-preview > div span { width:min(45%,13rem); height:.75rem; border-radius:.25rem; background:var(--theme-action,#2563eb); }
+.interface-theme-preview > div b { width:min(22%,5rem); height:.75rem; border-radius:.25rem; background:var(--theme-accent,#6ea5ee); }
+:where(.interface-theme-preview,.interface-theme-swatches) { --theme-ink:#22303c; }
+[data-color-theme="default"] { --theme-nav:#173543; --theme-action:#2563eb; --theme-accent:#6ea5ee; --theme-paper:#f4f6f9; }
+
+/* Give file browsing and contact selection more visible accents on large surfaces. */
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.file-manager-window,.pf-contacts) {
+  --workspace-tint:color-mix(in srgb,var(--panel),var(--theme-accent) 22%);
+  --workspace-selection:color-mix(in srgb,var(--panel),var(--theme-accent) 30%);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(.file-manager-window,.pf-contacts) > .office-titlebar {
+  background:linear-gradient(120deg,var(--theme-nav),color-mix(in srgb,var(--theme-nav),var(--theme-action) 42%));
+  border-block-end:2px solid var(--theme-accent);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(
+  .file-manager-window .topbar,.file-manager-window .sidebar,.file-manager-window .listing th,
+  .pf-contacts .contacts-index,.pf-contacts .contacts-profile,.pf-contacts .contacts-dialog > header
+) {
+  background:var(--workspace-tint);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) :is(
+  .file-manager-window .listing tbody tr:hover,.pf-contacts .contacts-index [aria-current="true"]
+) {
+  background:var(--workspace-selection);
+}
+:root[data-color-theme]:not([data-color-theme="default"]) .pf-contacts .contacts-index [aria-current="true"] {
+  border-color:var(--primary-link);
+  box-shadow:inset 3px 0 var(--primary-link);
+}
