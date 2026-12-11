@@ -2661,6 +2661,7 @@ function openControlPanel(page = 'overview') {
       storage:{title:'Armazenamento e conexões',icon:'▤',buttons:['btnGoogleDrive','btnOneDrive','btnRemoteDav','btnRemoteFtp','btnOwnDav']}
     };
     if (state.isAdmin) {
+      pages.wallpapers = {title:'Fundos rotativos',icon:'▧',parent:'appearance'};
       pages.users = {title:'Usuários',icon:'♙'};
       pages.locations = {title:'Locais',icon:'▤'};
       pages.groups = {title:'Grupos',icon:'♟'};
@@ -2753,6 +2754,10 @@ function openControlPanel(page = 'overview') {
         renderKaraokeSettings(body,id==='karaokeFolders'?'folders':'player');
         return;
       }
+      if (id === 'wallpapers') {
+        renderWallpaperSettings(body);
+        return;
+      }
       if (id === 'appearanceThemes') {
         renderInterfaceThemes(body);
         return;
@@ -2779,7 +2784,11 @@ function openControlPanel(page = 'overview') {
           if (target !== 'overview' && !item.parent) body.append(shortcut(item.title,item.icon,() => navigateAdmin(target)));
         }
       } else {
-        if (id==='appearance') body.append(shortcut(pages.appearanceThemes.title,pages.appearanceThemes.icon,()=>navigateAdmin('appearanceThemes')));
+        if (id==='appearance') {
+          for (const child of ['appearanceThemes','wallpapers']) {
+            if (pages[child]) body.append(shortcut(pages[child].title,pages[child].icon,()=>navigateAdmin(child)));
+          }
+        }
         for (const buttonId of pageInfo.buttons) {
           const source = document.getElementById(buttonId);
           if (source.classList.contains('hidden') || source.disabled) continue;
@@ -2844,6 +2853,8 @@ async function bootApp() {
   } catch (e) { showLogin(); return; }
   if (appAvailable('files')) await refreshAll();
 }
+
+refreshDesktopWallpapers();
 
 // boot: se já logado entra direto, senão mostra login
 (async () => {

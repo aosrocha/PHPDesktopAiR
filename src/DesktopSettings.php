@@ -68,6 +68,78 @@ final class DesktopSettings
         $query->execute([$user,$key,json_encode($data,JSON_THROW_ON_ERROR)]);
     }
 
+    public function wallpaperSettings(): array
+    {
+        return $this->load(0,'wallpapers') + ['folder'=>'','interval'=>30,'login'=>true,'desktop'=>false];
+    }
+
+    private static function wallpaperDirectory(string $folder): ?string
+    {
+        if ($folder !== '' && !preg_match('~^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$~D',$folder)) return null;
+        $root = dirname(__DIR__) . '/data/wallpapers';
+        if (is_link($root)) return null;
+        $base = realpath($root);
+        $path = realpath($root . ($folder === '' ? '' : '/' . $folder));
+        if ($base === false || $path === false || !is_dir($path)) return null;
+        return $path === $base || str_starts_with($path,$base . DIRECTORY_SEPARATOR) ? $path : null;
+    }
+
+    public function saveWallpaperSettings(array $data): array
+    {
+        $folder = $data['folder'] ?? null;
+        $interval = $data['interval'] ?? null;
+        $login = $data['login'] ?? null;
+        $desktop = $data['desktop'] ?? null;
+        if (!is_string($folder) || strlen($folder) > 160 || !is_int($interval) || $interval < 5 || $interval > 3600
+            || !is_bool($login) || !is_bool($desktop)) {
+            throw new FileManagerException('Informe uma pasta válida e um intervalo entre 5 e 3600 segundos.',400);
+        }
+        if ($folder !== '' && self::wallpaperDirectory($folder) === null) {
+            throw new FileManagerException('A subpasta indicada não existe em data/wallpapers.',400);
+        }
+        $settings = compact('folder','interval','login','desktop');
+        $this->save(0,'wallpapers',$settings);
+        return $settings;
+    }
+
+    private static function wallpaperFile(string $directory,string $name): ?array
+    {
+        if (!preg_match('/^[a-zA-Z0-9_-][a-zA-Z0-9_. -]{0,159}\.(?:jpe?g|png|webp)$/iD',$name)) return null;
+        $file = $directory . DIRECTORY_SEPARATOR . $name;
+        if (is_link($file) || !is_file($file) || !is_readable($file)) return null;
+        $size = @filesize($file);
+        if (!$size || $size > 8 * 1024 * 1024) return null;
+        $image = @getimagesize($file);
+        if (!$image || !in_array($image['mime'],['image/jpeg','image/png','image/webp'],true)
+            || $image[0] > 7680 || $image[1] > 7680) return null;
+        return ['path'=>$file,'mime'=>$image['mime'],'size'=>$size];
+    }
+
+    public function publicWallpaperSettings(): array
+    {
+        $settings = $this->wallpaperSettings();
+        $files = [];
+        $directory = self::wallpaperDirectory($settings['folder']);
+        if ($directory !== null && ($settings['login'] || $settings['desktop'])) {
+            foreach (new DirectoryIterator($directory) as $entry) {
+                $name = $entry->getFilename();
+                if (self::wallpaperFile($directory,$name) === null) continue;
+                $files[] = $name;
+                if (count($files) >= 100) break;
+            }
+        }
+        return ['images'=>$files,'interval'=>$settings['interval'],'login'=>$settings['login'],'desktop'=>$settings['desktop']];
+    }
+
+    public function wallpaper(string $name): array
+    {
+        $settings = $this->wallpaperSettings();
+        $directory = self::wallpaperDirectory($settings['folder']);
+        $file = $directory !== null && ($settings['login'] || $settings['desktop']) ? self::wallpaperFile($directory,$name) : null;
+        if ($file === null) throw new FileManagerException('Imagem de fundo indisponível.',404);
+        return $file;
+    }
+
     public function karaokeSettings(): array
     {
         return $this->load(0,'karaoke') + ['songs'=>'','images'=>'','waitMinutes'=>5,'difficulty'=>3,'scoreEnabled'=>false,'controlsHideSeconds'=>5,'downloadSite'=>''];

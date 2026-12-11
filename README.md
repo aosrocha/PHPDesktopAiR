@@ -1116,3 +1116,13 @@ Em **Painel de Controle → Usuários → Aplicativos**, o administrador pode li
 Contas novas precisam trocar a senha fornecida pelo administrador no primeiro acesso. Em **Painel de Controle → Usuários → Redefinir senha**, o administrador pode definir a senha temporária `123456!` e exigir a troca novamente. O reset encerra as sessões antigas e revoga as senhas de aplicativo WebDAV da conta. A autenticação em dois fatores, se configurada, continua obrigatória.
 
 O banco guarda um hash de senha unidirecional com salt aleatório renovado a cada gravação, além da data de alteração em UTC. Por ser uma senha temporária fixa, combine a troca imediatamente com o usuário.
+
+### Fundos do login e da área de trabalho
+
+Crie a pasta `data/wallpapers` e coloque nela imagens PNG, JPEG ou WebP de até
+8 MiB. Em **Painel de Controle → Aparência → Fundos rotativos**, o administrador
+pode selecionar uma subpasta desse diretório, escolher o intervalo e ativar o
+slideshow no login e no desktop separadamente. Deixe a subpasta em branco para
+usar a pasta principal. Nomes de pastas aceitam letras sem acento, números,
+hífen e sublinhado. Use apenas imagens que possam ser exibidas antes do login.
+A imagem pessoal do desktop tem prioridade sobre o slideshow compartilhado.

@@ -407,3 +407,84 @@ function associatedApp(item) {
   }
   return null;
 }
+
+let wallpaperRequest = 0;
+let wallpaperTimer;
+
+async function refreshDesktopWallpapers() {
+  const request = ++wallpaperRequest;
+  clearInterval(wallpaperTimer);
+  let settings;
+  try {
+    settings = await api('desktopWallpaperPublic');
+  } catch {
+    return;
+  }
+  if (request !== wallpaperRequest) return;
+  const login = document.getElementById('loginView');
+  const surfaces = [[login,settings.login],[desktopHome,settings.desktop]];
+  for (const [surface] of surfaces) surface.style.removeProperty('--rotating-wallpaper');
+  const images = Array.isArray(settings.images) ? settings.images.slice() : [];
+  let previous;
+  async function rotate() {
+    if (document.hidden || !images.length) return;
+    const choices = images.length > 1 ? images.filter(name => name !== previous) : images;
+    previous = choices[Math.floor(Math.random() * choices.length)];
+    const name = previous;
+    const url = './api/index.php?' + new URLSearchParams({action:'desktopWallpaperImage',name});
+    const image = new Image();
+    image.onload = () => {
+      if (request !== wallpaperRequest || name !== previous) return;
+      for (const [surface,enabled] of surfaces) {
+        if (enabled) surface.style.setProperty('--rotating-wallpaper','url("' + url + '")');
+      }
+    };
+    image.src = url;
+  }
+  rotate();
+  if (images.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    wallpaperTimer = setInterval(rotate,settings.interval * 1000);
+  }
+}
+
+async function renderWallpaperSettings(host) {
+  host.className = 'admin-card admin-group-editor';
+  host.innerHTML = `<p>Coloque imagens PNG, JPEG ou WebP de até 8 MiB em <code>data/wallpapers</code>. Use somente imagens que possam aparecer na tela de login antes da autenticação.</p>
+    <form>
+      <label>Subpasta em data/wallpapers <input name="folder" maxlength="160" placeholder="Pasta principal"></label>
+      <label>Intervalo em segundos <input name="interval" type="number" min="5" max="3600" required></label>
+      <label><input name="login" type="checkbox"> Alternar imagens no login</label>
+      <label><input name="desktop" type="checkbox"> Alternar imagens no desktop</label>
+      <button class="btn primary" type="submit" disabled>Salvar fundos</button>
+    </form>
+    <p role="status"></p>`;
+  const form = host.querySelector('form');
+  const button = form.querySelector('button');
+  const status = host.querySelector('[role=status]');
+  try {
+    const {settings} = await api('desktopWallpaperSettings');
+    const {folder,interval,login,desktop} = form.elements;
+    folder.value = settings.folder;
+    interval.value = settings.interval;
+    login.checked = settings.login;
+    desktop.checked = settings.desktop;
+    button.disabled = false;
+    form.onsubmit = async event => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        await api('desktopWallpaperSettings',{method:'POST',data:{
+          folder:folder.value.trim(), interval:interval.valueAsNumber, login:login.checked, desktop:desktop.checked
+        }});
+        status.textContent = 'Fundos atualizados.';
+        refreshDesktopWallpapers();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    };
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}

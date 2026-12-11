@@ -907,6 +907,34 @@ try {
             break;
         }
 
+        case 'desktopWallpaperPublic':
+        case 'desktopWallpaperImage': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new FileManagerException('Método não permitido.',405);
+            session_write_close();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            if ($action === 'desktopWallpaperPublic') {
+                echo json_encode(['ok'=>true] + $desktop->publicWallpaperSettings(),JSON_THROW_ON_ERROR);
+            } else {
+                $name = $_GET['name'] ?? null;
+                if (!is_string($name)) throw new FileManagerException('Imagem de fundo indisponível.',404);
+                $file = $desktop->wallpaper($name);
+                header('Content-Type: ' . $file['mime']);
+                header('Content-Length: ' . $file['size']);
+                header('X-Content-Type-Options: nosniff');
+                readfile($file['path']);
+            }
+            break;
+        }
+
+        case 'desktopWallpaperSettings': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $settings = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+                ? $desktop->wallpaperSettings() : $desktop->saveWallpaperSettings(adminJson());
+            echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'desktopAppearance': {
             needLogin();
             $desktop = new DesktopSettings(Database::connect($DB));

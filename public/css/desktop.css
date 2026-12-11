@@ -132,3 +132,46 @@
 }
 .desktop-theme-option input { grid-column:1;grid-row:2;margin:0; }
 .desktop-theme-option .desktop-swatch { grid-column:1/-1;height:2rem;border-radius:.35rem;border:1px solid var(--border); }
+
+.desktop-home:not([data-background="custom"]) {
+  background:
+    linear-gradient(121deg,color-mix(in srgb,var(--desktop-focus-color,transparent) 38%,transparent),transparent 78%),
+    var(--rotating-wallpaper,none) center / cover no-repeat,
+    var(--desktop-background);
+}
+#loginView {
+  position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr) minmax(19rem,27rem);
+  align-items:center; gap:clamp(2rem,12vw,12rem); min-height:100dvh;
+  padding:clamp(1rem,7vw,7rem); box-sizing:border-box;
+  background:
+    linear-gradient(115deg,#08162b24 12%,#0a172cca 76%,#0a172ced),
+    var(--rotating-wallpaper,none) center / cover no-repeat,
+    radial-gradient(ellipse at 17% 20%,#487b97,transparent 63%),linear-gradient(125deg,#162c46,#171d39);
+}
+.login-feature {
+  position:relative; display:grid; align-content:center; justify-items:start; gap:.55rem; min-height:17rem;
+  font:700 clamp(2.5rem,6vw,6rem)/1 system-ui,sans-serif; letter-spacing:-.045em; color:#f4f8ff;
+  text-shadow:0 2px 22px #0b182e;
+}
+.login-feature::before {
+  content:""; position:absolute; z-index:-1; inset:0 5% 0 -32%; transform:skewX(-15deg);
+  border-inline-end:1px solid #abcfff80; background:linear-gradient(106deg,#0c203a38,#33577566);
+}
+.login-feature-mark { color:#b2daff; font-size:.65em; }
+#loginView .login-card {
+  width:100%; box-sizing:border-box; margin:0; padding:clamp(1.2rem,3vw,2.2rem);
+  background:#f7f9fd; color:#17273c; border:0; border-inline-start:4px solid #6ca5df; border-radius:0;
+  box-shadow:0 18px 46px #03091060;
+}
+#loginView .login-card h1 { color:inherit; margin-bottom:.35rem; font-size:1.45rem; }
+#loginView .login-card .muted { color:#465970; }
+#loginView .login-card :is(input,.btn) { border-radius:0; box-sizing:border-box; }
+#loginView .login-card input { background:#fff; color:#1d2b40; border-color:#a9b9cc; }
+#loginView .login-card :focus-visible { outline:2px solid #2765a4; outline-offset:2px; }
+#loginView .login-card :is(#loginSubmit,.google-login) { min-height:2.5rem; }
+#loginView.hidden { display:none; }
+@media (max-width:45rem) {
+  #loginView { grid-template-columns:minmax(0,27rem); justify-content:center; align-content:center; gap:1.2rem; }
+  .login-feature { min-height:0; padding:.75rem 0; }
+  .login-feature-mark { display:none; }
+}
