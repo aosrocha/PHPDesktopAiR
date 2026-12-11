@@ -6,7 +6,7 @@
 <title>PHPFileMan</title>
 <link rel="stylesheet" href="css/style.css?v=minipaint">
 <link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
-<link rel="stylesheet" href="css/desktop.css?v=access-rules">
+<link rel="stylesheet" href="css/desktop.css?v=system-groups">
 <link rel="stylesheet" href="css/admin.css?v=inline-settings">
 <link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
 <link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
@@ -56,17 +56,21 @@
 <!-- ===== APP ===== -->
 <div id="appView" class="app hidden">
   <div class="desktop-home" id="desktopHome">
-    <main class="desktop-main">
-      <h1>Área de trabalho</h1>
-      <section aria-labelledby="desktopApps" data-app-group="Aplicativos nativos" data-app-group-icon="ui-grupos.png">
-        <h2 id="desktopApps">Aplicativos</h2>
+    <main class="desktop-main" aria-label="Área de trabalho">
+      <section aria-labelledby="desktopSystem" data-app-group="Sistemas" data-app-group-icon="ui-propriedades.png">
+        <h2 id="desktopSystem">Sistemas</h2>
         <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#files"></use></svg></span>Gerenciador de Arquivos</button>
+          <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopApps" data-app-group="Acessórios" data-app-group-icon="ui-grupos.png">
+        <h2 id="desktopApps">Acessórios</h2>
+        <div class="desktop-grid">
           <button class="desktop-tile" type="button" data-desktop-app="mail" data-open-mail><span class="desktop-icon desktop-mail" aria-hidden="true">✉</span>E-mail</button>
           <button class="desktop-tile" type="button" data-desktop-app="calendar" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
           <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg></span>Contatos</button>
           <button class="desktop-tile" type="button" data-desktop-app="calculator" data-open-calculator><span class="desktop-icon desktop-settings" aria-hidden="true">▦</span>Calculadora</button>
-          <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
         </div>
       </section>
       <section aria-labelledby="desktopMultimedia" data-app-group="Multimídia" data-app-group-icon="ui-publicar-midias.png">
@@ -174,7 +178,6 @@
           <summary class="btn"><img class="desktop-menu-icon" src="icones/ui-propriedades.png" alt=""> Aplicativos <span class="account-menu-arrow" aria-hidden="true">›</span></summary>
           <div data-account-app-groups></div>
         </details>
-        <button type="button" class="btn" id="accountControlPanel"><span class="desktop-menu-icon desktop-settings" aria-hidden="true">⚙</span> Painel de Controle</button>
         <button id="btnLogout" type="button" class="btn danger"><span class="desktop-menu-icon" aria-hidden="true">⇥</span> Sair</button>
       </div>
     </details>
@@ -237,7 +240,7 @@
 
 <script src="vendor/qrcode.js"></script>
 <script src="js/code-editor.js?v=access"></script>
-<script src="js/desktop.js?v=office-group"></script>
+<script src="js/desktop.js?v=system-groups"></script>
 <script src="js/file-windows.js?v=minimized-focus"></script>
 <script src="js/office-editor.js?v=location-types"></script>
 <script src="js/csv-preview.js?v=location-types"></script>
@@ -254,6 +257,6 @@
 <script src="vendor/karaoke/catalog-export.js?v=1"></script>
 <script src="vendor/karaoke/karaoke.js?v=library-picker"></script>
 <script src="vendor/music/music.js?v=personal-library"></script>
-<script src="js/app.js?v=music-library"></script>
+<script src="js/app.js?v=system-groups"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ function refreshAccountApps() {
   const host = document.querySelector('[data-account-app-groups]');
   const groups = [];
   for (const section of document.querySelectorAll('#desktopHome [data-app-group]')) {
-    const launches = [...section.querySelectorAll('button[data-desktop-app]')]
+    const launches = [...section.querySelectorAll('button[data-desktop-app],button[data-open-settings]')]
       .filter(button => appAvailable(button.dataset.desktopApp));
     if (!launches.length) continue;
 

@@ -2793,7 +2793,6 @@ function openControlPanel(page = 'overview') {
 }
 
 $('[data-open-settings]').onclick = () => openControlPanel();
-$('#accountControlPanel').onclick = () => openControlPanel();
 const accountMenu = $('#accountMenu');
 const accountApps = $('#accountApps');
 

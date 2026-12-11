@@ -3,7 +3,6 @@
   flex: 1; min-height: 0; overflow: auto;
 }
 .desktop-main { width: min(70rem, 100%); margin-inline: auto; padding: clamp(1.15rem, 5vw, 3rem); }
-.desktop-main h1 { margin: 0 0 1.65rem; font-size: clamp(1.6rem, 4vw, 2.45rem); letter-spacing: -.035em; }
 .desktop-main h2,.desktop-control h2 { margin: 0 0 .75rem; font-size: 1rem; }
 .desktop-main section + section,.desktop-control section + section { margin-top: 1.7rem; }
 .desktop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: .65rem; }
@@ -44,6 +43,7 @@
 }
 .desktop-tray { margin-inline-start: auto; display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
 #desktopDock #accountMenu { flex: 0 0 auto; }
+#desktopDock #accountMenu > summary::after { transform: translateY(.1rem) rotate(225deg); }
 #desktopDock #accountMenu > .toolbar-menu-items {
   top: auto; bottom: 100%; right: auto; left: 0;
   min-width: min(12rem, calc(100vw - 1rem));
