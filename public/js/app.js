@@ -329,6 +329,44 @@ function downloadZip(paths) {
 const selectedPaths = () => [...document.querySelectorAll('#listing tbody input:checked')]
   .map(input => input.value);
 $('#btnZip').onclick = () => downloadZip(selectedPaths());
+$('#btnArchiveCreate').onclick = () => saveExplorerZip(selectedPaths()).catch(error => toast(error.message,true));
+
+async function saveExplorerZip(paths) {
+  const target = await chooseFileDestination('selecionados.zip','zip','files',true);
+  if (!target) return;
+  await api('archiveCreate',{method:'POST',data:{...target,paths}});
+  toast('ZIP criado na pasta selecionada.');
+  await navigate(state.path);
+}
+
+async function inspectExplorerZip(item) {
+  const {entries,total} = await fetchJson('?' + new URLSearchParams({action:'archiveInspect',path:item.vpath}));
+  const rows = entries.map(entry => `<li>${esc(entry.name)} <small>${fmtSize(entry.size)}</small></li>`).join('');
+  const canExtract = currentFolderAcceptsTransfer && !currentListing?.remote;
+  openModal('Conteúdo do ZIP', `<p>${entries.length} de ${total} entradas</p><ul class="explorer-archive-list">${rows}</ul>`,
+    canExtract ? () => { extractExplorerZip(item); return true; } : () => false, canExtract ? 'Extrair…' : 'Fechar');
+  $('#modalOk').focus();
+}
+
+async function extractExplorerZip(item) {
+  const defaultName = item.name.replace(/\.zip$/i,'') || 'Arquivos ZIP';
+  const directory = state.path;
+  openModal('Extrair ZIP', `<label>Nova pasta <input id="zipDestinationName" value="${esc(defaultName)}" maxlength="160" required></label>`,
+    async () => {
+      const input = $('#zipDestinationName');
+      if (!input.reportValidity()) return true;
+      const commit = $('#modalOk');
+      commit.disabled = true;
+      try {
+        await api('archiveExtract',{method:'POST',data:{path:item.vpath,directory,name:input.value.trim()}});
+        toast('ZIP extraído.');
+        if (state.path === directory) await navigate(directory,true);
+      } finally {
+        commit.disabled = false;
+      }
+    },'Extrair');
+}
+
 
 function mediaShareUrl(token) {
   const url = new URL('share.html', location.href);
@@ -419,6 +457,10 @@ function contextActions(it, atRoot) {
     if (!it.remote) actions.push(['zip', 'Baixar pasta em ZIP', '012-fecho-eclair.png']);
   } else {
     if (it.canDownload !== false) actions.push(['download', 'Baixar', '119-baixar.png']);
+    if (!it.remote && /\.zip$/i.test(it.name) && it.readable !== false) {
+      actions.push(['archiveInspect','Ver conteúdo do ZIP','012-fecho-eclair.png']);
+      if (currentFolderAcceptsTransfer && !currentListing?.remote) actions.push(['archiveExtract','Extrair em nova pasta…','012-fecho-eclair.png']);
+    }
     const app = associatedApp(it);
     if (!app || applicationCanOpen(it.vpath,app)) {
       if (csvFile(it)) {
@@ -429,7 +471,7 @@ function contextActions(it, atRoot) {
       } else if (applicationCanOpen(it.vpath,'media') && !canOpenCode(it) && (!it.remote || canRemotePreview(it))) {
         actions.push(['view', 'Visualizar', '120-procurar.png']);
       }
-      if (applicationCanOpen(it.vpath,'code') && canOpenCode(it)) actions.push(['viewText', 'Abrir como texto', '112-lapis.png']);
+      if (applicationCanOpen(it.vpath,'code') && canOpenCode(it)) actions.push(['viewText', 'Abrir no Bloco de Notas', '112-lapis.png']);
     }
   }
   if (!atRoot && itemCanTransfer(it, 'copy')) actions.push(['copy', 'Copiar', 'ui-copiar.png'], ['copyTo', 'Copiar para…', 'ui-copiar-para.png']);
@@ -681,8 +723,8 @@ function contextKeydown(event) {
     anchor.focus();
     return;
   }
-  if (event.key === 'Escape' || event.key === 'Tab') {
-    if (event.key === 'Escape') event.preventDefault();
+  if (isPlayerBackKey(event.key) || event.key === 'Tab') {
+    if (event.key !== 'Tab') event.preventDefault();
     closeItemContextMenu(true);
     return;
   }
@@ -695,7 +737,10 @@ function contextKeydown(event) {
     Home: 0,
     End: last,
   };
-  if (event.key === 'ArrowRight' && event.target.getAttribute('aria-haspopup') === 'menu') {
+  if (['Select','OK','Accept'].includes(event.key)) {
+    event.preventDefault();
+    if (!event.repeat && current >= 0) buttons[current].click();
+  } else if (event.key === 'ArrowRight' && event.target.getAttribute('aria-haspopup') === 'menu') {
     event.preventDefault();
     event.target.click();
   } else if (Object.hasOwn(positions, event.key)) {
@@ -937,11 +982,43 @@ folderSurface.addEventListener('keydown', event => {
   openFolderContextMenu(left + 12, top + 12);
 });
 
+const explorerView = $('#explorerView');
+try {
+  const savedView = localStorage.getItem('explorer-view');
+  if (['details','icons','thumbs'].includes(savedView)) explorerView.value = savedView;
+} catch {}
+folderSurface.dataset.explorerView = explorerView.value;
+explorerView.onchange = () => {
+  folderSurface.dataset.explorerView = explorerView.value;
+  try { localStorage.setItem('explorer-view',explorerView.value); } catch {}
+  if (explorerView.value === 'thumbs') {
+    for (const item of $('#listing').querySelectorAll('[data-thumbnail-url]')) addExplorerThumbnail(item);
+  }
+};
+
+function addExplorerThumbnail(item) {
+  if (item.querySelector('.explorer-thumbnail')) return;
+  const image = document.createElement('img');
+  image.className = 'explorer-thumbnail';
+  image.alt = '';
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.onload = () => item.classList.add('has-thumbnail');
+  image.onerror = () => image.remove();
+  image.src = item.dataset.thumbnailUrl;
+  item.prepend(image);
+}
+
+function focusExplorerListing() {
+  ($('#listing .item-name') || folderSurface).focus({preventScroll:true});
+}
+
 function renderListing(items) {
   closeItemContextMenu();
   const tbody = $('#listing tbody');
   tbody.innerHTML = '';
   $('#btnZip').disabled = true;
+  $('#btnArchiveCreate').disabled = true;
   $('#btnPublishMedia').disabled = true;
   $('#emptyMsg').classList.toggle('hidden', items.length > 0);
   for (const it of items) {
@@ -950,7 +1027,8 @@ function renderListing(items) {
     tr.innerHTML = `
       <td><input type="checkbox" aria-label="Selecionar ${esc(it.name)}"></td>
       <td><button type="button" class="item-name" aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu">
-        ${it.isDir ? (it.mount ? locationIcon({ ...it.mount, receivedShare:it.receivedShare }) : folderIcon(it.name, it.icon, it.receivedShare)) : fileIcon(it.name)} ${esc(it.name)}
+        <span class="explorer-item-art" aria-hidden="true">${it.isDir ? (it.mount ? locationIcon({ ...it.mount, receivedShare:it.receivedShare }) : folderIcon(it.name, it.icon, it.receivedShare)) : fileIcon(it.name)}</span>
+        <span class="explorer-item-label">${esc(it.name)}</span>
       </button> ${roFlag ? '<span class="ro-flag">RO</span>' : it.mount?.access === 'RW' && it.remote ? '<span class="ro-flag">RW</span>' : ''}</td>
       <td class="num">${it.isDir ? '—' : fmtSize(it.size)}</td>
       <td>${fmtDate(it.mtime)}</td>`;
@@ -966,9 +1044,16 @@ function renderListing(items) {
       refreshTransferActions();
       const allLocal = selected.length > 0 && selected.every(input => input.dataset.remote === 'false');
       $('#btnZip').disabled = !allLocal;
+      $('#btnArchiveCreate').disabled = !allLocal;
       $('#btnPublishMedia').disabled = !allLocal || selected.some(input => input.dataset.file !== 'true');
     };
     const name = tr.querySelector('.item-name');
+    if (!it.isDir && !it.remote && it.readable !== false && it.size > 0 && it.size <= 8*1024*1024 &&
+        /\.(?:jpe?g|png|webp|avif|gif|bmp)$/i.test(it.name) && applicationCanOpen(it.vpath,'media')) {
+      const art = name.querySelector('.explorer-item-art');
+      art.dataset.thumbnailUrl = API + '?' + new URLSearchParams({action:'preview',path:it.vpath});
+      if (explorerView.value === 'thumbs') addExplorerThumbnail(art);
+    }
     name.onclick = () => {
       if (!it.isDir && it.canDownload === false) {
         toast('Este item não está disponível para download no PHPDesktopAiR.', true);
@@ -1000,7 +1085,7 @@ function renderListing(items) {
 // ---------- navegação ----------
 let navigationRequest = 0;
 
-async function navigate(vpath) {
+async function navigate(vpath, focusListing = false) {
   remotePreviewRequest?.abort();
   remotePreviewRequest = null;
   closeItemContextMenu();
@@ -1023,6 +1108,7 @@ async function navigate(vpath) {
     }
     renderBreadcrumbs();
     renderListing(data.items);
+    if (focusListing === true && activeFileWindow?.key === 'app:files') focusExplorerListing();
     renderQuota(data.quota);
     const canWriteFolder = vpath !== '/' && (data.remote ? Boolean(data.writable) : data.loc?.access === 'RW');
     $('#btnNewFolder').disabled = !canWriteFolder;
@@ -1079,7 +1165,7 @@ async function openFolderShare(item) {
 async function itemOp(op, it) {
   try {
     switch (op) {
-      case 'open': navigate(it.vpath); break;
+      case 'open': navigate(it.vpath,true); break;
       case 'copy': setFileClipboard('copy', [it.vpath]); break;
       case 'cut': setFileClipboard('move', [it.vpath]); break;
       case 'copyTo': openTransferDestination('copy', [it.vpath]); break;
@@ -1101,7 +1187,9 @@ async function itemOp(op, it) {
       case 'zip': downloadZip([it.vpath]); break;
       case 'download': window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank'); break;
       case 'view': await viewFile(it); break;
-      case 'viewText': await openCodeEditor(it); break;
+      case 'viewText': await openCodeEditor(it,true); break;
+      case 'archiveInspect': await inspectExplorerZip(it); break;
+      case 'archiveExtract': await extractExplorerZip(it); break;
       case 'viewOffice': await openOfficeDocument(it); break;
       case 'editImage': await editImage(it); break;
       case 'rename': {
@@ -1302,6 +1390,7 @@ function canOpenCode(item) {
 }
 
 async function viewFile(it) {
+  if (!it.remote && /\.zip$/i.test(it.name)) { await inspectExplorerZip(it); return; }
   const app = associatedApp(it);
   if (app && !applicationCanOpen(it.vpath,app)) return itemOp('download', it);
   if (csvFile(it)) {
@@ -1324,19 +1413,7 @@ async function viewFile(it) {
   }
   if (!applicationCanOpen(it.vpath,'code')) return itemOp('download', it);
   try {
-    const f = await fetchJson(`?action=read&path=${encodeURIComponent(it.vpath)}`);
-    if (f.isText) {
-      openModal(`Editar: ${f.name}`, `
-        <textarea id="editArea" ${f.writable ? '' : 'readonly'}>${esc(f.content)}</textarea>`,
-        async () => {
-          if (!f.writable) return false;
-          await api('write', { method: 'POST', data: { path: f.vpath, content: $('#editArea').value } });
-          toast('Salvo.');
-          return false;
-        }, f.writable ? 'Salvar' : 'Fechar');
-    } else {
-      window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank');
-    }
+    await openCodeEditor(it,true);
   } catch (e) {
     // não legível como texto → download
     window.open(`${API}?action=download&path=${encodeURIComponent(it.vpath)}`, '_blank');
@@ -2574,11 +2651,45 @@ desktopLaunchFiles.onclick = () => {
     const windowState = registerFileWindow(fileManagerKey, { name: 'Gerenciador de Arquivos' }, fileManagerPanel);
     windowState.parking = $('#fileManagerParking');
     windowState.onHide = closeItemContextMenu;
-    refreshAll();
+    windowState.remoteHome = true;
+    windowState.onShow = focusExplorerListing;
+    refreshAll().then(() => { if (activeFileWindow === windowState) focusExplorerListing(); });
   } catch (error) {
     toast(error.message, true);
   }
 };
+
+$('[data-open-notepad]').onclick = () => {
+  openCodeEditor(null,true).catch(error => toast(error.message,true));
+};
+
+fileManagerPanel.addEventListener('keydown',event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!$('#modal').classList.contains('hidden') || $('#officeDestinationDialog').open) return;
+  const {target,key} = event;
+  const editing = target.matches('input:not([type=checkbox]),select,textarea,[contenteditable]');
+  if (isPlayerBackKey(key) && !(editing && key === 'Backspace')) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (state.path === '/') fileManagerPanel.querySelector('[data-window-minimize]').click();
+    else navigate(state.path.split('/').slice(0,-1).join('/') || '/',true);
+    return;
+  }
+  if (editing) return;
+  const name = target.closest('.item-name');
+  if (name && (key === ' ' || key === 'SelectItem')) {
+    event.preventDefault();
+    if (!event.repeat) name.closest('tr').querySelector('input[type=checkbox]').click();
+    return;
+  }
+  if ((name && ['Info','MediaInfo'].includes(key)) || (target === folderSurface && /^Arrow/.test(key))) {
+    event.preventDefault();
+    if (name) name.dispatchEvent(new KeyboardEvent('keydown',{key:'ContextMenu',bubbles:true,cancelable:true}));
+    else focusExplorerListing();
+    return;
+  }
+  navigatePlayerControls(fileManagerPanel,event);
+});
 
 const desktopHomeButton = $('#desktopHomeButton');
 let desktopClickTimer;

@@ -19,6 +19,7 @@ const codeLanguages = {
 const monacoPath = new URL('../vendor/monaco-0.55.1/vs/', document.currentScript.src);
 let monacoPromise;
 let codeOpenRequest = 0;
+let noteDraftId = 0;
 
 function loadMonaco() {
   if (!monacoPromise) {
@@ -63,9 +64,14 @@ function codeTextFormat(content) {
   return { bom, ending: endings[0] || '\n', mixed: endings.length > 1, text: source.replace(/\r\n?/g, '\n') };
 }
 
-async function openCodeEditor(item) {
+async function openCodeEditor(item, forceNotepad = false) {
+  const newNote = !item;
+  if (newNote) item = {name:'Nova nota.txt',vpath:''};
+  const mode = codeLanguage(item.name,item.mime || item.mimeType);
+  const notepad = newNote || forceNotepad || mode?.[0] === 'plaintext';
+  if (!mode && !notepad) throw new Error('Tipo de texto não reconhecido.');
   if (!appAvailable('code')) return;
-  const key = 'code:' + item.vpath;
+  const key = 'code:' + (newNote ? 'draft:' + ++noteDraftId : item.vpath);
   const existing = fileWindows.get(key);
   if (existing) {
     showFileWindow(existing);
@@ -73,10 +79,11 @@ async function openCodeEditor(item) {
   }
   checkFileWindowLimit();
   const request = ++codeOpenRequest;
-  const [language, label] = codeLanguage(item.name, item.mime || item.mimeType);
+  const [language, label] = notepad ? ['plaintext','Texto'] : mode;
   const [monaco, file] = await Promise.all([
-    language === 'plaintext' ? loadMonaco().catch(() => null) : loadMonaco(),
-    fetchJson(`?action=readCode${csvFile(item) ? '&legacyCsv=1' : ''}&path=${encodeURIComponent(item.vpath)}`)
+    notepad ? null : loadMonaco(),
+    newNote ? {content:'',hash:'',writable:true} :
+      fetchJson(`?action=readCode${csvFile(item) ? '&legacyCsv=1' : ''}&path=${encodeURIComponent(item.vpath)}`)
   ]);
   if (request !== codeOpenRequest) return;
   checkFileWindowLimit();
@@ -84,13 +91,14 @@ async function openCodeEditor(item) {
   const writable = file.writable && !format.mixed;
   let original = format.text;
   let hash = file.hash;
+  let filePath = item.vpath;
   let model;
   let editor;
   let baseline;
   let comparison;
   const panel = document.createElement('section');
   panel.hidden = true;
-  panel.className = 'office-document code-editor';
+  panel.className = 'office-document code-editor' + (notepad ? ' notepad' : '');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', item.name);
@@ -113,7 +121,7 @@ async function openCodeEditor(item) {
   ` : '';
   panel.innerHTML = `
       <header class="code-tools">
-        <h2 class="code-filename" title="${esc(item.name)}">${fileIcon(item.name)}<span>${esc(item.name)}</span></h2>
+        <h2 class="code-filename" title="${esc(item.name)}">${fileIcon(item.name)}<span data-note-title>${esc(notepad ? 'Bloco de Notas · ' + item.name : item.name)}</span></h2>
         <div class="code-actions" role="group" aria-label="Ferramentas do editor">
           ${monacoTools}
           ${writable ? `<button type="button" class="btn primary" data-code-save title="Salvar (Ctrl+S)">
@@ -152,15 +160,37 @@ async function openCodeEditor(item) {
   windowState.save = async (copy = false) => {
     if (!writable || windowState.saving) return;
     const edited = value();
-    if (!copy && edited === original) {
+    if (filePath && !copy && edited === original) {
       updateDirty(false);
       return;
     }
     windowState.saving = saveButton.disabled = true;
     try {
       const content = format.bom + edited.replace(/\n/g, format.ending);
+      if (!filePath) {
+        const target = await chooseFileDestination(item.name,'txt','code',true);
+        if (!target) throw new Error('Salvamento cancelado.');
+        const result = await api('createTextNote',{method:'POST',data:{...target,content}});
+        if (!copy) {
+          filePath = result.path;
+          hash = result.hash;
+          original = edited;
+          item.name = target.name;
+          fileWindows.delete(windowState.key);
+          windowState.key = 'code:' + filePath;
+          fileWindows.set(windowState.key,windowState);
+          windowState.name = item.name;
+          windowState.task.querySelector('span').textContent = item.name;
+          panel.querySelector('[data-note-title]').textContent = 'Bloco de Notas · ' + item.name;
+          panel.setAttribute('aria-label',item.name);
+        }
+        updateDirty(copy ? false : value() !== edited);
+        status.textContent = copy ? 'Cópia salva.' : 'Nota salva.';
+        refreshAll();
+        return;
+      }
       const result = await api(copy ? 'writeCodeCopy' : 'writeCode', {
-        method: 'POST', data: { path: item.vpath, content, hash }
+        method: 'POST', data: { path:filePath, content, hash }
       });
       if (!copy) {
         original = edited;

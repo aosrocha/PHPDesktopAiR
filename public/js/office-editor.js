@@ -12,7 +12,7 @@ const officeTemplates = {
 };
 let officeDraft = 0;
 
-async function chooseFileDestination(filename, format, app = 'office') {
+async function chooseFileDestination(filename, format, app = 'office', localOnly = false) {
   const dialog = $('#officeDestinationDialog');
   if (dialog.open) return null;
   const {locations} = await fetchJson('?action=locations&app='+app);
@@ -27,7 +27,7 @@ async function chooseFileDestination(filename, format, app = 'office') {
   let destination = null;
   label.textContent = 'Selecione uma pasta de destino.';
   submit.disabled = true;
-  const roots = locations.filter(location => location.access === 'RW' && !/^(?:ftp|sftp)-/.test(location.id) &&
+  const roots = locations.filter(location => (!localOnly || location.type === 'local') && location.access === 'RW' && !/^(?:ftp|sftp)-/.test(location.id) &&
     (!location.classification?.extensions?.length || location.classification.extensions.includes(format.toLowerCase())));
   const root = document.createElement('details');
   root.open = true;

@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="vendor/video-library/video-library.css?v=layered-backdrop">
 <link rel="stylesheet" href="vendor/system-monitor/monitor.css?v=windows-disks">
 <link rel="stylesheet" href="css/interface-themes.css?v=international-club-themes">
+<link rel="stylesheet" href="css/explorer.css?v=1">
 </head>
 <body>
 
@@ -83,6 +84,7 @@
           <button class="desktop-tile" type="button" data-desktop-app="calendar" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
           <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg></span>Contatos</button>
           <button class="desktop-tile" type="button" data-desktop-app="calculator" data-open-calculator><span class="desktop-icon desktop-settings" aria-hidden="true">▦</span>Calculadora</button>
+          <button class="desktop-tile" type="button" data-desktop-app="code" data-open-notepad><span class="desktop-icon desktop-files" aria-hidden="true">▤</span>Bloco de Notas</button>
         </div>
       </section>
       <section aria-labelledby="desktopMultimedia" data-app-group="Multimídia" data-app-group-icon="ui-publicar-midias.png">
@@ -116,6 +118,9 @@
   <header class="topbar">
     <div id="breadcrumbs" class="breadcrumbs"></div>
     <div class="top-actions">
+      <label class="explorer-view-label">Exibição <select id="explorerView">
+        <option value="details">Detalhes</option><option value="icons">Ícones</option><option value="thumbs">Miniaturas</option>
+      </select></label>
       <input type="file" id="fileInput" multiple hidden>
       <details id="actionsMenu" class="toolbar-menu">
         <summary class="btn"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Ações</summary>
@@ -129,6 +134,7 @@
           <button id="btnCopyTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar-para.png" width="20" height="20" alt=""> Copiar para…</button>
           <button id="btnMoveTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-mover-para.png" width="20" height="20" alt=""> Mover para…</button>
           <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
+          <button id="btnArchiveCreate" type="button" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Criar ZIP da seleção…</button>
           <button id="btnPublishMedia" data-desktop-app="media" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
           <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
         </div>
@@ -243,10 +249,10 @@
 </div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="js/code-editor.js?v=desktopair"></script>
+<script src="js/code-editor.js?v=explorer-views"></script>
 <script src="js/desktop.js?v=launcher-carousel"></script>
 <script src="js/file-windows.js?v=launcher-media"></script>
-<script src="js/office-editor.js?v=desktopair"></script>
+<script src="js/office-editor.js?v=explorer-views"></script>
 <script src="js/csv-preview.js?v=desktopair"></script>
 <script src="js/image-editor.js?v=desktopair"></script>
 <script src="vendor/calendar/calendar.js?v=desktopair"></script>
@@ -263,6 +269,6 @@
 <script src="vendor/music/music.js?v=launcher-media"></script>
 <script src="vendor/video-library/video-library.js?v=launcher-media"></script>
 <script src="vendor/system-monitor/monitor.js?v=mce-navigation"></script>
-<script src="js/app.js?v=monitor-settings"></script>
+<script src="js/app.js?v=explorer-views"></script>
 </body>
 </html>

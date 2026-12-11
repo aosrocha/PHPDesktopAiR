@@ -1215,3 +1215,29 @@ Unidades de rede da sessão do usuário podem estar invisíveis para o Apache.
 Nesse caso, cadastre o caminho UNC e conceda acesso à conta que executa o
 serviço. O monitor inclui dados selecionados do ambiente PHP para
 administradores, além do histórico recente de CPU na janela.
+
+
+### Visualizações, arquivos ZIP e Bloco de Notas
+
+**Gerenciador de Arquivos → Exibição** alterna entre **Detalhes**, **Ícones** e
+**Miniaturas**. A escolha fica salva no navegador. Miniaturas são exibidas
+para imagens locais compatíveis de até 8 MiB. Os outros arquivos usam seu
+ícone de tipo em tamanho maior.
+
+Em **Ações → Criar ZIP da seleção**, escolha o destino e o nome do arquivo.
+Abra um ZIP local para listar seu conteúdo ou extraí-lo em uma pasta nova.
+A extração respeita a cota e as extensões do destino, recusa sobrescrita,
+arquivos criptografados, links e caminhos que saiam da pasta. Limites de
+extração: 5.000 entradas e 512 MiB descompactados. As ações usam a extensão
+PHP zip.
+
+Use **Acessórios → Bloco de Notas** para criar notas TXT. Arquivos de texto
+simples abrem no Bloco de Notas e arquivos de código continuam no editor com
+realce. Use **Ctrl+S** para salvar. Notas novas podem ser salvas em locais
+graváveis que aceitem TXT.
+
+No Gerenciador de Arquivos, use as **setas** para mover o foco, **OK/Enter**
+para abrir ou acionar, **Voltar/Esc** para subir uma pasta e **Início/Home**
+para minimizar e voltar aos grupos do desktop. No teclado, **Espaço** marca o
+item focado e **Shift+F10** abre seu menu. No MCE, **Info** abre o menu quando
+o navegador recebe a tecla, e o controle pode marcar itens pelo checkbox.

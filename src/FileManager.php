@@ -918,7 +918,7 @@ class FileManager
             throw new FileManagerException('O PHP não conseguiu abrir este diretório.', 403);
         }
         while (($entry = readdir($dh)) !== false) {
-            if ($entry === '.' || $entry === '..') continue;
+            if ($entry === '.' || $entry === '..' || $this->isZipStage($entry)) continue;
             $full = rtrim($real, '/\\') . '/' . $entry;
             if ($sharedRoot !== null && ($sharedRoot === false || !$this->isInsideMount($full, $sharedRoot))) {
                 continue;
@@ -1124,9 +1124,14 @@ class FileManager
         return ['ok' => true];
     }
 
+    private function isZipStage(string $name): bool
+    {
+        return preg_match('/^\.pfm-unpack-[a-f0-9]{24}$/iD',$name) === 1;
+    }
+
     private function assertValidName(string $name): void
     {
-        if ($name === '' || $name === '.' || $name === '..' || str_contains($name, "\0")) {
+        if ($name === '' || $name === '.' || $name === '..' || str_contains($name, "\0") || $this->isZipStage($name)) {
             throw new FileManagerException('Nome inválido.');
         }
         if (PHP_OS_FAMILY === 'Windows' && (
@@ -1762,9 +1767,174 @@ class FileManager
         return ['ok' => true, 'size' => strlen($content)];
     }
 
-    /** Download: envia o arquivo com headers corretos */
+    public function sendZip(array $paths,int $userId): void
+    {
+        $temporary = $this->buildZip($paths,$userId);
+        try {
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="selecionados.zip"');
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . filesize($temporary));
+            readfile($temporary);
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    public function saveZip(array $paths,string $directory,string $name,int $userId): string
+    {
+        if (!preg_match('/\.zip$/iD',$name)) throw new FileManagerException('Informe um nome com extensão .zip.',400);
+        $temporary = $this->buildZip($paths,$userId);
+        try {
+            return $this->storeTemporary($temporary,$directory,$name,$userId);
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    private function storeTemporary(string $temporary,string $directory,string $name,int $userId): string
+    {
+        $input = @fopen($temporary,'rb');
+        if ($input === false) throw new FileManagerException('Não foi possível ler o arquivo temporário.',503);
+        try {
+            return $this->storeTransferFile($directory,$name,$input,$userId);
+        } finally {
+            fclose($input);
+        }
+    }
+
+    public function createTextNote(string $directory,string $name,string $content,int $userId): array
+    {
+        if (!preg_match('/\.txt$/iD',$name)) throw new FileManagerException('Use a extensão .txt para notas novas.',400);
+        $result = self::codeContent($content,true);
+        $temporary = tmpfile();
+        if ($temporary === false) throw new FileManagerException('Não foi possível preparar o texto.',503);
+        try {
+            if (fwrite($temporary,$content) !== strlen($content)) throw new FileManagerException('Não foi possível preparar o texto.',503);
+            $path = $this->storeTransferFile($directory,$name,$temporary,$userId);
+            return ['path'=>$path,'hash'=>$result['hash']];
+        } finally {
+            fclose($temporary);
+        }
+    }
+
+    private function openZip(string $path,int $userId): ZipArchive
+    {
+        if (!class_exists(ZipArchive::class)) throw new FileManagerException('O servidor precisa da extensão PHP zip.',501);
+        $source = $this->transferPath($path,$userId);
+        if (!is_file($source) || !preg_match('/\.zip$/iD',$source)) throw new FileManagerException('Selecione um arquivo ZIP.',400);
+        $zip = new ZipArchive();
+        if ($zip->open($source,ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+            throw new FileManagerException('Não foi possível abrir este ZIP.',400);
+        }
+        return $zip;
+    }
+
+    public function inspectZip(string $path,int $userId): array
+    {
+        $zip = $this->openZip($path,$userId);
+        try {
+            $entries = [];
+            for ($index = 0; $index < min($zip->numFiles,300); $index++) {
+                $stat = $zip->statIndex($index);
+                if ($stat) $entries[] = ['name'=>$stat['name'],'size'=>$stat['size']];
+            }
+            return ['entries'=>$entries,'total'=>$zip->numFiles];
+        } finally {
+            $zip->close();
+        }
+    }
+
+    public function unpackZip(string $path,string $directory,string $name,int $userId): string
+    {
+        $this->assertValidName($name);
+        if (str_contains($name,'/') || str_contains($name,chr(92))) throw new FileManagerException('Nome inválido para a pasta de extração.',400);
+        [$location] = $this->resolveVirtualPath($directory,$userId);
+        $root = $this->transferPath($directory,$userId,true);
+        if (!is_dir($root)) throw new FileManagerException('Pasta de destino indisponível.',404);
+        $destination = rtrim($root,'/\\') . '/' . $name;
+        if (file_exists($destination) || is_link($destination)) throw new FileManagerException('A pasta de extração já existe.',409);
+
+        $zip = $this->openZip($path,$userId);
+        $stage = null;
+        try {
+            if ($zip->numFiles > 5000) throw new FileManagerException('O ZIP excede 5.000 entradas.',413);
+            $total = 0;
+            $entries = [];
+            $limit = 512 * 1024 * 1024;
+            for ($index = 0; $index < $zip->numFiles; $index++) {
+                $stat = $zip->statIndex($index);
+                if (!$stat || ($stat['encryption_method'] ?? 0) !== 0) {
+                    throw new FileManagerException('A extração de entradas criptografadas não está disponível.',400);
+                }
+                $entry = $stat['name'];
+                $folder = str_ends_with($entry,'/');
+                $clean = $folder ? substr($entry,0,-1) : $entry;
+                if (str_contains($clean,chr(92)) || str_contains($clean,':') || strlen($clean) > 1024) {
+                    throw new FileManagerException('O ZIP contém um caminho de entrada inválido.',400);
+                }
+                foreach (explode('/',$clean) as $part) $this->assertValidName($part);
+                if ($zip->getExternalAttributesIndex($index,$os,$attrs) && $os === ZipArchive::OPSYS_UNIX
+                    && !in_array(($attrs >> 16) & 0170000,[0,0040000,0100000],true)) {
+                    throw new FileManagerException('O ZIP contém um link ou um tipo de arquivo especial.',400);
+                }
+                if (!$folder) {
+                    $location->requireFile(basename($clean));
+                    $total += $stat['size'];
+                    if ($total > $limit) throw new FileManagerException('O ZIP excede 512 MiB descompactados.',413);
+                }
+                $entries[] = [$clean,$folder,$stat];
+            }
+            $this->assertQuota($location,$total);
+            $temporaryDir = rtrim($root,'/\\') . '/.pfm-unpack-' . bin2hex(random_bytes(12));
+            if (!@mkdir($temporaryDir,0700)) throw new FileManagerException('Não foi possível criar a pasta temporária.',503);
+            $stage = $temporaryDir;
+            foreach ($entries as [$entry,$folder,$stat]) {
+                $target = $stage . '/' . $entry;
+                $parent = $folder ? $target : dirname($target);
+                if (!is_dir($parent) && !@mkdir($parent,0700,true)) throw new FileManagerException('O ZIP contém caminhos conflitantes ou inválidos.',400);
+                if (!$folder) $this->writeZipEntry($zip,$stat,$target);
+            }
+            if (file_exists($destination) || is_link($destination) || !@rename($stage,$destination)) {
+                throw new FileManagerException('Não foi possível concluir a extração. Confira se a pasta de destino já existe.',409);
+            }
+            $stage = null;
+            return rtrim($directory,'/') . '/' . $name;
+        } finally {
+            $zip->close();
+            if ($stage !== null) $this->removeTree($stage);
+        }
+    }
+
+    private function writeZipEntry(ZipArchive $zip,array $stat,string $target): void
+    {
+        $input = $zip->getStream($stat['name']);
+        if ($input === false) throw new FileManagerException('Não foi possível ler uma entrada do ZIP.',400);
+        try {
+            $output = @fopen($target,'xb');
+            if ($output === false) throw new FileManagerException('O ZIP contém entradas repetidas ou conflitantes.',400);
+            try {
+                $hash = hash_init('crc32b');
+                $remaining = $stat['size'];
+                while (($chunk = @fread($input,65536)) !== false && $chunk !== '') {
+                    $remaining -= strlen($chunk);
+                    if ($remaining < 0 || fwrite($output,$chunk) !== strlen($chunk)) break;
+                    hash_update($hash,$chunk);
+                }
+                if ($chunk === false || $remaining !== 0 || !feof($input) ||
+                    hash_final($hash) !== sprintf('%08x',$stat['crc'] & 0xffffffff) || !fflush($output)) {
+                    throw new FileManagerException('Uma entrada do ZIP está corrompida ou incompleta.',400);
+                }
+            } finally {
+                fclose($output);
+            }
+        } finally {
+            fclose($input);
+        }
+    }
+
     /** Gera um ZIP preservando os caminhos relativos à raiz virtual. */
-    public function sendZip(array $paths, int $userId): void
+    private function buildZip(array $paths, int $userId): string
     {
         if ($paths === [] || count($paths) > 500) {
             throw new FileManagerException('Selecione de 1 a 500 itens.', 400);
@@ -1813,20 +1983,17 @@ class FileManager
             if (!$zip->close()) {
                 throw new FileManagerException('Não foi possível finalizar o ZIP.', 500);
             }
-            header('Content-Type: application/zip');
-            header('Content-Disposition: attachment; filename="selecionados.zip"');
-            header('X-Content-Type-Options: nosniff');
-            header('Content-Length: ' . filesize($temporary));
-            readfile($temporary);
-        } finally {
+            return $temporary;
+        } catch (Throwable $error) {
             unset($zip);
-            unlink($temporary);
+            @unlink($temporary);
+            throw $error;
         }
     }
 
     private function addZipEntry(ZipArchive $zip, string $source, string $entry, array &$entries, FileLocation $location): void
     {
-        if (isset($entries[$entry]) || is_link($source)) {
+        if (isset($entries[$entry]) || is_link($source) || $this->isZipStage(basename($source))) {
             return;
         }
         if (str_contains($entry, '\\')) {

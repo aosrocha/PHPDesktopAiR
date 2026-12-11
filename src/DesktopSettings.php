@@ -24,7 +24,7 @@ final class DesktopSettings
     ];
 
     private const ACTIONS = [
-        'files' => ['locations','list','download','zip','upload','copy','move','delete','rename','mkdir','setFolderIcon',
+        'files' => ['locations','list','download','zip','archiveInspect','archiveCreate','archiveExtract','upload','copy','move','delete','rename','mkdir','setFolderIcon',
             'folderShare','saveFolderShare','listMediaShares','createMediaShare','revokeMediaShare'],
         'monitor' => ['systemMonitor'],
         'mail' => ['mail'],
@@ -35,7 +35,7 @@ final class DesktopSettings
         'calendar' => ['calendar'],
         'contacts' => ['contacts'],
         'office' => ['officeSettings','writeOffice','writeOfficeCopy','writeOfficeAs'],
-        'code' => ['read','write','readCode','writeCode','writeCodeCopy'],
+        'code' => ['read','write','readCode','writeCode','writeCodeCopy','createTextNote'],
         'paint' => ['imageSettings','writeImage','writeImageCopy','writeImageAs'],
         'media' => ['preview'],
     ];

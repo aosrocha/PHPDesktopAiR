@@ -216,7 +216,7 @@ try {
     if ($writesMusicCollection || (($userId !== null || ($action === 'loginSecondFactor' && isset($_SESSION['totpAuth']))
         || ($action === 'completePasswordChange' && isset($_SESSION['passwordChange'])))
         && in_array($action, [
-        'upload', 'musicSaveTrackTags', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
+        'upload', 'musicSaveTrackTags', 'karaokeImport', 'karaokeTrackDelete', 'karaokeYoutubeReplace', 'karaokeLocalReplace', 'write', 'writeCode', 'writeCodeCopy', 'createTextNote', 'archiveCreate', 'archiveExtract', 'writeOffice', 'writeOfficeCopy', 'writeOfficeAs', 'writeImageAs', 'writeImage', 'writeImageCopy', 'copy', 'move', 'delete', 'rename', 'mkdir',
         'addLocation', 'removeLocation', 'saveLocationType', 'deleteLocationType', 'assignLocationType', 'setUserQuota', 'saveGroupLocations', 'saveAccessGroup', 'saveUserProfile', 'saveOwnProfile',
         'loginSecondFactor', 'resetUserPassword', 'completePasswordChange', 'googleAccount', 'saveOwnAvatar', 'confirmTwoFactor', 'disableTwoFactor', 'setUserDeleted', 'purgeUserHome',
     ], true))) {
@@ -233,7 +233,7 @@ try {
     if ($application !== null) {
         needLogin();
         $scopedApps = match ($action) {
-            'list','locations' => ['office','paint','mail'],
+            'list','locations' => ['office','paint','mail','code'],
             'download' => ['office','mail'],
             'preview' => ['paint'],
             default => [],
@@ -2308,6 +2308,38 @@ try {
             needLogin();
             $b = body();
             echo json_encode($fm->writeFile((string)($b['path'] ?? ''), (string)($b['content'] ?? ''), $userId));
+            break;
+        }
+
+        case 'archiveInspect': {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || !is_string($_GET['path'] ?? null)) {
+                throw new FileManagerException('Informe o arquivo ZIP.',400);
+            }
+            session_write_close();
+            echo json_encode(['ok'=>true] + $fm->inspectZip($_GET['path'],$userId),JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            break;
+        }
+
+        case 'archiveCreate':
+        case 'archiveExtract':
+        case 'createTextNote': {
+            $data = jsonPost();
+            $directory = $data['directory'] ?? null;
+            $name = $data['name'] ?? null;
+            if (!is_string($directory) || !is_string($name) || strlen($name) > 240) {
+                throw new FileManagerException('Informe a pasta e o nome de destino.',400);
+            }
+            session_write_close();
+            if ($action === 'archiveCreate' && is_array($data['paths'] ?? null)) {
+                $result = ['path'=>$fm->saveZip($data['paths'],$directory,$name,$userId)];
+            } elseif ($action === 'archiveExtract' && is_string($data['path'] ?? null)) {
+                $result = ['path'=>$fm->unpackZip($data['path'],$directory,$name,$userId)];
+            } elseif ($action === 'createTextNote' && is_string($data['content'] ?? null)) {
+                $result = $fm->createTextNote($directory,$name,$data['content'],$userId);
+            } else {
+                throw new FileManagerException('Dados de origem inválidos.',400);
+            }
+            echo json_encode(['ok'=>true] + $result,JSON_THROW_ON_ERROR);
             break;
         }
 
