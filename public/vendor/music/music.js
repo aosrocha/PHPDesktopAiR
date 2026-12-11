@@ -33,6 +33,22 @@ function musicTransport() {
     <button type="button" class="btn" data-next aria-label="Próxima faixa" title="Próxima faixa">⏭</button>`;
 }
 
+function shuffleMusicTracks(tracks) {
+  const order = tracks.slice();
+  for (let index = order.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [order[index], order[other]] = [order[other], order[index]];
+  }
+  return order;
+}
+
+function nextMusicTrack(length, current, repeat, automatic = false) {
+  if (current < 0) return -1;
+  if (automatic && repeat === 'track') return current;
+  if (current + 1 < length) return current + 1;
+  return repeat === 'playlist' ? 0 : -1;
+}
+
 function createMusicVisualizer(audio, control) {
   const canvas = control.querySelector('canvas');
   const paint = canvas.getContext('2d');
@@ -187,6 +203,7 @@ function openMusic() {
       <button type="button" class="btn" data-reload>Atualizar biblioteca</button></aside>
     <section class="music-content" aria-label="Faixas da playlist">
       <header class="music-hero">
+        <div class="music-cd-case" aria-hidden="true"><span>♫</span><img data-cover alt="" hidden></div>
         <div class="music-playlist-heading">
           <div class="music-playlist-title"><h2 data-title>Biblioteca</h2>
             <button type="button" class="btn primary music-playlist-play" data-playlist-play aria-label="Reproduzir playlist" title="Reproduzir playlist" disabled>▶</button>
@@ -202,7 +219,11 @@ function openMusic() {
   </div>
   <footer class="music-controls">
     <div class="music-now"><span aria-hidden="true">♫</span><strong data-now>Nenhuma faixa em reprodução</strong></div>
-    <div class="music-transport">${musicTransport()}</div>
+    <div class="music-transport">
+      <button type="button" class="btn music-mode" data-shuffle aria-pressed="false" aria-label="Reprodução aleatória" title="Reprodução aleatória">⤨</button>
+      ${musicTransport()}
+      <button type="button" class="btn music-mode" data-repeat aria-label="Repetição desativada" title="Repetição desativada">↻<small aria-hidden="true"></small></button>
+    </div>
     <div class="music-progress"><time data-elapsed>0:00</time><input type="range" data-seek min="0" max="0" step="0.1" value="0" aria-label="Posição da faixa" disabled><time data-duration>0:00</time></div>
     <label class="music-volume">Volume <input type="range" min="0" max="1" step="0.05" value="1" data-volume></label>
     <p data-playback-status role="status" hidden></p><audio preload="metadata"></audio>
@@ -214,8 +235,13 @@ function openMusic() {
   const list = find('[data-tracks]'), search = find('[data-search]'), status = find('[data-status]');
   const seek = find('[data-seek]'), playbackStatus = find('[data-playback-status]');
   const visualizer = createMusicVisualizer(audio, find('[data-meter]'));
+  const cover = find('[data-cover]'), shuffleButton = find('[data-shuffle]'), repeatButton = find('[data-repeat]');
+  cover.onerror = () => { cover.hidden = true; };
   let playlists = [], tracks = [], selected = '', queue = [], current = -1, playlistTracks = [];
   let libraryRequest = 0, closed = false;
+  let shuffle = false, repeat = 'off', naturalOrder = [];
+  const repeatModes = ['off','playlist','track'];
+  const repeatLabels = {off:'Repetição desativada', playlist:'Repetir playlist', track:'Repetir faixa'};
 
   const state = registerFileWindow(key, {name:'Música'}, panel);
   mini.innerHTML = `<button type="button" class="btn music-mini-title" data-restore title="Abrir Música">♫ <span data-now></span></button>${musicTransport()}`;
@@ -234,8 +260,8 @@ function openMusic() {
       button.title = playing ? 'Pausar' : 'Reproduzir';
       button.setAttribute('aria-label', button.title);
       button.disabled = !track && (scope === mini || !playlistTracks.length);
-      scope.querySelector('[data-prev]').disabled = !track || (current === 0 && audio.currentTime < 3);
-      scope.querySelector('[data-next]').disabled = !track || current >= queue.length - 1;
+      scope.querySelector('[data-prev]').disabled = !track || (current === 0 && audio.currentTime < 3 && repeat !== 'playlist');
+      scope.querySelector('[data-next]').disabled = nextMusicTrack(queue.length, current, repeat) === -1;
     }
     mini.hidden = closed || !panel.hidden || !track;
     const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -278,7 +304,10 @@ function openMusic() {
 
   function startPlaylist(track = null) {
     if (!playlistTracks.length) return;
-    queue = playlistTracks.slice();
+    naturalOrder = playlistTracks.slice();
+    queue = shuffle
+      ? (track ? [track, ...shuffleMusicTracks(naturalOrder.filter(item => item !== track))] : shuffleMusicTracks(naturalOrder))
+      : naturalOrder.slice();
     playTrack(track ? queue.indexOf(track) : 0);
   }
 
@@ -290,16 +319,38 @@ function openMusic() {
     };
     scope.querySelector('[data-prev]').onclick = () => {
       if (audio.currentTime >= 3) audio.currentTime = 0;
-      else playTrack(current - 1);
+      else playTrack(current > 0 ? current - 1 : repeat === 'playlist' ? queue.length - 1 : -1);
     };
-    scope.querySelector('[data-next]').onclick = () => playTrack(current + 1);
+    scope.querySelector('[data-next]').onclick = () => playTrack(nextMusicTrack(queue.length, current, repeat));
   }
+  shuffleButton.onclick = () => {
+    shuffle = !shuffle;
+    shuffleButton.setAttribute('aria-pressed', String(shuffle));
+    if (current >= 0) {
+      const track = queue[current];
+      queue = shuffle
+        ? queue.slice(0, current + 1).concat(shuffleMusicTracks(queue.slice(current + 1)))
+        : naturalOrder.slice();
+      current = queue.indexOf(track);
+    }
+    updatePlayback();
+  };
+  repeatButton.onclick = () => {
+    repeat = repeatModes[(repeatModes.indexOf(repeat) + 1) % repeatModes.length];
+    repeatButton.title = repeatLabels[repeat];
+    repeatButton.setAttribute('aria-label', repeatLabels[repeat]);
+    repeatButton.dataset.mode = repeat;
+    repeatButton.querySelector('small').textContent = repeat === 'track' ? '1' : '';
+    updatePlayback();
+  };
   for (const event of ['playing','pause','ended','emptied','waiting']) {
     audio.addEventListener(event, visualizer.refresh);
   }
   audio.addEventListener('ended', () => {
-    if (current + 1 < queue.length) playTrack(current + 1);
-    else updatePlayback();
+    const next = nextMusicTrack(queue.length, current, repeat, true);
+    if (next < 0) updatePlayback();
+    else if (next === current) { audio.currentTime = 0; play(); }
+    else playTrack(next);
   });
   for (const event of ['play','pause','timeupdate','durationchange','emptied']) {
     audio.addEventListener(event, () => { if (!closed) updatePlayback(); });
@@ -319,6 +370,14 @@ function openMusic() {
     const query = search.value.trim().toLocaleLowerCase('pt-BR');
     const visibleTracks = playlistTracks.filter(track => track.path.toLocaleLowerCase('pt-BR').includes(query));
     find('[data-title]').textContent = playlist?.name || 'Biblioteca';
+    const coverUrl = playlist?.hasCover ? API + '?' + new URLSearchParams({action:'musicCover', path:playlist.path}) : '';
+    if (!coverUrl) {
+      cover.hidden = true;
+      cover.removeAttribute('src');
+    } else if (cover.getAttribute('src') !== coverUrl) {
+      cover.hidden = false;
+      cover.src = coverUrl;
+    }
     find('[data-count]').textContent = playlist ? `${visibleTracks.length} de ${playlistTracks.length} faixas` : '';
     find('[data-playlist-play]').disabled = !playlistTracks.length;
     const rows = document.createDocumentFragment();
@@ -363,6 +422,7 @@ function openMusic() {
     const request = ++libraryRequest;
     if (reset) {
       queue = [];
+      naturalOrder = [];
       current = -1;
       audio.pause();
       audio.removeAttribute('src');
@@ -374,6 +434,7 @@ function openMusic() {
       const library = await api('musicLibrary');
       if (closed || request !== libraryRequest) return;
       ({playlists, tracks} = library);
+      cover.removeAttribute('src');
       if (!playlists.some(item => item.path === selected)) selected = '';
       status.textContent = !playlists.length ? 'Configure a pasta em Painel de Controle → Configuração de aplicativos → Opções de Música.'
         : library.partial ? 'Parte da biblioteca não pôde ser listada. Confira o tamanho da coleção e as permissões.'

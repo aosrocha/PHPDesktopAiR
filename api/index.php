@@ -272,6 +272,18 @@ try {
             break;
         }
 
+        case 'musicCover': {
+            $method = $_SERVER['REQUEST_METHOD'] ?? '';
+            if (!in_array($method, ['GET','HEAD'], true)) {
+                header('Allow: GET, HEAD');
+                throw new FileManagerException('Método não permitido.', 405);
+            }
+            $path = MusicLibrary::cover($fm, $userId, $desktopAccess->musicFolder(), (string)($_GET['path'] ?? ''));
+            session_write_close();
+            $fm->streamPreview($path, 'image/png', 'cover.png', $method === 'HEAD', null);
+            break;
+        }
+
         case 'musicStream': {
             $method = $_SERVER['REQUEST_METHOD'] ?? '';
             if (!in_array($method, ['GET','HEAD'], true)) {

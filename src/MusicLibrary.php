@@ -26,7 +26,7 @@ final class MusicLibrary
 
         while ($pending) {
             [$directory, $relative, $title] = array_pop($pending);
-            $playlists[] = ['path'=>$relative, 'name'=>$title];
+            $playlists[] = ['path'=>$relative, 'name'=>$title, 'hasCover'=>self::coverFile($directory) !== null];
             $handle = @opendir($directory);
             if ($handle === false) {
                 $partial = true;
@@ -61,6 +61,38 @@ final class MusicLibrary
         usort($playlists, $byPath);
         usort($tracks, $byPath);
         return compact('playlists', 'tracks', 'partial');
+    }
+
+    private static function coverFile(string $directory): ?string
+    {
+        $expected = rtrim($directory, '/' . chr(92)) . '/cover.png';
+        $resolved = realpath($expected);
+        if ($resolved === false || is_link($expected) || !is_file($resolved) || !is_readable($resolved) ||
+            AppLibraryFolders::comparable($resolved) !== AppLibraryFolders::comparable($expected)) return null;
+        return $resolved;
+    }
+
+    public static function cover(FileManager $files, int $user, string $root, string $relative): string
+    {
+        if ($root === '' || strlen($relative) > 4096 || str_contains($relative, chr(92)) ||
+            preg_match('/[\x00-\x1f]/', $relative) ||
+            ($relative !== '' && array_intersect(explode('/', $relative), ['', '.', '..']))) {
+            throw new FileManagerException('Capa indisponível.', 404);
+        }
+        $rootFolder = AppLibraryFolders::directory($files, $user, $root);
+        $directory = $rootFolder;
+        if ($relative !== '') {
+            $directory = AppLibraryFolders::directory($files, $user, $root . '/' . $relative);
+            if (AppLibraryFolders::comparable($directory) !==
+                AppLibraryFolders::comparable(rtrim($rootFolder, '/' . chr(92)) . '/' . $relative)) {
+                throw new FileManagerException('Capa indisponível.', 404);
+            }
+        }
+        $cover = self::coverFile($directory);
+        if ($cover === null || (new finfo(FILEINFO_MIME_TYPE))->file($cover) !== 'image/png') {
+            throw new FileManagerException('Capa indisponível.', 404);
+        }
+        return $cover;
     }
 
     public static function track(FileManager $files, int $user, string $root, string $relative): array
