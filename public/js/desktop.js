@@ -426,18 +426,29 @@ async function refreshDesktopWallpapers() {
   for (const [surface] of surfaces) surface.style.removeProperty('--rotating-wallpaper');
   const images = Array.isArray(settings.images) ? settings.images.slice() : [];
   let previous;
-  async function rotate() {
-    if (document.hidden || !images.length) return;
+  let loading = false;
+  function rotate() {
+    if (loading || (document.hidden && previous) || !images.length) return;
     const choices = images.length > 1 ? images.filter(name => name !== previous) : images;
     previous = choices[Math.floor(Math.random() * choices.length)];
     const name = previous;
     const url = './api/index.php?' + new URLSearchParams({action:'desktopWallpaperImage',name});
     const image = new Image();
+    loading = true;
     image.onload = () => {
+      loading = false;
       if (request !== wallpaperRequest || name !== previous) return;
       for (const [surface,enabled] of surfaces) {
         if (enabled) surface.style.setProperty('--rotating-wallpaper','url("' + url + '")');
       }
+    };
+    image.onerror = () => {
+      loading = false;
+      if (request !== wallpaperRequest) return;
+      const failed = images.indexOf(name);
+      if (failed !== -1) images.splice(failed,1);
+      previous = undefined;
+      rotate();
     };
     image.src = url;
   }
@@ -457,12 +468,26 @@ async function renderWallpaperSettings(host) {
       <label><input name="desktop" type="checkbox"> Alternar imagens no desktop</label>
       <button class="btn primary" type="submit" disabled>Salvar fundos</button>
     </form>
-    <p role="status"></p>`;
+    <p role="status" data-wallpaper-report></p>
+    <p role="status" data-wallpaper-feedback></p>`;
   const form = host.querySelector('form');
   const button = form.querySelector('button');
-  const status = host.querySelector('[role=status]');
+  const report = host.querySelector('[data-wallpaper-report]');
+  const status = host.querySelector('[data-wallpaper-feedback]');
+  function display(settings, scan) {
+    const location = 'data/wallpapers' + (settings.folder ? '/' + settings.folder : '');
+    if (!scan.available) {
+      report.textContent = 'Pasta indisponível: ' + location + '. Confira se existe e se o PHP tem permissão de leitura.';
+      return;
+    }
+    const ignored = scan.skipped ? ' · ' + scan.skipped + ' arquivo(s) fora dos formatos ou limites aceitos' : '';
+    report.textContent = location + ' · ' + scan.count + ' imagem(ns) válida(s)' + ignored;
+    if (!settings.login && !settings.desktop) report.textContent += ' · Rotação desativada nas duas telas';
+    else if (settings.desktop && desktopHome.dataset.background === 'custom') report.textContent += ' · A imagem pessoal tem prioridade no desktop';
+  }
   try {
-    const {settings} = await api('desktopWallpaperSettings');
+    const {settings,status:scan} = await api('desktopWallpaperSettings');
+    display(settings,scan);
     const {folder,interval,login,desktop} = form.elements;
     folder.value = settings.folder;
     interval.value = settings.interval;
@@ -473,9 +498,10 @@ async function renderWallpaperSettings(host) {
       event.preventDefault();
       button.disabled = true;
       try {
-        await api('desktopWallpaperSettings',{method:'POST',data:{
+        const saved = await api('desktopWallpaperSettings',{method:'POST',data:{
           folder:folder.value.trim(), interval:interval.valueAsNumber, login:login.checked, desktop:desktop.checked
         }});
+        display(saved.settings,saved.status);
         status.textContent = 'Fundos atualizados.';
         refreshDesktopWallpapers();
       } catch (error) {

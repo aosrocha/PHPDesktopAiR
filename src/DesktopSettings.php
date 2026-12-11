@@ -70,7 +70,7 @@ final class DesktopSettings
 
     public function wallpaperSettings(): array
     {
-        return $this->load(0,'wallpapers') + ['folder'=>'','interval'=>30,'login'=>true,'desktop'=>false];
+        return $this->load(0,'wallpapers') + ['folder'=>'','interval'=>30,'login'=>true,'desktop'=>true];
     }
 
     private static function wallpaperDirectory(string $folder): ?string
@@ -104,7 +104,8 @@ final class DesktopSettings
 
     private static function wallpaperFile(string $directory,string $name): ?array
     {
-        if (!preg_match('/^[a-zA-Z0-9_-][a-zA-Z0-9_. -]{0,159}\.(?:jpe?g|png|webp)$/iD',$name)) return null;
+        if (strlen($name) > 255 || strpbrk($name, "/\\:") !== false || preg_match('/[\x00-\x1f\x7f]/',$name) ||
+            !preg_match('/^.+\.(?:jpe?g|png|webp)$/iuD',$name)) return null;
         $file = $directory . DIRECTORY_SEPARATOR . $name;
         if (is_link($file) || !is_file($file) || !is_readable($file)) return null;
         $size = @filesize($file);
@@ -115,20 +116,36 @@ final class DesktopSettings
         return ['path'=>$file,'mime'=>$image['mime'],'size'=>$size];
     }
 
+    private static function wallpaperCatalog(array $settings): array
+    {
+        $directory = self::wallpaperDirectory($settings['folder']);
+        $handle = $directory === null ? false : @opendir($directory);
+        if ($handle === false) return ['images'=>[],'available'=>false,'skipped'=>0];
+        $files = [];
+        $skipped = 0;
+        try {
+            while (($name = readdir($handle)) !== false && count($files) < 100) {
+                if ($name === '.' || $name === '..' || is_dir($directory . DIRECTORY_SEPARATOR . $name)) continue;
+                if (self::wallpaperFile($directory,$name) === null) $skipped++;
+                else $files[] = $name;
+            }
+        } finally {
+            closedir($handle);
+        }
+        return ['images'=>$files,'available'=>true,'skipped'=>$skipped];
+    }
+
+    public function wallpaperStatus(array $settings): array
+    {
+        $catalog = self::wallpaperCatalog($settings);
+        return ['available'=>$catalog['available'],'count'=>count($catalog['images']),'skipped'=>$catalog['skipped']];
+    }
+
     public function publicWallpaperSettings(): array
     {
         $settings = $this->wallpaperSettings();
-        $files = [];
-        $directory = self::wallpaperDirectory($settings['folder']);
-        if ($directory !== null && ($settings['login'] || $settings['desktop'])) {
-            foreach (new DirectoryIterator($directory) as $entry) {
-                $name = $entry->getFilename();
-                if (self::wallpaperFile($directory,$name) === null) continue;
-                $files[] = $name;
-                if (count($files) >= 100) break;
-            }
-        }
-        return ['images'=>$files,'interval'=>$settings['interval'],'login'=>$settings['login'],'desktop'=>$settings['desktop']];
+        $images = $settings['login'] || $settings['desktop'] ? self::wallpaperCatalog($settings)['images'] : [];
+        return ['images'=>$images,'interval'=>$settings['interval'],'login'=>$settings['login'],'desktop'=>$settings['desktop']];
     }
 
     public function wallpaper(string $name): array

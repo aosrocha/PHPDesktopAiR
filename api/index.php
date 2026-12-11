@@ -931,7 +931,7 @@ try {
             $desktop = new DesktopSettings(Database::connect($DB));
             $settings = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
                 ? $desktop->wallpaperSettings() : $desktop->saveWallpaperSettings(adminJson());
-            echo json_encode(['ok'=>true,'settings'=>$settings],JSON_THROW_ON_ERROR);
+            echo json_encode(['ok'=>true,'settings'=>$settings,'status'=>$desktop->wallpaperStatus($settings)],JSON_THROW_ON_ERROR);
             break;
         }
 
