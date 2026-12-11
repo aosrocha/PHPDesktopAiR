@@ -450,6 +450,7 @@ function openVideoLibrary() {
       <p data-player-message role="status"></p>
       <p data-tv-route hidden></p>
       <div class="video-transport">
+        <button type="button" class="btn" data-vod-play hidden>Reproduzir</button>
         <button type="button" class="btn" data-prev-video>Anterior</button>
         <button type="button" class="btn" data-next-video>Próximo</button>
         <button type="button" class="btn" data-retry-video hidden>Tentar novamente</button>
@@ -569,14 +570,42 @@ function openVideoLibrary() {
     }
   }
 
-  function tvRemoteKey(event) {
-    if (kind !== 'tv' || panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+  const vodPlayButton = find('[data-vod-play]');
+  function toggleVodPlayback() {
+    if (media.paused) media.play().catch(() => {});
+    else media.pause();
+  }
+
+  vodPlayButton.onclick = toggleVodPlayback;
+  for (const event of ['play','pause','emptied']) {
+    media.addEventListener(event,() => { vodPlayButton.textContent = media.paused ? 'Reproduzir' : 'Pausar'; });
+  }
+
+  function syncVodFullscreen() {
+    if (!dialog.hasAttribute('data-vod-expanded')) return;
+    if (document.fullscreenElement === dialog) dialog.setAttribute('data-vod-native','');
+    else if (dialog.hasAttribute('data-vod-native') && dialog.open) stopVideo();
+  }
+
+  function vodBack() {
+    if (dialog.open) stopVideo();
+    else if (path) {
+      const parent = breadcrumbs.slice(0,-1);
+      navigate('vod',parent.at(-1)?.path || '',parent,false,breadcrumbs.at(-1)?.parentPage || 1,path);
+    } else loadHome();
+  }
+
+  function videoRemoteKey(event) {
+    if (!['tv','vod'].includes(kind) || panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
     const {key,target} = event;
     const editing = target instanceof HTMLElement && target.matches('input,textarea,[contenteditable="true"]');
     const back = ['Escape','BrowserBack','GoBack','Back','NavigateBackward'].includes(key) || (!editing && key === 'Backspace');
     if (back) {
       event.preventDefault();
-      if (!event.repeat) tvBack();
+      if (!event.repeat) {
+        if (kind === 'vod') vodBack();
+        else tvBack();
+      }
       return;
     }
     if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
@@ -593,6 +622,26 @@ function openVideoLibrary() {
       if (!event.repeat) stopVideo();
       return;
     }
+    if (kind === 'vod' && !dialog.open && ['PageUp','PageDown'].includes(key) && !editing) {
+      const control = find(key === 'PageUp' ? '[data-page-previous]' : '[data-page-next]');
+      event.preventDefault();
+      if (!event.repeat && control && !control.disabled) control.click();
+      return;
+    }
+    if (kind === 'vod' && dialog.open && (['MediaRewind','MediaFastForward'].includes(key) ||
+        (target === media && ['ArrowLeft','ArrowRight'].includes(key)))) {
+      event.preventDefault();
+      if (Number.isFinite(media.duration)) {
+        const direction = ['MediaRewind','ArrowLeft'].includes(key) ? -1 : 1;
+        media.currentTime = Math.max(0,Math.min(media.duration,media.currentTime + direction * 10));
+      }
+      return;
+    }
+    if (kind === 'vod' && dialog.open && target === media && ['Enter',' ','Select','Accept','OK'].includes(key)) {
+      event.preventDefault();
+      if (!event.repeat) toggleVodPlayback();
+      return;
+    }
     if (['ChannelUp','ChannelDown','MediaTrackNext','MediaTrackPrevious'].includes(key) && dialog.open) {
       event.preventDefault();
       if (!event.repeat) showVideo(current + (['ChannelUp','MediaTrackNext'].includes(key) ? 1 : -1));
@@ -605,7 +654,7 @@ function openVideoLibrary() {
     }
     const directions = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if (!Object.hasOwn(directions,key) || (editing && (key === 'ArrowLeft' || key === 'ArrowRight'))) return;
-    const region = tvIsFullscreen() ? dialog : panel;
+    const region = (kind === 'vod' && dialog.open) || tvIsFullscreen() ? dialog : panel;
     const nodes = Array.from(region.querySelectorAll('button:not(:disabled), input:not(:disabled), video[controls], a[href], [tabindex="0"]'))
       .filter(node => !node.closest('[hidden]') && node.getClientRects().length);
     const rect = target instanceof HTMLElement ? target.getBoundingClientRect() : null;
@@ -631,7 +680,8 @@ function openVideoLibrary() {
 
   tvBackButton.onclick = tvBack;
   tvFullscreen.onclick = toggleTvFullscreen;
-  panel.addEventListener('keydown',tvRemoteKey);
+  panel.addEventListener('keydown',videoRemoteKey);
+  document.addEventListener('fullscreenchange',syncVodFullscreen);
   document.addEventListener('fullscreenchange',syncTvFullscreen);
 
   function tvLayout(enabled) {
@@ -943,6 +993,7 @@ function openVideoLibrary() {
     retry.hidden = true;
     const target = kind;
     switchTvPlayer.hidden = target !== 'tv';
+    vodPlayButton.hidden = target !== 'vod';
     prev.disabled = index === 0;
     next.disabled = index >= queue.length - 1;
     random.hidden = kind !== 'clips';
@@ -964,7 +1015,14 @@ function openVideoLibrary() {
     if (!dialog.open) {
       lastFocus = document.activeElement;
       if (target === 'tv') dialog.show();
-      else dialog.showModal();
+      else {
+        dialog.toggleAttribute('data-vod-expanded',target === 'vod');
+        dialog.showModal();
+        if (target === 'vod') {
+          dialog.requestFullscreen?.().catch(() => {});
+          vodPlayButton.focus();
+        }
+      }
     }
     try {
       if (!videoKinds[target].remote) {
@@ -1016,6 +1074,8 @@ function openVideoLibrary() {
     }
   }
   function stopVideo() {
+    dialog.removeAttribute('data-vod-native');
+    dialog.removeAttribute('data-vod-expanded');
     if (document.fullscreenElement === dialog) document.exitFullscreen().catch(() => {});
     dialog.removeAttribute('data-tv-expanded');
     tvFocusBeforeFullscreen = null;
@@ -1036,7 +1096,7 @@ function openVideoLibrary() {
     }
   }
   find('[data-close-player]').onclick = stopVideo;
-  dialog.oncancel = event => { if (kind === 'tv') { event.preventDefault(); stopVideo(); } };
+  dialog.oncancel = event => { if (kind === 'tv' || kind === 'vod') { event.preventDefault(); stopVideo(); } };
   dialog.onclose = () => {
     if (!dialog.open) { playbackRequest++; clearVideoSource(); }
     if (lastFocus?.isConnected) lastFocus.focus();
@@ -1090,7 +1150,7 @@ function openVideoLibrary() {
       hint.textContent = [item.details?.year,item.details?.genre,item.details?.artist].filter(Boolean).join(' · ');
       const open = videoButton('', () => {
         if (item.folder) {
-          navigate(kind,item.path,[...breadcrumbs,{path:item.path,title:title.textContent}]);
+          navigate(kind,item.path,[...breadcrumbs,{path:item.path,title:title.textContent,parentPage:page}]);
         } else {
           if (kind === 'tv' && item.path === tvChannel && dialog.open) {
             toggleTvFullscreen();
@@ -1103,6 +1163,7 @@ function openVideoLibrary() {
         }
       });
       open.classList.add('video-card-open');
+      if (kind === 'vod') open.dataset.vodPath = item.path;
       if (kind === 'tv' && !item.folder) {
         open.dataset.channel = item.path;
         open.setAttribute('aria-current',String(item.path === tvChannel));
@@ -1124,7 +1185,8 @@ function openVideoLibrary() {
     else status.textContent = status.dataset.feedback || '';
   }
 
-  async function navigate(target, directory = '', route = [], keepSearch = false, requestedPage = 1) {
+  async function navigate(target, directory = '', route = [], keepSearch = false, requestedPage = 1, focusPath = '') {
+    const focusPage = target === 'vod' && Boolean(document.activeElement?.closest('[data-pages]'));
     clearTimeout(searchTimer);
     const version = ++request;
     const enteringTv = target === 'tv' && tvWorkspace.hidden;
@@ -1170,10 +1232,17 @@ function openVideoLibrary() {
       if (remote && (requestedPage > 1 || data.more)) {
         const previousPage = videoButton('Página anterior',() => navigate(target,directory,route,true,requestedPage-1));
         const nextPage = videoButton('Próxima página',() => navigate(target,directory,route,true,requestedPage+1));
+        previousPage.dataset.pagePrevious = '';
+        nextPage.dataset.pageNext = '';
         previousPage.disabled = requestedPage <= 1;
         nextPage.disabled = !data.more;
         pages.replaceChildren(previousPage,'Página ' + requestedPage,nextPage);
         pages.hidden = false;
+      }
+      if (target === 'vod' && !panel.hidden && document.activeElement !== search) {
+        const cards = [...results.querySelectorAll('[data-vod-path]')];
+        const selected = cards.find(card => card.dataset.vodPath === focusPath) || cards[0] || search;
+        if (!keepSearch || focusPage || document.activeElement === document.body) selected.focus();
       }
       if (target === 'tv' && !tvChannels.hidden && (!keepSearch || document.activeElement === document.body)) showTvSidebar(true,true);
     } catch (error) {
@@ -1267,7 +1336,7 @@ function openVideoLibrary() {
   state.refreshGuide = refreshTvGuide;
   state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
   state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true,page); else loadHome(); };
-  state.onClose = () => { document.removeEventListener('fullscreenchange',syncTvFullscreen); closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
+  state.onClose = () => { document.removeEventListener('fullscreenchange',syncTvFullscreen); document.removeEventListener('fullscreenchange',syncVodFullscreen); closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
   loadHome();
 }
 
