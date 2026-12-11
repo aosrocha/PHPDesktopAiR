@@ -128,3 +128,5 @@
 .karaoke-admin-form .karaoke-preferences label { display:block; margin:.35rem 0; }
 .karaoke-admin-form .karaoke-preferences input[type=text] { display:block; width:min(100%,38rem); }
 .admin-back { margin-bottom:.45rem; }
+.karaoke-controls [data-code-preview] { font-weight:650; }
+.karaoke-controls [data-code-preview]:empty { display:none; }

@@ -789,6 +789,12 @@ local, marque a confirmação no formulário. Um vínculo com o YouTube
 pode ser convertido diretamente em arquivo local. A lista do player
 mantém a origem e a ação de adicionar à fila.
 
+Os botões **Exportar CSV** e **Exportar PDF** no gerenciamento baixam a
+biblioteca inteira em ordem de artista, com código, artista e faixa. O
+CSV usa UTF-8 e ponto e vírgula. Para manter os zeros à esquerda em uma
+planilha, importe a coluna Número como texto. O PDF traz uma capa
+PHP karaoke com microfone e páginas de catálogo numeradas.
+
 ### Importação e catálogo musical
 
 Abra **Painel de Controle → Configuração de aplicativos → Opções do Karaokê → Gerenciamento de músicas → Importar arquivo**, selecione um arquivo compatível e
@@ -876,7 +882,7 @@ diferente do terminal. Reinicie o serviço se alterar seu ambiente.
 
 ### Fila, pontuação e controle da reprodução
 
-Digite os seis algarismos do código e pressione **Enter** em qualquer ponto
+Digite os seis algarismos para verificar o artista e a música. Pressione **Enter** em qualquer ponto
 da janela do Karaokê. A biblioteca mostra apenas arquivos no padrão
 `000001-Artista-Nome da música.extensão`. Use **M** ou o botão **Músicas**
 para abrir a lista ordenada pelo ID. Use **F** ou o botão **Fila** para

@@ -119,6 +119,8 @@ async function renderKaraokeMusicAdmin(host) {
         <div class="karaoke-folder-actions">
           <button type="button" class="btn primary" data-admin-import>＋ Importar arquivo</button>
           <button type="button" class="btn" data-admin-youtube>＋ YouTube</button>
+          <button type="button" class="btn" data-export-csv disabled>Exportar CSV</button>
+          <button type="button" class="btn" data-export-pdf disabled>Exportar PDF</button>
         </div>
       </header>
       <div class="admin-filters"><label>Buscar faixa <input type="search" data-music-search></label></div>
@@ -129,10 +131,14 @@ async function renderKaraokeMusicAdmin(host) {
     <div data-admin-editor></div>`;
   const tbody=host.querySelector('tbody'), filter=host.querySelector('[data-music-search]');
   const status=host.querySelector('[data-music-count]');
+  const csv=host.querySelector('[data-export-csv]'), pdf=host.querySelector('[data-export-pdf]');
+  csv.onclick=()=>downloadKaraokeCatalog(entries,'csv');
+  pdf.onclick=()=>downloadKaraokeCatalog(entries,'pdf');
   let entries=[], revision=0, downloadSite='';
   async function refresh() {
     const request=++revision;
     status.textContent='Carregando músicas…';
+    csv.disabled=pdf.disabled=true;
     try {
       const data=await fetchJson('?action=karaokeLibrary');
       if (!host.isConnected || request!==revision) return;
@@ -146,9 +152,10 @@ async function renderKaraokeMusicAdmin(host) {
       const local=data.songs.map(name=>({name,youtube:false,metadata:(data.catalog || {})[name]}));
       const links=(data.youtube || []).map(row=>({name:row.filename,youtube:true,videoId:row.videoId,metadata:row}));
       entries=local.concat(links).map(entry=>({
-        ...entry,code:/^([0-9]{6})-/.exec(entry.name)?.[1],
+        ...entry,...karaokeCatalogMetadata(entry.name,entry.metadata),code:/^([0-9]{6})-/.exec(entry.name)?.[1],
         label:entry.metadata?entry.metadata.artist+' — '+entry.metadata.title:entry.name,
       })).filter(entry=>entry.code).sort((a,b)=>a.code.localeCompare(b.code));
+      csv.disabled=pdf.disabled=!entries.length;
       paint();
     } catch (error) {
       if (host.isConnected && request===revision) status.textContent=error.message;
@@ -412,6 +419,7 @@ function openKaraoke() {
             </form>
             <span class="small" data-level aria-live="polite"></span>
           </div>
+          <span class="small muted" data-code-preview role="status"></span>
           <span class="small muted" data-queue-status role="status"></span>
           <strong data-title>Reprodução</strong><a data-youtube-link target="_blank" rel="noopener" hidden>Abrir no YouTube</a><span class="small muted" data-track-status role="status"></span>
           <input type="range" min="0" max="0" step=".05" value="0" aria-label="Posição da música" data-position disabled>
@@ -663,6 +671,7 @@ function openKaraoke() {
     }
     queue.push({...matches[0]});
     codeField.value='';
+    showDialogCode();
     cancelWaiting();
     paintQueue();
     if (!activeEntry && !playing && !youtubePlaying && (!videoMode() || video.paused) && scorePanel.hidden) {
@@ -683,7 +692,21 @@ function openKaraoke() {
     event.preventDefault();
     enqueueCode(codeField.value);
   };
-  const showDialogCode=()=>{ find('[data-dialog-code]').textContent=codeField.value?'Código digitado · '+codeField.value:''; };
+  const showDialogCode=()=>{
+    const code=codeField.value;
+    let message='';
+    if (/^\d{6}$/.test(code)) {
+      const candidates=songs.filter(entry=>entry.code===code);
+      if (candidates.length===1) {
+        const {name}=candidates[0], {artist,title}=karaokeCatalogMetadata(name,catalog[name]);
+        message=code+' · '+[artist,title].filter(Boolean).join(' — ')+' · Enter para adicionar';
+      } else {
+        message=candidates.length?'Mais de uma faixa usa esse código.':'Código não encontrado na biblioteca disponível.';
+      }
+    }
+    find('[data-code-preview]').textContent=message;
+    find('[data-dialog-code]').textContent=message || (code?'Código digitado · '+code:'');
+  };
   codeField.oninput=()=>{
     codeField.value=codeField.value.replace(/[^0-9]/g,'').slice(0,6);
     showDialogCode();
@@ -710,6 +733,7 @@ function openKaraoke() {
           else queue.splice(i,1);
         }
       }
+      showDialogCode();
       images=data.images;
       waitMinutes=data.playback?.waitMinutes ?? 5;
       controlsHideSeconds=data.playback?.controlsHideSeconds ?? 5;
