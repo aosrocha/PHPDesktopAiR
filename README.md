@@ -43,6 +43,18 @@ php scripts/install.php --url=https://www.meusarquivos.tk --address-only --apach
 4. Cadastre exatamente as URLs de retorno mostradas pelo instalador nos painéis do Google e do Microsoft Entra. O arquivo config/installation.local.php fornece o novo endereço aos módulos OAuth, preservando os demais dados de cada integração. Para testar o retorno da Microsoft em HTTP local, use localhost.
 5. Atualize os clientes WebDAV, links públicos já distribuídos e o agendamento de e-mail no destino. Sessões do navegador exigem novo login no domínio novo.
 
+
+## Instalar como aplicativo (PWA)
+
+Abra o PHPDesktopAiR por HTTPS ou pelo endereço local `http://localhost`.
+No Chrome ou Edge, use o ícone de instalação na barra de endereços ou a
+opção de instalar aplicativo no menu. No iPhone ou iPad, abra no Safari
+e use **Compartilhar → Adicionar à Tela de Início**.
+
+O aplicativo abre em uma janela própria. O acesso ao desktop, aos arquivos
+e à mídia depende da conexão com o servidor. Se a conexão cair, a tela
+de indisponibilidade oferece uma opção para tentar novamente.
+
 ## Teste local no Windows
 
 Use PHP 8.0 ou mais recente. No PowerShell, execute `php --ini` para localizar
