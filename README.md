@@ -51,7 +51,8 @@ No Chrome ou Edge, use o ícone de instalação na barra de endereços ou a
 opção de instalar aplicativo no menu. No iPhone ou iPad, abra no Safari
 e use **Compartilhar → Adicionar à Tela de Início**.
 
-O aplicativo abre em uma janela própria. O acesso ao desktop, aos arquivos
+O aplicativo solicita tela cheia ao abrir. Em navegadores que oferecem
+apenas o modo independente, ele abre em uma janela própria. O acesso ao desktop, aos arquivos
 e à mídia depende da conexão com o servidor. Se a conexão cair, a tela
 de indisponibilidade oferece uma opção para tentar novamente.
 
