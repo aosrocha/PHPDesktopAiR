@@ -72,7 +72,8 @@ async function renderVideoVodSettings(host) {
       <label>Arquivo local <input name="file" type="file" accept=".m3u,.m3u8" required></label>
       <button type="submit" class="btn primary">Importar arquivo</button>
     </form>
-    <p>Uma importação válida substitui os catálogos de VOD e TV da lista anterior.</p>`;
+    <p>Uma importação válida substitui os catálogos de VOD e TV da lista anterior.</p>
+    <button type="button" class="btn danger" data-vod-clear>Limpar lista importada</button>`;
   const status = host.querySelector('[data-vod-status]');
   const online = host.querySelector('[data-vod-online]');
   const upload = host.querySelector('[data-vod-upload]');
@@ -84,12 +85,12 @@ async function renderVideoVodSettings(host) {
     const date = result.updated ? new Date(result.updated * 1000).toLocaleString('pt-BR') : '';
     status.textContent = result.count || result.channels ? `${result.count} vídeos VOD · ${result.channels || 0} canais de TV · ${result.ignored} entradas ignoradas · ${date}` : 'Nenhuma lista importada.';
   }
-  async function importList(run) {
+  async function updateList(run, message = 'Validando e importando a lista…') {
     if (busy) return;
     busy = true;
     const controls = [...host.querySelectorAll('button')];
     controls.forEach(button => { button.disabled = true; });
-    status.textContent = 'Validando e importando a lista…';
+    status.textContent = message;
     try {
       display(await run());
       online.elements.url.value = '';
@@ -103,18 +104,22 @@ async function renderVideoVodSettings(host) {
   }
   online.onsubmit = event => {
     event.preventDefault();
-    importList(() => api('videoVodSettings',{method:'POST',data:{url:online.elements.url.value.trim(),intervalDays:online.elements.intervalDays.valueAsNumber}}));
+    updateList(() => api('videoVodSettings',{method:'POST',data:{url:online.elements.url.value.trim(),intervalDays:online.elements.intervalDays.valueAsNumber}}));
   };
   upload.onsubmit = event => {
     event.preventDefault();
     const file = upload.elements.file.files[0];
     if (!file) return;
-    importList(() => uploadVideoLibraryFile(file,'videoVodSettings',message => { status.textContent = message; }));
+    updateList(() => uploadVideoLibraryFile(file,'videoVodSettings',message => { status.textContent = message; }));
   };
-  refresh.onclick = () => importList(() => api('videoVodSettings',{method:'POST',data:{refresh:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
+  refresh.onclick = () => updateList(() => api('videoVodSettings',{method:'POST',data:{refresh:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
   host.querySelector('[data-vod-interval]').onclick = () => {
     if (!online.elements.intervalDays.reportValidity()) return;
-    importList(() => api('videoVodSettings',{method:'POST',data:{saveInterval:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
+    updateList(() => api('videoVodSettings',{method:'POST',data:{saveInterval:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
+  };
+  host.querySelector('[data-vod-clear]').onclick = () => {
+    if (busy || !window.confirm('Apagar a lista importada? Serão removidos os canais de TV, os vídeos VOD e a fonte de atualização dessa lista.')) return;
+    updateList(() => api('videoVodSettings',{method:'POST',data:{clear:true}}), 'Limpando lista importada…');
   };
   try {
     const result = await api('videoVodSettings');

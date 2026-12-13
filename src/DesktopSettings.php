@@ -269,6 +269,12 @@ final class DesktopSettings
         return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'channels'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];
     }
 
+    public function clearLegacyVideoVod(): void
+    {
+        $stmt = $this->db->prepare('DELETE FROM desktop_settings WHERE user_id=0 AND setting=?');
+        $stmt->execute(['video-vod']);
+    }
+
     public function canUseVideoSource(int $user, bool $administrator, string $kind): bool
     {
         $app = match ($kind) {

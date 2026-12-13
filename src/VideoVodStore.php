@@ -70,6 +70,28 @@ final class VideoVodStore
         }
     }
 
+    private function deleteCatalogRows(): void
+    {
+        $this->db->exec('DELETE FROM video_feed_items');
+        $this->db->exec('DELETE FROM video_feed_artwork');
+        $this->db->exec('DELETE FROM video_feed_tvg');
+        $this->db->exec('DELETE FROM video_feed_info WHERE id=1');
+    }
+
+    public function clear(DesktopSettings $desktop): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->deleteCatalogRows();
+            $this->db->exec('DELETE FROM video_feed_refresh WHERE id=1');
+            $desktop->clearLegacyVideoVod();
+            $this->db->commit();
+        } catch (Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
+    }
+
     public function import($stream, string $source, ?string $base = null): array
     {
         $rows = [];
@@ -78,10 +100,7 @@ final class VideoVodStore
         $folders = [];
         $this->db->beginTransaction();
         try {
-            $this->db->exec('DELETE FROM video_feed_items');
-            $this->db->exec('DELETE FROM video_feed_artwork');
-            $this->db->exec('DELETE FROM video_feed_tvg');
-            $this->db->exec('DELETE FROM video_feed_info WHERE id=1');
+            $this->deleteCatalogRows();
             $ignored = VideoVod::scan($stream, $base ?? $source, function (
                 string $section, string $kind, string $id, string $title, string $url, bool $hls, string $show, string $season, string $group, string $logo, string $tvgId
             ) use (&$rows,&$folders,&$art,&$tvg): void {

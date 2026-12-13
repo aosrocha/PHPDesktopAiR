@@ -383,7 +383,12 @@ try {
                 }
                 try {
                     @set_time_limit(240);
-                    if (($data['saveInterval'] ?? false) === true) {
+                    $info = $feed->info();
+                    $refreshSettings = $feed->refreshSettings();
+                    if (($data['clear'] ?? false) === true) {
+                        $feed->clear($desktop);
+                        $info = null;
+                    } elseif (($data['saveInterval'] ?? false) === true) {
                         $feed->saveRefreshSettings($days,$refreshSettings['lastAttempt']);
                     } elseif (array_key_exists('upload',$data)) {
                         $file = VideoVodUpload::finish($userId,$data['upload']);
