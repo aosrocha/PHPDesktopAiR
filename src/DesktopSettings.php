@@ -264,6 +264,19 @@ final class DesktopSettings
         $this->save(0, 'video-folders', $folders);
     }
 
+    public function tvEngine(): string
+    {
+        return ($this->load(0,'video-tv-engine')['engine'] ?? '') === 'videojs' ? 'videojs' : 'hlsjs';
+    }
+
+    public function saveTvEngine(mixed $engine): void
+    {
+        if (!in_array($engine,['hlsjs','videojs'],true)) {
+            throw new FileManagerException('Selecione um motor de reprodução válido.',400);
+        }
+        $this->save(0,'video-tv-engine',['engine'=>$engine]);
+    }
+
     public function xtreamServers(): array
     {
         return $this->load(0,'xtream-servers');

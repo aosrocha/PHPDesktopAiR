@@ -363,6 +363,14 @@ try {
             break;
         }
 
+        case 'videoTvEngine': {
+            $data = adminJson();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $desktop->saveTvEngine($data['engine'] ?? null);
+            echo json_encode(['ok'=>true,'tvEngine'=>$desktop->tvEngine()],JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'videoXtreamServers': {
             needAdmin();
             $desktop = new DesktopSettings(Database::connect($DB));
@@ -445,7 +453,7 @@ try {
                     'tv_count'=>count($legacy['channels']),'ignored'=>$legacy['ignored'],'source'=>$legacy['source'],'updated'=>$legacy['updated']];
             }
             echo json_encode(['ok'=>true,'count'=>(int)$info['vod_count'],'channels'=>(int)$info['tv_count'],
-                'ignored'=>(int)$info['ignored'],'online'=>$info['source'] !== '', 'updated'=>$info['updated'],'intervalDays'=>$refreshSettings['intervalDays']],JSON_THROW_ON_ERROR);
+                'ignored'=>(int)$info['ignored'],'online'=>$info['source'] !== '', 'updated'=>$info['updated'],'intervalDays'=>$refreshSettings['intervalDays'],'tvEngine'=>$desktop->tvEngine()],JSON_THROW_ON_ERROR);
             break;
         }
 
@@ -559,7 +567,7 @@ try {
             if ($hasTv && $desktopAccess->canUseVideoSource($userId,$administrator,'tv')) {
                 $categories[] = ['kind'=>'tv','label'=>'TV','available'=>true,'cover'=>false];
             }
-            echo json_encode(['ok'=>true,'categories'=>$categories],JSON_THROW_ON_ERROR);
+            echo json_encode(['ok'=>true,'categories'=>$categories,'tvEngine'=>$desktopAccess->tvEngine()],JSON_THROW_ON_ERROR);
             break;
         }
 

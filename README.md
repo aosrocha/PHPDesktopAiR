@@ -1055,8 +1055,12 @@ selecione o servidor, informe o usuário e a senha do provedor e inicie a
 importação. Ela baixa o catálogo M3U Plus em segundo plano e substitui a
 lista compartilhada da Central de Vídeos após indexação bem-sucedida.
 
-Na TV em tela cheia, **↑** abre a lista lateral da página de canais atual.
-Use **↑/↓** e **OK/Enter** para trocar de canal e **Voltar** para fechar a lista.
+O motor HLS padrão da TV é **hls.js**. Em **Lista VOD e TV**, o administrador pode
+selecionar **Video.js** em **Motor HLS padrão da TV** e salvar a preferência.
+
+Use **F** para alternar a tela cheia da TV. **↑** ou **↓** abre a lista lateral.
+Use **↑/↓** para navegar e **OK/Enter** para selecionar. **Voltar** vai dos
+canais aos grupos, fecha a lista de grupos e sai da tela cheia.
 Com a lista fechada, **←/→** ajustam o volume, **M** alterna o mudo e **OK/Enter**
 pausa ou retoma. Se o navegador bloquear o início automático com áudio,
 pressione **OK/Enter** ou o botão de reprodução.

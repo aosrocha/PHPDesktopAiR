@@ -171,16 +171,13 @@
 .tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > :is(video,.tv-videojs-host) {
   position:absolute; inset:0;
 }
-.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > header {
-  position:absolute; inset:0 0 auto; z-index:2; padding:.5rem;
-  background:linear-gradient(#080b12d0,transparent);
-}
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > :is(header,[data-tv-route],.video-transport),
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) .vjs-control-bar { display:none; }
 .tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > [data-player-message] {
-  position:absolute; inset:auto 1rem 4rem; width:fit-content; z-index:2;
+  position:absolute; inset:auto 1rem 1rem; width:fit-content; z-index:2;
   background:#080b12bb; pointer-events:none;
 }
-.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > [data-tv-route],
-.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > .video-transport { display:none; }
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > [data-player-message]:empty { display:none; }
 .tv-fullscreen-channels {
   position:absolute; inset:0 auto 0 0; z-index:3; width:min(23rem,85vw); box-sizing:border-box;
   padding:1rem; overflow:auto; color:#fff; background:#10131ce6;
