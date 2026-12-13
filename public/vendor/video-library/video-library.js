@@ -79,7 +79,7 @@ async function renderVideoVodSettings(host) {
     <details>
       <summary>Servidores Xtream Codes</summary>
       <form data-xtream-servers>
-        <label>Um servidor por linha, no formato Nome | URL com porta
+        <label>Um servidor por linha. Informe a URL ou use Nome | URL para dar um nome ao servidor.
           <textarea name="servers" rows="4" placeholder="Provedor | https://tv.exemplo.com:8443"></textarea>
         </label>
         <button type="submit" class="btn">Salvar servidores</button>
@@ -161,8 +161,9 @@ async function renderVideoVodSettings(host) {
     button.disabled = true;
     try {
       const servers = xtreamSettings.elements.servers.value.split(/\r?\n/).filter(line => line.trim()).map(line => {
-        const [name,url] = line.split('|');
-        return {name:name.trim(),url:url?.trim() || ''};
+        const separator = line.indexOf('|');
+        if (separator === -1) return {url:line.trim()};
+        return {name:line.slice(0,separator).trim(),url:line.slice(separator+1).trim()};
       });
       showServers(await api('videoXtreamServers',{method:'POST',data:{servers}}));
       toast('Servidores Xtream Codes salvos.');

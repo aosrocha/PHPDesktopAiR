@@ -1050,7 +1050,8 @@ executável PHP de linha de comando na instalação do PHP. No Windows, o
 servidor usa o PowerShell para iniciar o processo em segundo plano.
 
 Na mesma página, o administrador pode configurar **Servidores Xtream Codes**,
-um por linha no formato `Nome | https://endereco:porta`. Em **Importar Xtream Codes**,
+um por linha. Informe `https://endereco:porta` para usar o domínio como nome
+ou `Nome | https://endereco:porta` para dar um nome ao servidor. Em **Importar Xtream Codes**,
 selecione o servidor, informe o usuário e a senha do provedor e inicie a
 importação. Ela baixa o catálogo M3U Plus em segundo plano e substitui a
 lista compartilhada da Central de Vídeos após indexação bem-sucedida.

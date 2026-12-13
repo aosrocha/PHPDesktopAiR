@@ -290,13 +290,13 @@ final class DesktopSettings
             $name = is_string($server['name'] ?? null) ? trim($server['name']) : '';
             $url = is_string($server['url'] ?? null) ? rtrim(trim($server['url']),'/') : '';
             $parts = parse_url($url);
-            if ($name === '' || strlen($name) > 80 || strlen($url) > 300 || !$parts ||
+            if (strlen($name) > 80 || strlen($url) > 300 || !$parts || empty($parts['host']) ||
                 !in_array($parts['scheme'] ?? '', ['http','https'],true) ||
                 array_intersect(array_keys($parts),['user','pass','query','fragment','path'])) {
-                throw new FileManagerException('Informe um nome e um endereço HTTP ou HTTPS com a porta opcional.',400);
+                throw new FileManagerException('Informe um endereço HTTP ou HTTPS com porta opcional e um nome de até 80 caracteres.',400);
             }
             VideoVod::pinned($url);
-            $servers[hash('sha256',$url)] = ['name'=>$name,'url'=>$url];
+            $servers[hash('sha256',$url)] = ['name'=>$name === '' ? $parts['host'] : $name,'url'=>$url];
         }
         $this->save(0,'xtream-servers',$servers);
         return $servers;
