@@ -1,0 +1,19 @@
+# Inclua dentro do VirtualHost do PHPFileMan.
+# DocumentRoot deve apontar para a pasta public do PHPFileMan.
+# Requer mod_rewrite, mod_headers, mod_mime e mod_env.
+RewriteEngine On
+RewriteCond %{DOCUMENT_ROOT}/vendor/ziziyi/editor/index.html -f
+RewriteRule ^/?editor/?$ /vendor/ziziyi/editor/index.html [PT,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{DOCUMENT_ROOT}/vendor/ziziyi/$1 -f
+RewriteRule ^/?((?:assets|blank|icons|plugins|svg|v[0-9][^/]*|x2t(?:-[0-9]+)?)/.+|logo-name_(?:black|white)\.svg)$ /vendor/ziziyi/$1 [PT,L]
+
+<LocationMatch "^/(?:vendor/ziziyi/)?(?:x2t/x2t\.wasm|x2t-[0-9]+/[^/]+)$">
+    Header set Content-Encoding "br"
+    SetEnv no-gzip 1
+    SetEnv no-brotli 1
+</LocationMatch>
+<LocationMatch "^/(?:editor/?|vendor/ziziyi/editor/index\.html)$">
+    Header set Cache-Control "no-store"
+</LocationMatch>
+AddType application/wasm .wasm

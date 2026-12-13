@@ -1,0 +1,17 @@
+{
+  "name": "phpdesktopair-terminal",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node setup.mjs",
+    "start": "node server.mjs"
+  },
+  "devDependencies": { "esbuild": "0.25.12" },
+  "dependencies": {
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "node-pty": "1.1.0",
+    "ws": "8.23.2"
+  }
+}

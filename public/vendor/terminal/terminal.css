@@ -1,0 +1,8 @@
+.terminal-main { min-height:0; display:grid; grid-template-rows:auto auto minmax(0,1fr); background:var(--bg); }
+.terminal-connect { display:flex; align-items:end; flex-wrap:wrap; gap:.6rem; padding:.75rem 1rem; background:var(--panel); }
+.terminal-connect label { display:grid; gap:.2rem; }
+.terminal-connect :is(select,input,.btn) { border-radius:0; max-width:100%; }
+.terminal-main [data-status] { margin:.4rem 1rem; color:var(--muted); }
+.terminal-surface { min-width:0; min-height:0; padding:.5rem .7rem; background:#101827; overflow:hidden; }
+.terminal-surface .xterm { height:100%; }
+.terminal-surface .xterm:focus-within { outline:1px solid var(--theme-accent,#84baff); outline-offset:.2rem; }

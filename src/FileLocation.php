@@ -7,9 +7,12 @@
  *  - id          : identificador único (usado no caminho virtual: /{id}/...)
  *  - name        : nome exibido na árvore
  *  - type        : 'local' (fase 1) | futuramente 'webdav', 'gdrive', 's3', ...
- *  - path        : path real no servidor (relativo ao diretório do config/ ou absoluto)
+ *  - path        : caminho padrão (relativo a config/ ou absoluto)
+ *  - pathWindows : caminho específico para Windows
+ *  - pathUnix    : caminho específico para Linux, FreeBSD e outros sistemas Unix
  *  - access      : 'RO' (somente leitura) ou 'RW' (leitura e escrita)
- *  - shared      : bool - pasta compartilhada entre usuários?
+ *  - shared      : bool - pasta compartilhada entre todos os usuários?
+ *  - sharedWith  : IDs de usuários com acesso de leitura a um local privado
  *  - userID      : dono do local; 0 ou null = pasta do sistema
  *  - limitKB     : limite de armazenamento em KB; 0 ou null = livre (ilimitado)
  *  - ownerUserID : quando shared, usuário dono real da pasta compartilhada
@@ -24,7 +27,12 @@ class FileLocation
     public string $path;      // path REAL resolvido (absoluto)
     public string $rawPath;   // path como configurado (pode ser relativo)
     public string $access;    // RO | RW
+    /** @var list<int> */
+    public array $sharedWith;
     public bool $shared;
+    public bool $groupScoped = false;
+    public ?array $classification = null;
+    public ?array $selectedUsers;
     public ?int $userID;      // null/0 => pasta do sistema
     public ?int $limitKB;     // null/0 => livre
     public ?int $ownerUserID; // dono real quando shared
@@ -37,9 +45,21 @@ class FileLocation
         $this->id          = isset($cfg['id']) ? self::normalizeId((string)$cfg['id']) : '';
         $this->name        = (string)($cfg['name'] ?? $this->id);
         $this->type        = strtolower((string)($cfg['type'] ?? 'local'));
-        $this->rawPath     = (string)($cfg['path'] ?? '');
+        $platformPath = $cfg[PHP_OS_FAMILY === 'Windows' ? 'pathWindows' : 'pathUnix'] ?? null;
+        $this->rawPath     = is_string($platformPath) && $platformPath !== ''
+            ? $platformPath
+            : (string)($cfg['path'] ?? '');
         $this->access      = strtoupper((string)($cfg['access'] ?? 'RO'));
+        $selected = $cfg['selectedUsers'] ?? null;
+        $this->selectedUsers = is_array($selected)
+            ? array_values(array_filter($selected, static fn($id): bool => is_int($id) && $id > 0))
+            : null;
         $this->shared      = (bool)($cfg['shared'] ?? false);
+        $recipients = $cfg['sharedWith'] ?? [];
+        $this->sharedWith = is_array($recipients) ? array_values(array_filter(
+            $recipients,
+            static fn($id): bool => is_int($id) && $id > 0
+        )) : [];
         $this->userID      = self::normalizeInt($cfg['userID'] ?? null);
         $this->limitKB     = self::normalizeInt($cfg['limitKB'] ?? null);
         $this->ownerUserID = self::normalizeInt($cfg['ownerUserID'] ?? null);
@@ -48,19 +68,12 @@ class FileLocation
             $this->access = 'RO';
         }
 
-        // Resolve path relativo em relação a $basePath (ex.: diretório config/)
-        if ($this->rawPath !== '' && !$this->isAbsolutePath($this->rawPath)) {
-            $candidate = ($basePath !== '' ? $basePath . DIRECTORY_SEPARATOR : '') . $this->rawPath;
-            $real = $basePath !== '' ? realpath($candidate) : realpath($this->rawPath);
-            if ($real !== false && $real !== '') {
-                $this->path = $real;
-            } else {
-                // realpath falha se a pasta ainda não existe; monta manualmente
-                $this->path = self::normalizeRealPath($candidate);
-            }
-        } else {
-            $this->path = $this->rawPath !== '' ? self::normalizeRealPath($this->rawPath) : '';
+        $candidate = str_replace('\\', '/', $this->rawPath);
+        if ($candidate !== '' && $basePath !== '' && !self::isAbsolutePath($candidate)) {
+            $candidate = $basePath . '/' . $candidate;
+            $candidate = realpath($candidate) ?: $candidate;
         }
+        $this->path = self::normalizeRealPath($candidate);
     }
 
     /** Wrapper público para normalização de path (usado pelo FileManager) */
@@ -79,22 +92,33 @@ class FileLocation
     private static function normalizeRealPath(string $path): string
     {
         $path = str_replace('\\', '/', $path);
-        $isAbs = $path[0] === '/';
+        $root = '';
+        if (preg_match('#^(?:[A-Za-z]:/|//[^/]+/[^/]+(?:/|$))#', $path, $match)) {
+            $root = rtrim($match[0], '/') . '/';
+            $path = substr($path, strlen($match[0]));
+        } elseif (str_starts_with($path, '/')) {
+            $root = '/';
+        }
+
         $parts = [];
         foreach (explode('/', $path) as $seg) {
             if ($seg === '' || $seg === '.') continue;
             if ($seg === '..') {
-                if (!empty($parts)) array_pop($parts);
+                if ($parts !== [] && end($parts) !== '..') {
+                    array_pop($parts);
+                } elseif ($root === '') {
+                    $parts[] = $seg;
+                }
             } else {
                 $parts[] = $seg;
             }
         }
-        return ($isAbs ? '/' : '') . implode('/', $parts);
+        return $root . implode('/', $parts);
     }
 
-    private static function isAbsolutePath(string $p): bool
+    private static function isAbsolutePath(string $path): bool
     {
-        return $p !== '' && ($p[0] === '/' || preg_match('#^[A-Za-z]:[/\\\\]#', $p) === 1);
+        return str_starts_with($path, '/') || preg_match('#^[A-Za-z]:/#', $path) === 1;
     }
 
     private static function normalizeId(string $id): string
@@ -125,10 +149,35 @@ class FileLocation
         return $this->userID === null;
     }
 
+    public function grantsReadTo(?int $userId): bool
+    {
+        return !$this->isSystemFolder() && !$this->shared && $this->userID !== $userId
+            && in_array($userId, $this->sharedWith, true);
+    }
+
     /** Limite em bytes; null = livre */
     public function limitBytes(): ?int
     {
         return ($this->limitKB === null || $this->limitKB <= 0) ? null : $this->limitKB * 1024;
+    }
+
+    public function allowsApplication(?string $application): bool
+    {
+        return $application===null || $this->classification===null ||
+            in_array($application,$this->classification['apps'],true);
+    }
+
+    public function acceptsFile(string $name): bool
+    {
+        $extensions=$this->classification['extensions'] ?? [];
+        return !$extensions || in_array(strtolower(pathinfo($name,PATHINFO_EXTENSION)),$extensions,true);
+    }
+
+    public function requireFile(string $name): void
+    {
+        if (!$this->acceptsFile($name)) {
+            throw new FileManagerException('A extensão do arquivo não é permitida neste local.',415);
+        }
     }
 
     public function toArray(): array
@@ -145,6 +194,7 @@ class FileLocation
             'limitBytes'  => $this->limitBytes(),
             'ownerUserID' => $this->ownerUserID,
             'supported'   => $this->isSupported(),
+            'classification' => $this->classification,
         ];
     }
 }

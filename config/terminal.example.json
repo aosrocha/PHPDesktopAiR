@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "enableLocal": true,
+  "origin": "https://desktop.example.com",
+  "webSocketPath": "/terminal/",
+  "port": 8771,
+  "privateKey": "/caminho/fora-da-raiz-publica/terminal-private.pem",
+  "publicKey": "terminal-public.pem",
+  "sshTargets": {}
+}

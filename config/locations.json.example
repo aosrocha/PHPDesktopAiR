@@ -1,5 +1,5 @@
 {
-    "_comentario": "Copie este arquivo para locations.json. As definicoes aqui tem prioridade sobre as do banco de dados (mesmo id = sobrescreve). Campos: id (unico), name, type (local|webdav|gdrive|s3 ... futuro), path (real, relativo a este arquivo ou absoluto), access (RO|RW), shared (bool), userID (dueno; 0/null = pasta do sistema), limitKB (limite de armazenamento em KB; 0/null = livre), ownerUserID (quando shared: dono real da pasta compartilhada).",
+    "_comentario": "Use este arquivo para locais disponíveis para todos. Caminhos relativos usam a pasta config/. Em Windows é usado pathWindows; em Linux e FreeBSD é usado pathUnix. Se o campo correspondente estiver ausente ou vazio, é usado path.",
     "locations": [
         {
             "id": "docs",
@@ -10,18 +10,9 @@
             "shared": true,
             "userID": 0,
             "limitKB": 5120,
-            "ownerUserID": null
-        },
-        {
-            "id": "projetos",
-            "name": "Projetos",
-            "type": "local",
-            "path": "../data/projetos",
-            "access": "RW",
-            "shared": false,
-            "userID": 1,
-            "limitKB": 0,
-            "ownerUserID": null
+            "ownerUserID": null,
+            "pathWindows": "..\\data\\docs",
+            "pathUnix": "../data/docs"
         },
         {
             "id": "upload",
@@ -32,7 +23,9 @@
             "shared": false,
             "userID": 0,
             "limitKB": 10240,
-            "ownerUserID": null
+            "ownerUserID": null,
+            "pathWindows": "..\\data\\uploads",
+            "pathUnix": "../data/uploads"
         }
     ]
 }

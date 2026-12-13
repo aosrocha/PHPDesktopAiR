@@ -9,7 +9,9 @@
             "shared": true,
             "userID": 0,
             "limitKB": 5120,
-            "ownerUserID": null
+            "ownerUserID": null,
+            "pathWindows": "..\\data\\docs",
+            "pathUnix": "../data/docs"
         },
         {
             "id": "projetos",
@@ -20,7 +22,9 @@
             "shared": false,
             "userID": 1,
             "limitKB": 0,
-            "ownerUserID": null
+            "ownerUserID": null,
+            "pathWindows": "..\\data\\projetos",
+            "pathUnix": "../data/projetos"
         },
         {
             "id": "upload",
@@ -31,7 +35,9 @@
             "shared": false,
             "userID": 0,
             "limitKB": 10240,
-            "ownerUserID": null
+            "ownerUserID": null,
+            "pathWindows": "..\\data\\uploads",
+            "pathUnix": "../data/uploads"
         }
     ]
 }

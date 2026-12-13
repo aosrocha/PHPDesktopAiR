@@ -1,0 +1,80 @@
+.games-window {
+  --games-accent: var(--theme-accent, #2563eb);
+}
+
+.games-window [hidden], .games-player [hidden] { display: none !important; }
+
+.games-library {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--admin-canvas, #edf2f7);
+}
+
+.games-consoles, .games-content {
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(.65rem, 2vw, 1.65rem);
+}
+
+.games-consoles {
+  background: color-mix(in srgb, var(--games-accent) 12%, var(--panel, #fff));
+}
+
+.games-window h2 { font-size: clamp(1rem, 2vw, 1.45rem); margin: .25rem 0 1rem; }
+.games-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.games-toolbar h2 { margin: .35rem 0; }
+
+.games-consoles nav { display: flex; overflow-x: auto; gap: .4rem; padding-block: .15rem; }
+.games-consoles nav button { flex: 0 0 auto; }
+.games-list { display: grid; align-content: start; gap: .3rem; }
+.games-shelf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 30%); gap: clamp(.6rem, 2vw, 2rem); }
+.games-details { position: sticky; top: 0; align-self: start; min-width: 0; overflow-wrap: anywhere; }
+.games-cover { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--theme-nav, #173543); }
+.games-cover span { font-size: clamp(1.5rem, 5vw, 4rem); }
+.games-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--theme-nav, #173543); }
+.games-window input[type=search] { width: min(100%, 40rem); margin: .75rem 0; }
+.games-window [data-status]:empty { display: none; }
+
+.games-consoles nav button, .games-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.7rem;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  padding: .5rem .8rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  background: var(--panel, #fff);
+  color: var(--text, #21303a);
+  cursor: pointer;
+}
+
+.games-window nav button[aria-pressed=true], .games-list button:hover {
+  border-inline-start-color: var(--games-accent);
+  background: color-mix(in srgb, var(--games-accent) 20%, var(--panel, #fff));
+}
+
+.games-window button:focus-visible, .games-window input:focus-visible {
+  outline: 2px solid var(--games-accent);
+  outline-offset: -2px;
+}
+
+.games-session { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.games-session .games-toolbar { justify-content: flex-start; padding: .4rem .7rem; }
+.games-stage { flex: 1; min-height: 0; background: #0b1019; }
+.games-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+.games-player { margin: 0; height: 100dvh; background: #0b1019; color: #edf2fc; font: 1rem system-ui; }
+.games-player #game { width: 100%; height: 100%; }
+.games-player #game-status { position: absolute; inset: 1rem 1rem auto; margin: 0; text-align: center; }
+
+@media (max-width: 650px) {
+  .games-consoles h2 { margin: 0 0 .3rem; }
+  .games-shelf { grid-template-columns: minmax(0, 1fr); }
+  .games-details { display: none; }
+}
+
+.games-player-back { position: absolute; inset: .5rem .5rem auto auto; z-index: 4; }

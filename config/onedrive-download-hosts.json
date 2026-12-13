@@ -1,0 +1,13 @@
+{
+    "exact": [
+        "my.microsoftpersonalcontent.com"
+    ],
+    "suffixes": [
+        "1drv.com",
+        "live.com",
+        "onedrive.com",
+        "sharepoint.com",
+        "sharepointonline.com",
+        "svc.ms"
+    ]
+}

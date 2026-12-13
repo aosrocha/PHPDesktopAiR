@@ -1,0 +1,71 @@
+.native-app {
+  --primary: #086c67;
+  --hover: #e5f3f1;
+  --border: var(--admin-border);
+  --muted: var(--admin-muted);
+  --text: var(--admin-text);
+  background: var(--admin-canvas);
+}
+.native-app > .office-titlebar {
+  min-height: 2.6rem; padding: .25rem .65rem; background: #173543; color: #f0fbfc;
+  border-color: #315561;
+}
+.native-app .office-titlebar .office-brand { gap: .45rem; }
+.native-app .office-titlebar .office-brand > span { color: #b7eeea; }
+.native-app > .office-titlebar .office-filename { color: #bad0d5; }
+.native-app > .office-titlebar .office-window-button {
+  background: #254755; border-color: #466875; color: #fff;
+}
+.native-app > .office-titlebar .office-window-button:hover { background: #355b69; }
+.native-app .btn:focus-visible,.native-app input:focus-visible,.native-app select:focus-visible {
+  outline: 2px solid #2d8e87; outline-offset: 2px;
+}
+.native-app .btn.primary { box-shadow: 0 2px 3px #0a766421; }
+.native-app :is(.mail-sidebar,.contacts-index,.calendar-sidebar,.sidebar) {
+  background: #eaf1f4; border-color: var(--admin-border);
+}
+.native-app :is(.mail-layout,.contacts-layout,.calendar-layout,.layout) { min-width: 0; }
+.native-app :is(.mail-messages,.mail-reader,.calendar-main,.contacts-detail) {
+  background: var(--panel);
+}
+.native-app :is(.mail-list-heading,.calendar-controls) { background: #f8fafb; }
+.native-app :is(.mail-message-row,.listing tbody tr):hover { background: #f5faf9; }
+.native-app :is(.mail-search,.calendar-scroll,.contacts-profile,.contacts-cards section,.listing) {
+  border-color: var(--admin-border);
+}
+.native-app :is(.contacts-profile,.contacts-cards section,.calendar-scroll,.listing) {
+  border-radius: .65rem;
+}
+.native-app .contacts-profile { background: #e9f4f2; }
+.native-app .contacts-cards section { box-shadow: 0 2px 5px #233c4c09; }
+.native-app .contacts-avatar { background: #dbefec; color: #185954; }
+.native-app .contacts-index [aria-current="true"] { background: #d7eeeb; border-color: #4a8e89; }
+.native-app :is(.contacts-dialog,.mail-dialog,.calendar-dialog) {
+  border-color: var(--admin-border); border-radius: .75rem;
+  box-shadow: 0 16px 52px #152e4540;
+}
+.native-app :is(.contacts-dialog,.mail-dialog,.calendar-dialog)::backdrop { background: #152e4566; }
+.native-app .contacts-dialog > header { background: #e9f4f2; }
+.native-app .topbar { background: #f8fafb; border-color: var(--admin-border); }
+.native-app .listing { background: var(--panel); border: 1px solid var(--admin-border); }
+.native-app .listing th { background: #edf4f5; color: #355462; }
+.native-app .tree .node.active { background: var(--primary); color: #fff; }
+
+@media (min-width: 740px) {
+  .native-app :is(.mail-layout,.contacts-layout,.calendar-layout) { gap: .55rem; padding: .55rem; }
+  .native-app :is(.mail-sidebar,.mail-messages,.mail-reader,.contacts-index,.contacts-detail,.calendar-sidebar,.calendar-main) {
+    border: 1px solid var(--admin-border); border-radius: .65rem;
+    box-shadow: 0 2px 5px #233c4c09;
+  }
+}
+@media (max-width: 520px) {
+  .native-app > .office-titlebar { min-height: 2.35rem; padding-inline: .35rem; }
+}
+
+@media (max-width: 600px) {
+  .file-manager-window .layout { flex-direction: column; }
+  .file-manager-window .sidebar {
+    width: auto; max-height: 25vh; border-inline-end: 0; border-bottom: 1px solid var(--admin-border);
+  }
+  .file-manager-window .content { min-width: 0; }
+}

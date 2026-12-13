@@ -3,63 +3,254 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gerenciador de Arquivos</title>
-<link rel="stylesheet" href="css/style.css">
+<title>PHPDesktopAiR</title>
+<meta name="theme-color" content="#111e34">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/pwa/apple-touch-icon.png">
+<script defer src="js/pwa.js"></script>
+<link rel="stylesheet" href="css/style.css?v=minipaint">
+<link rel="stylesheet" href="css/code-editor.css?v=save-as-icon">
+<link rel="stylesheet" href="css/desktop.css?v=launcher-equal">
+<link rel="stylesheet" href="css/admin.css?v=inline-settings">
+<link rel="stylesheet" href="vendor/calendar/calendar.css?v=sharing">
+<link rel="stylesheet" href="vendor/mail/mail.css?v=mail-recipients">
+<link rel="stylesheet" href="vendor/contacts/contacts.css?v=contact-cep">
+<link rel="stylesheet" href="css/native-apps.css?v=1">
+<link rel="stylesheet" href="vendor/calculator/calculator.css?v=solutions">
+<link rel="stylesheet" href="vendor/karaoke/karaoke.css?v=track-progress">
+<link rel="stylesheet" href="vendor/music/music.css?v=track-artwork">
+<link rel="stylesheet" href="vendor/games/games.css?v=lhasa">
+<link rel="stylesheet" href="vendor/video-library/video-library.css?v=xtream-player-api">
+<link rel="stylesheet" href="vendor/system-monitor/monitor.css?v=windows-disks">
+<link rel="stylesheet" href="css/interface-themes.css?v=international-club-themes">
+<link rel="stylesheet" href="css/explorer.css?v=1">
+<link rel="stylesheet" href="vendor/terminal/terminal.css?v=1">
+<link rel="stylesheet" href="vendor/web-apps/web-apps.css?v=launch-mode">
 </head>
 <body>
 
 <!-- ===== LOGIN ===== -->
 <div id="loginView" class="login-wrap hidden">
+  <div class="login-feature" aria-hidden="true">
+    <span class="login-feature-mark">▰</span><span>PHPDesktopAiR</span>
+  </div>
   <form id="loginForm" class="login-card" autocomplete="off">
-    <h1>📁 Gerenciador de Arquivos</h1>
-    <p class="muted">Acesso local — fase 1</p>
-    <label>Usuário
-      <input type="text" id="loginUser" required autofocus>
+    <h1>Acesse sua conta</h1>
+    <div id="loginPasswordFields">
+      <label>Usuário <input type="text" id="loginUser" autocomplete="username" required autofocus></label>
+      <label>Senha <input type="password" id="loginPass" autocomplete="current-password" required></label>
+    </div>
+    <label id="loginFactorFields" class="hidden">Código do autenticador ou de recuperação
+      <input type="text" id="loginFactorCode" autocomplete="one-time-code" maxlength="24" disabled required>
     </label>
-    <label>Senha
-      <input type="password" id="loginPass" required>
-    </label>
-    <button type="submit" class="btn primary">Entrar</button>
+    <div id="loginChangeFields" class="hidden">
+      <p>Defina uma senha pessoal para continuar.</p>
+      <label>Nova senha <input type="password" id="loginNewPassword" minlength="8" maxlength="72" autocomplete="new-password" required disabled></label>
+      <label>Confirme a nova senha <input type="password" id="loginConfirmPassword" maxlength="72" autocomplete="new-password" required disabled></label>
+    </div>
+    <button type="submit" class="btn primary" id="loginSubmit">Entrar</button>
+    <button type="button" class="btn hidden" id="loginFactorCancel">Voltar</button>
+    <div id="googleLoginOptions">
+      <a id="googleLogin" class="btn google-login hidden" href="api/index.php?action=googleStart">Entrar com Google</a>
+      <button id="googleLoginDisabled" type="button" class="btn google-login" aria-describedby="googleLoginStatus" disabled>Entrar com Google</button>
+      <p id="googleLoginStatus" class="muted small" role="status">Verificando a disponibilidade do login com Google…</p>
+    </div>
+    <div id="microsoftLoginOptions">
+      <a id="microsoftLogin" class="btn google-login hidden" href="api/index.php?action=microsoftStart">Entrar com Microsoft</a>
+      <button id="microsoftLoginDisabled" type="button" class="btn google-login" aria-describedby="microsoftLoginStatus" disabled>Entrar com Microsoft</button>
+      <p id="microsoftLoginStatus" class="muted small" role="status">Verificando a disponibilidade do login com Microsoft…</p>
+    </div>
     <div id="loginError" class="error hidden"></div>
-    <p class="muted small">Padrão: admin / admin123</p>
   </form>
 </div>
 
 <!-- ===== APP ===== -->
 <div id="appView" class="app hidden">
+  <div class="desktop-home" id="desktopHome">
+    <main class="desktop-main" aria-label="Área de trabalho">
+      <div class="desktop-launch-header">
+        <button id="desktopBack" class="btn" type="button" hidden>‹ Grupos</button>
+        <div class="desktop-profile"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><span id="whoami">Minha conta</span></div>
+      </div>
+      <nav class="desktop-launch-strip" id="desktopGroups" aria-label="Grupos de aplicativos">
+        <button id="desktopStandbyButton" class="desktop-tile" type="button"><span class="desktop-icon desktop-settings" aria-hidden="true">◐</span>Standby</button>
+        <button id="btnLogout" class="desktop-tile" type="button"><span class="desktop-icon desktop-files" aria-hidden="true">⇥</span>Sair da conta</button>
+      </nav>
+      <section aria-labelledby="desktopSystem" data-app-group="Sistemas" data-app-group-icon="ui-propriedades.png">
+        <h2 id="desktopSystem">Sistemas</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-desktop-app="files" data-open-files><span class="desktop-icon desktop-files" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#files"></use></svg></span>Gerenciador de Arquivos</button>
+          <button class="desktop-tile" type="button" data-open-settings><span class="desktop-icon desktop-settings" aria-hidden="true">⚙</span>Painel de Controle</button>
+          <button class="desktop-tile" type="button" data-desktop-app="monitor" data-open-monitor><span class="desktop-icon desktop-contacts" aria-hidden="true">▥</span>Monitor do Sistema</button>
+          <button class="desktop-tile" type="button" data-desktop-app="terminal" data-admin-launch data-open-terminal hidden><span class="desktop-icon desktop-settings" aria-hidden="true">›_</span>Terminal</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopApps" data-app-group="Acessórios" data-app-group-icon="ui-grupos.png">
+        <h2 id="desktopApps">Acessórios</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-desktop-app="mail" data-open-mail><span class="desktop-icon desktop-mail" aria-hidden="true">✉</span>E-mail</button>
+          <button class="desktop-tile" type="button" data-desktop-app="calendar" data-open-calendar><span class="desktop-icon desktop-calendar" aria-hidden="true"><span class="calendar-symbol"></span></span>Calendário</button>
+          <button class="desktop-tile" type="button" data-desktop-app="contacts" data-open-contacts><span class="desktop-icon desktop-contacts" aria-hidden="true"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#contacts"></use></svg></span>Contatos</button>
+          <button class="desktop-tile" type="button" data-desktop-app="calculator" data-open-calculator><span class="desktop-icon desktop-settings" aria-hidden="true">▦</span>Calculadora</button>
+          <button class="desktop-tile" type="button" data-desktop-app="code" data-open-notepad><span class="desktop-icon desktop-files" aria-hidden="true">▤</span>Bloco de Notas</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopMultimedia" data-app-group="Multimídia" data-app-group-icon="ui-publicar-midias.png">
+        <h2 id="desktopMultimedia">Multimídia</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-desktop-app="video-library" data-open-video-library><span class="desktop-icon desktop-mail" aria-hidden="true">▶</span>Central de Vídeos</button>
+          <button class="desktop-tile" type="button" data-desktop-app="music" data-open-music><span class="desktop-icon desktop-contacts" aria-hidden="true">♫</span>Música</button>
+          <button class="desktop-tile" type="button" data-desktop-app="karaoke" data-open-karaoke><span class="desktop-icon desktop-calendar" aria-hidden="true">♬</span>Karaokê</button>
+          <button class="desktop-tile" type="button" data-desktop-app="paint" data-new-image><span class="desktop-icon desktop-calendar" aria-hidden="true">✎</span>Imagem</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopGames" data-app-group="Jogos e Emuladores">
+        <h2 id="desktopGames">Jogos e Emuladores</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-desktop-app="games" data-open-games><span class="desktop-icon desktop-settings" aria-hidden="true">🎮</span>Emuladores</button>
+          <button class="desktop-tile" type="button" data-desktop-app="lhasa" data-open-lhasa><img class="desktop-icon" src="vendor/games/lhasa-icon.webp" alt="">Aventura do Lhasa no Nepal</button>
+        </div>
+      </section>
+      <section id="desktopCreateGroup" aria-labelledby="desktopCreate" data-app-group="Office" data-app-group-icon="ui-copiar.png">
+        <h2 id="desktopCreate">Office</h2>
+        <div class="desktop-grid">
+          <button class="desktop-tile" type="button" data-desktop-app="office" data-new-office="docx"><span class="desktop-icon desktop-mail" aria-hidden="true">W</span>Documento</button>
+          <button class="desktop-tile" type="button" data-desktop-app="office" data-new-office="xlsx"><span class="desktop-icon desktop-contacts" aria-hidden="true">▦</span>Planilha</button>
+          <button class="desktop-tile" type="button" data-desktop-app="office" data-new-office="pptx"><span class="desktop-icon desktop-files" aria-hidden="true">▣</span>Apresentação</button>
+        </div>
+      </section>
+      <section aria-labelledby="desktopWebApps" data-app-group="Aplicativos WEB">
+        <h2 id="desktopWebApps">Aplicativos WEB</h2>
+        <div class="desktop-grid" data-web-app-launchers></div>
+      </section>
+    </main>
+  </div>
+  <div id="fileManagerParking" hidden>
+    <section id="fileManagerWindow" class="office-document file-manager-window native-app" role="dialog" aria-label="Gerenciador de Arquivos" hidden>
+    <header class="office-titlebar">
+      <span class="office-brand"><svg class="app-glyph" width="20" height="20" aria-hidden="true" focusable="false"><use href="icons/native-apps.svg#files"></use></svg><strong>Gerenciador de Arquivos</strong></span>
+      <span class="office-filename"></span>
+      <button type="button" class="btn office-window-button" data-window-minimize aria-label="Minimizar">−</button>
+      <button type="button" class="btn office-window-button office-expand" data-window-fullscreen aria-label="Tela cheia"><span></span></button>
+      <button type="button" class="btn office-window-button office-close" data-window-close aria-label="Fechar">×</button>
+    </header>
   <header class="topbar">
-    <div class="brand">📁 FileManager</div>
     <div id="breadcrumbs" class="breadcrumbs"></div>
     <div class="top-actions">
-      <span id="whoami" class="muted"></span>
-      <button id="btnNewFolder" class="btn" title="Nova pasta">＋ Pasta</button>
-      <button id="btnUpload" class="btn" title="Enviar arquivo">⬆ Upload</button>
+      <label class="explorer-view-label">Exibição <select id="explorerView">
+        <option value="details">Detalhes</option><option value="icons">Ícones</option><option value="thumbs">Miniaturas</option>
+      </select></label>
       <input type="file" id="fileInput" multiple hidden>
-      <button id="btnLocations" class="btn hidden" title="Gerenciar locais">⚙ Locais</button>
-      <button id="btnLogout" class="btn danger">Sair</button>
+      <details id="actionsMenu" class="toolbar-menu">
+        <summary class="btn"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Ações</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnNewFolder" class="btn" title="Nova pasta"><img class="ui-icon" src="icones/101-mais.png" width="20" height="20" alt=""> Nova pasta</button>
+          <button id="btnUpload" class="btn" title="Enviar arquivo"><img class="ui-icon" src="icones/088-transferir.png" width="20" height="20" alt=""> Enviar arquivos</button>
+          <button id="btnPlaylist" class="btn hidden"><img class="ui-icon" src="icones/092-botao-play.png" width="20" height="20" alt=""> Reproduzir pasta</button>
+          <button id="btnCopyItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar.png" width="20" height="20" alt=""> Copiar</button>
+          <button id="btnCutItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-recortar.png" width="20" height="20" alt=""> Recortar</button>
+          <button id="btnPasteItems" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-colar.png" width="20" height="20" alt=""> <span id="pasteItemsLabel">Colar</span></button>
+          <button id="btnCopyTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-copiar-para.png" width="20" height="20" alt=""> Copiar para…</button>
+          <button id="btnMoveTo" type="button" class="btn" disabled><img class="ui-icon" src="icones/ui-mover-para.png" width="20" height="20" alt=""> Mover para…</button>
+          <button id="btnZip" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Baixar seleção em ZIP</button>
+          <button id="btnArchiveCreate" type="button" class="btn" disabled><img class="ui-icon" src="icones/012-fecho-eclair.png" width="20" height="20" alt=""> Criar ZIP da seleção…</button>
+          <button id="btnPublishMedia" data-desktop-app="media" class="btn" disabled><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Publicar mídias selecionadas</button>
+          <button id="btnMediaLinks" class="btn"><img class="ui-icon" src="icones/ui-links-de-midia.png" width="20" height="20" alt=""> Links de mídia</button>
+        </div>
+      </details>
     </div>
   </header>
 
   <main class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" aria-label="Raiz virtual">
       <h3>Raiz virtual</h3>
       <ul id="tree" class="tree"></ul>
     </aside>
 
-    <section class="content">
+    <section class="content" id="folderSurface" tabindex="0" aria-label="Conteúdo da pasta" aria-keyshortcuts="Shift+F10 ContextMenu">
       <div id="quotaBar" class="quota hidden">
         <div class="quota-info"><span id="quotaText"></span></div>
         <div class="quota-track"><div id="quotaFill" class="quota-fill"></div></div>
       </div>
       <table class="listing" id="listing">
         <thead>
-          <tr><th>Nome</th><th class="num">Tamanho</th><th>Modificado</th><th class="ops-col">Ações</th></tr>
+          <tr><th scope="col">Seleção</th><th>Nome</th><th class="num">Tamanho</th><th>Modificado</th></tr>
         </thead>
         <tbody></tbody>
       </table>
       <div id="emptyMsg" class="muted center hidden">Nada por aqui…</div>
     </section>
   </main>
+
+    </section>
+  </div>
+  <div hidden>
+    <button type="button" class="btn" id="btnDesktopAppearance">Personalizar</button>
+      <details id="adminMenu" class="toolbar-menu hidden">
+        <summary class="btn"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Gerenciamento</summary>
+        <div class="toolbar-menu-items">
+          <button id="btnUsers" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Usuários</button>
+          <button id="btnGroups" class="btn"><img class="ui-icon" src="icones/ui-grupos.png" width="20" height="20" alt=""> Grupos</button>
+          <button id="btnLocations" class="btn" title="Gerenciar locais"><img class="ui-icon" src="icones/093-roda-dentada.png" width="20" height="20" alt=""> Locais</button>
+          <button id="btnAdSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-publicar-midias.png" width="20" height="20" alt=""> Configurar anúncios</button>
+          <button id="btnDavSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Servidores WebDAV permitidos</button>
+          <button id="btnFtpSettings" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Servidores FTP/SFTP permitidos</button>
+        </div>
+      </details>
+    <button id="btnProfile" type="button" class="btn"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Meu perfil</button>
+    <button id="btnMicrosoftAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Microsoft</button>
+    <button id="btnOneDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-onedrive.png" width="20" height="20" alt=""> OneDrive</button>
+    <button id="btnGoogleDrive" type="button" class="btn hidden"><img class="ui-icon" src="icones/ui-pasta-google-drive.png" width="20" height="20" alt=""> Google Drive</button>
+    <button id="btnGoogleAccount" type="button" class="btn hidden"><img class="ui-icon" src="icones/086-perfil.png" width="20" height="20" alt=""> Conta Google</button>
+    <button id="btnAvatar" type="button" class="btn"><img class="ui-icon" src="icones/ui-alterar-icone.png" width="20" height="20" alt=""> Meu avatar</button>
+    <button id="btnRemoteDav" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Minhas conexões WebDAV</button>
+    <button id="btnRemoteFtp" type="button" class="btn"><img class="ui-icon" src="icones/ui-pasta-ftp.png" width="20" height="20" alt=""> Minhas conexões FTP/SFTP</button>
+    <button id="btnOwnDav" type="button" class="btn"><img class="ui-icon" src="icones/ui-conexoes-webdav.png" width="20" height="20" alt=""> Senhas de aplicativo WebDAV</button>
+    <button id="btnSecurity" class="btn"><img class="ui-icon" src="icones/ui-seguranca.png" width="20" height="20" alt=""> Segurança</button>
+  </div>
+  <div class="desktop-dock" id="desktopDock">
+    <nav id="fileTasks" class="office-taskbar" aria-label="Janelas abertas" hidden></nav>
+    <div id="musicMiniPlayer" class="music-mini-player" role="group" aria-label="Miniplayer de música" hidden></div>
+    <div class="desktop-tray">
+      <time id="desktopClock" class="desktop-clock"></time>
+      <button type="button" class="btn" id="desktopHomeButton" aria-label="Área de trabalho" aria-keyshortcuts="Home BrowserHome Alt+Enter" title="Área de trabalho · clique duplo para tela cheia">
+        <span class="desktop-home-icon" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+
+  <dialog id="desktopStandby" aria-label="Standby"><time></time></dialog>
+  <div id="fileWindowLayer"></div>
+  <div id="fileTaskMenu" class="item-context-menu" role="menu" aria-label="Ações da janela" hidden>
+    <button type="button" class="btn" role="menuitem">Restaurar</button>
+    <button type="button" class="btn" role="menuitem">Tela cheia</button>
+    <button type="button" class="btn" role="menuitem">Fechar</button>
+  </div>
+  <dialog id="closeFileDialog" aria-labelledby="closeFileTitle">
+    <h3 id="closeFileTitle">Salvar alterações?</h3>
+    <p>O arquivo <strong></strong> tem alterações pendentes.</p>
+    <p role="status"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn primary" data-close-save="original">Salvar</button>
+      <button type="button" class="btn" data-close-save="copy">Salvar cópia</button>
+      <button type="button" class="btn" data-close-discard>Não salvar</button>
+      <button type="button" class="btn" data-close-cancel>Cancelar</button>
+    </div>
+  </dialog>
+
+  <dialog id="officeDestinationDialog" aria-labelledby="officeDestinationTitle">
+    <h3 id="officeDestinationTitle">Salvar como…</h3>
+    <form>
+      <label>Nome do arquivo <input name="name" type="text" required maxlength="255"></label>
+      <p class="office-destination-label">Selecione uma pasta de destino.</p>
+      <div class="transfer-tree" aria-label="Árvore de pastas"></div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-destination-cancel>Cancelar</button>
+        <button class="btn primary" type="submit" disabled>Salvar aqui</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="itemContextMenu" class="item-context-menu" role="menu" hidden></div>
 
   <!-- Modal genérico -->
   <div id="modal" class="modal hidden">
@@ -76,6 +267,30 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 
-<script src="js/app.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/code-editor.js?v=explorer-views"></script>
+<script src="js/desktop.js?v=launcher-equal"></script>
+<script src="js/file-windows.js?v=launcher-media"></script>
+<script src="js/office-editor.js?v=explorer-views"></script>
+<script src="js/csv-preview.js?v=desktopair"></script>
+<script src="js/image-editor.js?v=desktopair"></script>
+<script src="vendor/calendar/calendar.js?v=desktopair"></script>
+<script src="vendor/contacts/contacts.js?v=desktopair"></script>
+<script src="vendor/mail/mail.js?v=desktopair"></script>
+<script src="vendor/calculator/extras.js?v=2"></script>
+<script src="vendor/calculator/solutions.js?v=1"></script>
+<script src="vendor/calculator/tools.js?v=3"></script>
+<script src="vendor/calculator/calculator.js?v=desktopair"></script>
+<script src="vendor/karaoke/midi.js?v=voices"></script>
+<script src="vendor/karaoke/youtube.js?v=track-progress"></script>
+<script src="vendor/karaoke/catalog-export.js?v=1"></script>
+<script src="vendor/karaoke/karaoke.js?v=launcher-media"></script>
+<script src="vendor/music/music.js?v=launcher-media"></script>
+<script src="vendor/games/games.js?v=remote-navigation"></script>
+<script src="vendor/video-library/video-library.js?v=xtream-player-api"></script>
+<script src="vendor/system-monitor/monitor.js?v=mce-navigation"></script>
+<script src="vendor/terminal/terminal.js?v=1"></script>
+<script src="vendor/web-apps/web-apps.js?v=launch-mode"></script>
+<script src="js/app.js?v=lhasa"></script>
 </body>
 </html>

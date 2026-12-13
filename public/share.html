@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'">
+  <title>Mídias compartilhadas</title>
+  <link rel="stylesheet" href="css/style.css?v=share-player-3">
+  <script src="js/share.js?v=share-player-3" defer></script>
+</head>
+<body class="share-page">
+  <main>
+    <h1 id="shareTitle">Mídias compartilhadas</h1>
+    <p id="shareStatus" role="status">Carregando…</p>
+    <section id="shareGallery" class="hidden" aria-label="Galeria e playlist">
+      <div id="sharePlayer" class="media-preview"></div>
+      <aside id="shareSponsor" class="share-sponsor hidden" aria-label="Publicidade"></aside>
+      <section id="shareAd" class="share-ad hidden" aria-label="Anúncio em vídeo">
+        <video id="shareAdVideo" controls playsinline preload="none"></video>
+        <div class="share-ad-controls">
+          <span>Publicidade</span>
+          <button type="button" class="btn" id="shareSkipAd">Pular anúncio</button>
+        </div>
+      </section>
+      <div id="shareControls" class="share-controls">
+        <button type="button" class="btn" id="sharePrevious">Anterior</button>
+        <label for="shareItem">Arquivo</label>
+        <select id="shareItem"></select>
+        <button type="button" class="btn" id="shareNext">Próximo</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
