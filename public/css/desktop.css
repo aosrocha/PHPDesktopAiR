@@ -30,7 +30,7 @@
 .desktop-control section + section { margin-top:1.7rem; }
 .desktop-carousel { position:relative; align-self:safe center; min-width:0; }
 .desktop-carousel-track {
-  position:relative; display:flex; gap:0; overflow:auto hidden;
+  position:relative; display:flex; flex-wrap:nowrap; gap:0; overflow-x:auto; overflow-y:hidden;
   padding:1.55rem calc(var(--desktop-tile-height) * .16 + .55rem) 2.1rem;
   scrollbar-width:none; scroll-snap-type:x proximity; scroll-behavior:smooth;
   overscroll-behavior-inline:contain;
@@ -49,7 +49,7 @@
 #appView .desktop-main button.desktop-tile {
   --tile-accent:#8cbdff; --tile-color:#34557f;
   display:flex; flex-direction:column; justify-content:space-between; align-items:center; flex:1 0 9rem;
-  gap:.65rem; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
+  gap:.65rem; min-inline-size:max-content; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
   transform:skewX(-15deg); scroll-snap-align:center; transition:transform .18s ease-out,box-shadow .18s ease-out; border:0; border-inline-end:1px solid #ffffff52; border-radius:0;
   background:linear-gradient(158deg,var(--tile-color,#34557f),#111b31 82%);
   color:#fff; text-align:center; cursor:pointer;
@@ -75,7 +75,7 @@
   #appView .desktop-main button.desktop-tile { transition:none; }
 }
 .desktop-tile > :is(.desktop-icon,.desktop-tile-label) { transform:skewX(15deg); }
-.desktop-tile-label { align-self:stretch; font:650 clamp(.9rem,1.65vw,1.6rem)/1.2 system-ui,sans-serif; overflow-wrap:anywhere; }
+.desktop-tile-label { align-self:stretch; font:650 clamp(.9rem,1.65vw,1.6rem)/1.2 system-ui,sans-serif; white-space:nowrap; }
 .desktop-main .desktop-tile > .desktop-icon { margin-top:clamp(.5rem,5dvh,3rem); }
 .desktop-main .desktop-tile > img.desktop-icon { object-fit:contain; }
 .desktop-home[data-density="compact"] .desktop-main { --desktop-tile-height:clamp(12rem,43dvh,24rem); }
