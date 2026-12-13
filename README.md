@@ -1053,7 +1053,8 @@ Na mesma página, o administrador pode configurar **Servidores Xtream Codes**,
 um por linha. Informe `https://endereco:porta` para usar o domínio como nome
 ou `Nome | https://endereco:porta` para dar um nome ao servidor. Em **Importar Xtream Codes**,
 selecione o servidor, informe o usuário e a senha do provedor e inicie a
-importação. Ela baixa o catálogo M3U Plus em segundo plano e substitui a
+importação. Ela consulta os canais, filmes, séries e episódios em segundo plano
+pela API do provedor e substitui a
 lista compartilhada da Central de Vídeos após indexação bem-sucedida.
 
 O motor HLS padrão da TV é **hls.js**. Em **Lista VOD e TV**, o administrador pode

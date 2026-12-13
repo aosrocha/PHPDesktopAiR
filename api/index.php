@@ -390,9 +390,8 @@ try {
                 $username === '' || $password === '' || strlen($username) > 256 || strlen($password) > 256) {
                 throw new FileManagerException('Selecione um servidor e informe o usuário e a senha.',400);
             }
-            $query = http_build_query(['username'=>$username,'password'=>$password,'type'=>'m3u_plus','output'=>'m3u8'],'','&',PHP_QUERY_RFC3986);
-            $url = $servers[$server]['url'] . '/get.php?' . $query;
-            echo json_encode(['ok'=>true] + VideoVodImportJob::start($userId,$DB,null,$url),JSON_THROW_ON_ERROR);
+            $xtream = ['server'=>$servers[$server]['url'],'username'=>$username,'password'=>$password];
+            echo json_encode(['ok'=>true] + VideoVodImportJob::start($userId,$DB,null,$xtream),JSON_THROW_ON_ERROR);
             break;
         }
 

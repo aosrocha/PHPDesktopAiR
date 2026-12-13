@@ -615,6 +615,23 @@ function openVideoLibrary(category = '') {
   const tvOverlay = find('[data-tv-overlay]');
   const tvOverlayList = find('[data-tv-overlay-list]');
   let overlayGroups = false, overlayGroup = '', overlayPage = 1, overlayRequest = 0;
+  let overlaySelection = null;
+
+  function focusOverlayButton(button) {
+    if (!button?.matches('button')) return;
+    overlaySelection?.removeAttribute('data-tv-focused');
+    overlaySelection = button;
+    button.setAttribute('data-tv-focused','');
+    button.focus({preventScroll:true});
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+
+  tvOverlayList.addEventListener('focusin',event => {
+    if (!event.target.matches('button') || event.target === overlaySelection) return;
+    overlaySelection?.removeAttribute('data-tv-focused');
+    overlaySelection = event.target;
+    overlaySelection.setAttribute('data-tv-focused','');
+  });
 
   function hideTvOverlay() {
     overlayRequest++;
@@ -633,7 +650,7 @@ function openVideoLibrary(category = '') {
       return button;
     }));
     if (!groups.length) tvOverlayList.append(videoButton('Todos os canais',() => showOverlayChannels('',1)));
-    (tvOverlayList.querySelector('[aria-current="true"]') || tvOverlayList.firstElementChild)?.focus();
+    focusOverlayButton(tvOverlayList.querySelector('[aria-current="true"]') || tvOverlayList.firstElementChild);
   }
 
   async function showOverlayChannels(group = overlayGroup, requestedPage = overlayPage) {
@@ -645,7 +662,7 @@ function openVideoLibrary(category = '') {
     tvOverlay.querySelector('h3').textContent = 'Canais';
     const back = videoButton('← Grupos',showOverlayGroups);
     tvOverlayList.replaceChildren(back,'Carregando canais…');
-    back.focus();
+    focusOverlayButton(back);
     try {
       const data = await fetchJson('?' + new URLSearchParams({action:'videoVodCatalog',kind:'tv',path:group,page:requestedPage}));
       if (version !== overlayRequest || !tvIsFullscreen()) return;
@@ -667,7 +684,7 @@ function openVideoLibrary(category = '') {
       if (requestedPage > 1) buttons.unshift(videoButton('Página anterior',() => showOverlayChannels(group,requestedPage-1)));
       if (data.more) buttons.push(videoButton('Próxima página',() => showOverlayChannels(group,requestedPage+1)));
       tvOverlayList.replaceChildren(back,...buttons);
-      (tvOverlayList.querySelector('[aria-current="true"]') || buttons[0] || back).focus();
+      focusOverlayButton(tvOverlayList.querySelector('[aria-current="true"]') || buttons[0] || back);
     } catch (error) {
       if (version === overlayRequest) tvOverlayList.replaceChildren(back,error.message);
     }
@@ -758,6 +775,34 @@ function openVideoLibrary(category = '') {
     } else loadHome();
   }
 
+  function fullscreenTvKey(event) {
+    if (kind !== 'tv' || panel.hidden || !dialog.open || !tvIsFullscreen() ||
+        event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+    const {key} = event;
+    const back = ['Escape','Backspace','BrowserBack','GoBack','Back','NavigateBackward','ArrowLeft'].includes(key);
+    const direction = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+    const confirm = ['Enter',' ','Select','Accept','OK'].includes(key);
+    if (tvOverlay.hidden && !direction) return;
+    if (!direction && !back && !confirm) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (tvOverlay.hidden) {
+      if (!event.repeat) showOverlayChannels();
+    } else if (back) {
+      if (!event.repeat) {
+        if (overlayGroups) hideTvOverlay();
+        else showOverlayGroups();
+      }
+    } else if (confirm) {
+      if (!event.repeat && tvOverlayList.contains(overlaySelection)) overlaySelection.click();
+    } else {
+      const selected = tvOverlayList.contains(overlaySelection) ? overlaySelection : tvOverlayList.firstElementChild;
+      const next = direction < 0 ? selected?.previousElementSibling : selected?.nextElementSibling;
+      focusOverlayButton(next || selected);
+    }
+  }
+
   function videoRemoteKey(event) {
     if (!['tv','vod'].includes(kind) || panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
     const {key,target} = event;
@@ -767,28 +812,6 @@ function openVideoLibrary(category = '') {
       event.preventDefault();
       if (!event.repeat) toggleTvFullscreen();
       return;
-    }
-    if (kind === 'tv' && dialog.open && tvIsFullscreen()) {
-      if (!tvOverlay.hidden && (back || key === 'ArrowLeft')) {
-        event.preventDefault();
-        if (!event.repeat) {
-          if (overlayGroups) hideTvOverlay();
-          else showOverlayGroups();
-        }
-        return;
-      }
-      if (tvOverlay.hidden && ['ArrowUp','ArrowDown'].includes(key)) {
-        event.preventDefault();
-        showOverlayChannels();
-        return;
-      }
-      if (tvOverlay.contains(target) && ['ArrowUp','ArrowDown','Home','End'].includes(key)) {
-        event.preventDefault();
-        const next = key === 'Home' ? tvOverlayList.firstElementChild : key === 'End' ? tvOverlayList.lastElementChild
-          : key === 'ArrowUp' ? target.previousElementSibling : target.nextElementSibling;
-        next?.focus();
-        return;
-      }
     }
     if (kind === 'tv' && dialog.open && !editing && (['AudioVolumeUp','AudioVolumeDown','AudioVolumeMute','+','-','m','M'].includes(key) ||
         (tvIsFullscreen() && tvOverlay.hidden && ['ArrowLeft','ArrowRight'].includes(key)))) {
@@ -893,6 +916,7 @@ function openVideoLibrary(category = '') {
 
   tvBackButton.onclick = tvBack;
   tvFullscreen.onclick = toggleTvFullscreen;
+  window.addEventListener('keydown',fullscreenTvKey,true);
   panel.addEventListener('keydown',videoRemoteKey,true);
   document.addEventListener('fullscreenchange',syncVodFullscreen);
   document.addEventListener('fullscreenchange',syncTvFullscreen);
@@ -1604,7 +1628,7 @@ function openVideoLibrary(category = '') {
   state.onHide = () => { if (dialog.open) stopVideo(); if (editor.open) editor.close(); };
   state.onShow = () => { if (kind) navigate(kind,path,breadcrumbs,true,page); else loadHome(); };
   state.setTvEngine = setTvEngine;
-  state.onClose = () => { document.removeEventListener('fullscreenchange',syncTvFullscreen); document.removeEventListener('fullscreenchange',syncVodFullscreen); closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
+  state.onClose = () => { window.removeEventListener('keydown',fullscreenTvKey,true); document.removeEventListener('fullscreenchange',syncTvFullscreen); document.removeEventListener('fullscreenchange',syncVodFullscreen); closed = true; clearTimeout(searchTimer); stopVideo(); if (editor.open) editor.close(); };
   if (category) state.openVideoCategory(category);
   else loadHome();
 }

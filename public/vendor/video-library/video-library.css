@@ -184,6 +184,9 @@
 }
 .tv-fullscreen-channels [data-tv-overlay-list] { display:grid; gap:.35rem; }
 .tv-fullscreen-channels button { text-align:left; }
+.tv-fullscreen-channels button[data-tv-focused] {
+  outline:2px solid var(--video-fade,#fff); outline-offset:1px;
+}
 .tv-fullscreen-channels button[aria-current="true"] { border-color:var(--video-fade); }
 @container (max-width:39rem) {
   .tv-workspace { grid-template-columns:minmax(0,1fr); }

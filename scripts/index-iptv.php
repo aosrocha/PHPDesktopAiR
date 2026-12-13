@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $root = dirname(__DIR__);
-foreach (['FileManager','Database','VideoVod','VideoVodStore'] as $class) {
+foreach (['FileManager','Database','VideoVod','VideoVodStore','VideoXtreamCatalog'] as $class) {
     require_once $root . '/src/' . $class . '.php';
 }
 
@@ -22,16 +22,20 @@ try {
     if (!$lock || !flock($lock,LOCK_EX | LOCK_NB)) {
         throw new FileManagerException('Já existe uma importação de lista em andamento.',409);
     }
+    $xtream = $job['xtream'] ?? null;
     $url = $job['url'] ?? null;
     $effectiveUrl = null;
-    if ($url === null) {
+    if ($url === null && $xtream === null) {
         $input = @fopen($file,'rb');
     } else {
         // Remove credentials from the job file as soon as they are in the worker.
         @unlink($request);
         $configFile = $root . '/config/video-library.local.php';
         $config = is_file($configFile) ? require $configFile : [];
-        $input = VideoVod::download($url,$config['ca_file'] ?? null,$effectiveUrl);
+        $caFile = $config['ca_file'] ?? null;
+        $input = $xtream === null
+            ? VideoVod::download($url,$caFile,$effectiveUrl)
+            : (new VideoXtreamCatalog($xtream['server'],$xtream['username'],$xtream['password'],$caFile))->playlist();
     }
     if (!$input) throw new FileManagerException('Não foi possível abrir a lista enviada.',503);
     $store = new VideoVodStore(Database::connect($database));

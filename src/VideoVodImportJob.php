@@ -6,7 +6,7 @@ final class VideoVodImportJob
     private const KEY = 'videoVodImportJob';
     private const TIMEOUT = 3600;
 
-    public static function start(int $user, string $database, mixed $upload, ?string $url = null): array
+    public static function start(int $user, string $database, mixed $upload, ?array $xtream = null): array
     {
         $previous = $_SESSION[self::KEY] ?? null;
         if ($previous && $previous['user'] === $user && self::result($previous) === null) {
@@ -19,12 +19,12 @@ final class VideoVodImportJob
         $binary = PHP_SAPI === 'cli' ? PHP_BINARY : PHP_BINDIR . DIRECTORY_SEPARATOR . ($windows ? 'php.exe' : 'php');
         if ($windows && !is_file($binary)) $binary = dirname(PHP_BINARY) . DIRECTORY_SEPARATOR . 'php.exe';
         if (!is_file($binary)) throw new FileManagerException('O executável PHP de linha de comando não foi encontrado.',503);
-        $file = $url === null ? VideoVodUpload::finish($user,$upload) : tempnam(sys_get_temp_dir(),'pfmvod-');
+        $file = $xtream === null ? VideoVodUpload::finish($user,$upload) : tempnam(sys_get_temp_dir(),'pfmvod-');
         if ($file === false) throw new FileManagerException('Não foi possível preparar a importação.',503);
         $job = ['user'=>$user,'path'=>$file,'token'=>bin2hex(random_bytes(16)),'started'=>time()];
         $request = $file . '.job';
         try {
-            $payload = json_encode(['database'=>$database,'file'=>$file,'url'=>$url],JSON_THROW_ON_ERROR);
+            $payload = json_encode(['database'=>$database,'file'=>$file,'xtream'=>$xtream],JSON_THROW_ON_ERROR);
             if (file_put_contents($request,$payload) !== strlen($payload)) throw new RuntimeException('job');
             $arguments = [$binary];
             if ($ini = php_ini_loaded_file()) array_push($arguments,'-c',$ini);
