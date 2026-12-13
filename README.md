@@ -1044,6 +1044,11 @@ de 512 KiB. A lista online pode ser atualizada pelo mesmo painel. O catálogo
 é indexado em lotes no banco e exibido em páginas de 100 entradas. Uma
 importação válida substitui os catálogos anteriores de VOD e TV.
 
+Após o envio local, a indexação roda em segundo plano. O painel consulta o
+resultado até a conclusão. O servidor deve ter `proc_open` habilitado e o
+executável PHP de linha de comando na instalação do PHP. No Windows, o
+servidor usa o PowerShell para iniciar o processo em segundo plano.
+
 Em **Painel de Controle → Configuração de aplicativos → Guia de TV (EPG)**,
 informe uma URL HTTP ou HTTPS pública ou envie um arquivo XMLTV. A importação
 usa as extensões PHP XMLReader e SimpleXML. Tanto o upload quanto a URL aceitam

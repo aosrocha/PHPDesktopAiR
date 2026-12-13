@@ -143,7 +143,15 @@ async function uploadVideoLibraryFile(file, action, onProgress) {
       offset = end;
     }
     onProgress('Upload concluído. Indexando…');
-    return await api(action,{method:'POST',data:{upload:token}});
+    const submitted = await api(action,{method:'POST',data:{upload:token}});
+    if (!submitted.job) return submitted;
+    onProgress('Indexando lista em segundo plano…');
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve,1500));
+      const result = await api('videoVodImportStatus',{method:'POST',data:{job:submitted.job}});
+      if (result.error) throw new Error(result.error);
+      if (!result.pending) return result;
+    }
   } catch (error) {
     await api('videoVodUploadCancel',{method:'POST',data:{token}}).catch(() => {});
     throw error;

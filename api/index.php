@@ -43,6 +43,7 @@ require_once dirname(__DIR__) . '/src/VideoMetadata.php';
 require_once dirname(__DIR__) . '/src/VideoVod.php';
 require_once dirname(__DIR__) . '/src/VideoVodStore.php';
 require_once dirname(__DIR__) . '/src/VideoVodUpload.php';
+require_once dirname(__DIR__) . '/src/VideoVodImportJob.php';
 require_once dirname(__DIR__) . '/src/VideoTvRelay.php';
 require_once dirname(__DIR__) . '/src/VideoTvGuide.php';
 require_once dirname(__DIR__) . '/src/KaraokeLibrary.php';
@@ -362,6 +363,12 @@ try {
             break;
         }
 
+        case 'videoVodImportStatus': {
+            $data = adminJson();
+            echo json_encode(['ok'=>true] + VideoVodImportJob::status($userId,$data['job'] ?? null),JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'videoVodSettings': {
             needAdmin();
             $db = Database::connect($DB);
@@ -371,11 +378,13 @@ try {
             $refreshSettings = $feed->refreshSettings();
             if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $data = adminJson();
+                if (array_key_exists('upload',$data)) {
+                    echo json_encode(['ok'=>true] + VideoVodImportJob::start($userId,$DB,$data['upload']),JSON_THROW_ON_ERROR);
+                    break;
+                }
                 $days = $data['intervalDays'] ?? $refreshSettings['intervalDays'];
                 if (!is_int($days) || $days < 1 || $days > 365) throw new FileManagerException('Informe um intervalo de 1 a 365 dias.',400);
-                $file = null;
                 $source = '';
-                $input = null;
                 $lock = fopen($DB . '.vod-import.lock','c');
                 if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
                     if (is_resource($lock)) fclose($lock);
@@ -390,12 +399,6 @@ try {
                         $info = null;
                     } elseif (($data['saveInterval'] ?? false) === true) {
                         $feed->saveRefreshSettings($days,$refreshSettings['lastAttempt']);
-                    } elseif (array_key_exists('upload',$data)) {
-                        $file = VideoVodUpload::finish($userId,$data['upload']);
-                        session_write_close();
-                        $input = @fopen($file,'rb');
-                        if ($input === false) throw new FileManagerException('Não foi possível abrir o arquivo enviado.',503);
-                        $info = $feed->import($input,'');
                     } else {
                         $source = ($data['refresh'] ?? false) === true ? ($info['source'] ?? $desktop->videoVod()['source']) : ($data['url'] ?? '');
                         if (!is_string($source)) throw new FileManagerException('Informe uma URL de catálogo válida.',400);
@@ -406,8 +409,6 @@ try {
                     }
                     $refreshSettings = $feed->refreshSettings();
                 } finally {
-                    if (is_resource($input)) fclose($input);
-                    if ($file !== null) @unlink($file);
                     fclose($lock);
                 }
             } elseif (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
