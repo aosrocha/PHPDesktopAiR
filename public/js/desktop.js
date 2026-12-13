@@ -66,9 +66,23 @@ function setupDesktopCarousel(track) {
     return button;
   });
   const update = () => {
+    const tiles = [...track.querySelectorAll('.desktop-tile:not([hidden]):not(:disabled)')];
+    if (track.clientWidth && tiles.length) {
+      let minWidth = 0;
+      for (const tile of tiles) {
+        const label = tile.querySelector('.desktop-tile-label');
+        if (!label) continue;
+        const style = getComputedStyle(tile);
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        minWidth = Math.max(minWidth,label.offsetWidth + padding + 2);
+      }
+      const width = Math.ceil(minWidth) + 'px';
+      if (track.style.getPropertyValue('--desktop-title-width') !== width) {
+        track.style.setProperty('--desktop-title-width',width);
+      }
+    }
     const overflow = track.clientWidth > 0 && track.scrollWidth > track.clientWidth + 2;
     for (const button of controls) button.hidden = !overflow;
-    const tiles = [...track.querySelectorAll('.desktop-tile:not([hidden]):not(:disabled)')];
     const active = tiles.indexOf(desktopFocus);
     controls[0].disabled = active <= 0;
     controls[1].disabled = active === tiles.length - 1;

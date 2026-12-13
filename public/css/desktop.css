@@ -48,14 +48,14 @@
 
 #appView .desktop-main button.desktop-tile {
   --tile-accent:#8cbdff; --tile-color:#34557f;
-  display:flex; flex-direction:column; justify-content:space-between; align-items:center; flex:1 0 9rem;
-  gap:.65rem; min-inline-size:max-content; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
+  display:flex; flex-direction:column; justify-content:space-between; align-items:center; flex:1 0 max(9rem,var(--desktop-title-width,0px));
+  gap:.65rem; box-sizing:border-box; min-inline-size:0; min-height:var(--desktop-tile-height); padding:clamp(.7rem,2vw,1.35rem);
   transform:skewX(-15deg); scroll-snap-align:center; transition:transform .18s ease-out,box-shadow .18s ease-out; border:0; border-inline-end:1px solid #ffffff52; border-radius:0;
   background:linear-gradient(158deg,var(--tile-color,#34557f),#111b31 82%);
   color:#fff; text-align:center; cursor:pointer;
 }
 #appView .desktop-main button.desktop-tile[hidden] { display:none; }
-#appView .desktop-main button.desktop-tile:last-child { border-inline-end:0; }
+#appView .desktop-main button.desktop-tile:last-child { border-inline-end-color:transparent; }
 #appView .desktop-main button.desktop-tile:nth-child(2) { --tile-color:#365b70; }
 #appView .desktop-main button.desktop-tile:nth-child(3) { --tile-color:#664a84; }
 #appView .desktop-main button.desktop-tile:nth-child(4) { --tile-color:#366a5e; }
@@ -75,7 +75,7 @@
   #appView .desktop-main button.desktop-tile { transition:none; }
 }
 .desktop-tile > :is(.desktop-icon,.desktop-tile-label) { transform:skewX(15deg); }
-.desktop-tile-label { align-self:stretch; font:650 clamp(.9rem,1.65vw,1.6rem)/1.2 system-ui,sans-serif; white-space:nowrap; }
+.desktop-tile-label { flex:none; width:max-content; font:650 clamp(.9rem,1.65vw,1.6rem)/1.2 system-ui,sans-serif; white-space:nowrap; }
 .desktop-main .desktop-tile > .desktop-icon { margin-top:clamp(.5rem,5dvh,3rem); }
 .desktop-main .desktop-tile > img.desktop-icon { object-fit:contain; }
 .desktop-home[data-density="compact"] .desktop-main { --desktop-tile-height:clamp(12rem,43dvh,24rem); }
@@ -199,25 +199,28 @@
   .login-feature-mark { display:none; }
 }
 
-/* Readable at TV distance, with the launcher colors behind each app symbol. */
+/* Icon colors stay distinct from the card and readable at TV distance. */
 #appView .desktop-main .desktop-tile > .desktop-icon {
-  --launcher-icon-ink:#f3f8ff;
-  --launcher-icon-glow:#86b8ff;
+  --launcher-icon-glow:#80baff;
   display:grid; place-items:center; flex:none;
-  width:clamp(3.4rem,7vw,5.6rem); height:clamp(3.4rem,7vw,5.6rem);
+  width:clamp(4.4rem,8vw,7rem); height:clamp(4.4rem,8vw,7rem);
   margin-top:clamp(.25rem,3.2dvh,1.8rem);
-  font:750 clamp(1.7rem,3.7vw,3.1rem)/1 system-ui,sans-serif;
-  color:var(--launcher-icon-ink); border:1px solid color-mix(in srgb,var(--launcher-icon-glow) 72%,transparent);
+  font:750 clamp(2.3rem,4.8vw,4rem)/1 system-ui,sans-serif;
+  color:#fff; border:1px solid var(--launcher-icon-glow);
   border-radius:0;
-  background:linear-gradient(145deg,color-mix(in srgb,var(--launcher-icon-glow) 37%,#172238),#111a2f 84%);
-  text-shadow:0 2px 5px #020b1a;
-  box-shadow:0 5px 12px #0006,inset 0 0 11px #ffffff26;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--launcher-icon-glow) 67%,#142339),#101a30 88%);
+  text-shadow:0 2px 6px #020b1a;
+  box-shadow:0 8px 16px #0009,0 0 20px color-mix(in srgb,var(--launcher-icon-glow) 38%,transparent);
 }
-#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-files) { --launcher-icon-glow:#ffcc65; }
-#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-contacts) { --launcher-icon-glow:#70e8c5; }
-#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-calendar) { --launcher-icon-glow:#dba7ff; }
-#appView .desktop-main .desktop-tile > .desktop-icon:is(.desktop-video-category) { --launcher-icon-glow:#f39bbc; }
-#appView .desktop-main .desktop-tile > .desktop-icon-group { --launcher-icon-glow:#a8cbff; }
+#appView .desktop-main .desktop-tile:nth-child(6n+2) > .desktop-icon { --launcher-icon-glow:#ffbc5c; }
+#appView .desktop-main .desktop-tile:nth-child(6n+3) > .desktop-icon { --launcher-icon-glow:#f68cbb; }
+#appView .desktop-main .desktop-tile:nth-child(6n+4) > .desktop-icon { --launcher-icon-glow:#67e0ac; }
+#appView .desktop-main .desktop-tile:nth-child(6n+5) > .desktop-icon { --launcher-icon-glow:#bd9dff; }
+#appView .desktop-main .desktop-tile:nth-child(6n+6) > .desktop-icon { --launcher-icon-glow:#71e5e9; }
+#appView .desktop-main #desktopStandbyButton > .desktop-icon { --launcher-icon-glow:#a9b9d9; }
+#appView .desktop-main #btnLogout > .desktop-icon { --launcher-icon-glow:#ff8675; }
+#appView .desktop-main .desktop-tile img.desktop-icon { object-fit:contain; padding:.35rem; box-sizing:border-box; }
+#appView .desktop-main .desktop-tile .desktop-icon > img { width:70%; height:70%; object-fit:contain; }
 #appView .desktop-main .desktop-tile .desktop-icon > svg {
   width:61%; height:61%; color:inherit;
 }
@@ -225,5 +228,5 @@
   box-sizing:border-box; width:52%; height:50%; border-width:2px;
 }
 #appView .desktop-home[data-density="compact"] .desktop-main .desktop-tile > .desktop-icon {
-  width:clamp(3rem,6vw,4.6rem); height:clamp(3rem,6vw,4.6rem); font-size:clamp(1.5rem,3vw,2.5rem);
+  width:clamp(3.5rem,7vw,5.4rem); height:clamp(3.5rem,7vw,5.4rem); font-size:clamp(1.8rem,3.8vw,3rem);
 }
