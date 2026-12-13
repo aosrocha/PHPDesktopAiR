@@ -164,6 +164,30 @@
   width:100%; height:100%; min-height:0; max-height:none; max-width:none; aspect-ratio:auto; object-fit:contain;
 }
 .tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) .tv-videojs-host .video-js { height:100%; padding-top:0; }
+/* Fill the viewport and layer the controls and channel list above the video. */
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) {
+  display:block; inset:0; padding:0; max-width:none; max-height:none;
+}
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > :is(video,.tv-videojs-host) {
+  position:absolute; inset:0;
+}
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > header {
+  position:absolute; inset:0 0 auto; z-index:2; padding:.5rem;
+  background:linear-gradient(#080b12d0,transparent);
+}
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > [data-player-message] {
+  position:absolute; inset:auto 1rem 4rem; width:fit-content; z-index:2;
+  background:#080b12bb; pointer-events:none;
+}
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > [data-tv-route],
+.tv-screen .video-player:is(:fullscreen,[data-tv-expanded]) > .video-transport { display:none; }
+.tv-fullscreen-channels {
+  position:absolute; inset:0 auto 0 0; z-index:3; width:min(23rem,85vw); box-sizing:border-box;
+  padding:1rem; overflow:auto; color:#fff; background:#10131ce6;
+}
+.tv-fullscreen-channels [data-tv-overlay-list] { display:grid; gap:.35rem; }
+.tv-fullscreen-channels button { text-align:left; }
+.tv-fullscreen-channels button[aria-current="true"] { border-color:var(--video-fade); }
 @container (max-width:39rem) {
   .tv-workspace { grid-template-columns:minmax(0,1fr); }
   .tv-sidebar :is([data-tv-groups],.video-items) { max-height:13rem; }

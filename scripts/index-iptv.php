@@ -22,10 +22,20 @@ try {
     if (!$lock || !flock($lock,LOCK_EX | LOCK_NB)) {
         throw new FileManagerException('Já existe uma importação de lista em andamento.',409);
     }
-    $input = @fopen($file,'rb');
+    $url = $job['url'] ?? null;
+    $effectiveUrl = null;
+    if ($url === null) {
+        $input = @fopen($file,'rb');
+    } else {
+        // Remove credentials from the job file as soon as they are in the worker.
+        @unlink($request);
+        $configFile = $root . '/config/video-library.local.php';
+        $config = is_file($configFile) ? require $configFile : [];
+        $input = VideoVod::download($url,$config['ca_file'] ?? null,$effectiveUrl);
+    }
     if (!$input) throw new FileManagerException('Não foi possível abrir a lista enviada.',503);
     $store = new VideoVodStore(Database::connect($database));
-    $info = $store->import($input,'');
+    $info = $store->import($input,'',$effectiveUrl);
     $result = ['count'=>$info['vod_count'],'channels'=>$info['tv_count'],'ignored'=>$info['ignored'],
         'online'=>false,'updated'=>$info['updated'],'intervalDays'=>$store->refreshSettings()['intervalDays']];
 } catch (Throwable $error) {

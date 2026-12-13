@@ -1049,6 +1049,18 @@ resultado até a conclusão. O servidor deve ter `proc_open` habilitado e o
 executável PHP de linha de comando na instalação do PHP. No Windows, o
 servidor usa o PowerShell para iniciar o processo em segundo plano.
 
+Na mesma página, o administrador pode configurar **Servidores Xtream Codes**,
+um por linha no formato `Nome | https://endereco:porta`. Em **Importar Xtream Codes**,
+selecione o servidor, informe o usuário e a senha do provedor e inicie a
+importação. Ela baixa o catálogo M3U Plus em segundo plano e substitui a
+lista compartilhada da Central de Vídeos após indexação bem-sucedida.
+
+Na TV em tela cheia, **↑** abre a lista lateral da página de canais atual.
+Use **↑/↓** e **OK/Enter** para trocar de canal e **Voltar** para fechar a lista.
+Com a lista fechada, **←/→** ajustam o volume, **M** alterna o mudo e **OK/Enter**
+pausa ou retoma. Se o navegador bloquear o início automático com áudio,
+pressione **OK/Enter** ou o botão de reprodução.
+
 Em **Painel de Controle → Configuração de aplicativos → Guia de TV (EPG)**,
 informe uma URL HTTP ou HTTPS pública ou envie um arquivo XMLTV. A importação
 usa as extensões PHP XMLReader e SimpleXML. Tanto o upload quanto a URL aceitam

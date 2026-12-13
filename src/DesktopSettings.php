@@ -264,6 +264,31 @@ final class DesktopSettings
         $this->save(0, 'video-folders', $folders);
     }
 
+    public function xtreamServers(): array
+    {
+        return $this->load(0,'xtream-servers');
+    }
+
+    public function saveXtreamServers(mixed $input): array
+    {
+        if (!is_array($input) || count($input) > 20) throw new FileManagerException('Informe até 20 servidores Xtream Codes.',400);
+        $servers = [];
+        foreach ($input as $server) {
+            $name = is_string($server['name'] ?? null) ? trim($server['name']) : '';
+            $url = is_string($server['url'] ?? null) ? rtrim(trim($server['url']),'/') : '';
+            $parts = parse_url($url);
+            if ($name === '' || strlen($name) > 80 || strlen($url) > 300 || !$parts ||
+                !in_array($parts['scheme'] ?? '', ['http','https'],true) ||
+                array_intersect(array_keys($parts),['user','pass','query','fragment','path'])) {
+                throw new FileManagerException('Informe um nome e um endereço HTTP ou HTTPS com a porta opcional.',400);
+            }
+            VideoVod::pinned($url);
+            $servers[hash('sha256',$url)] = ['name'=>$name,'url'=>$url];
+        }
+        $this->save(0,'xtream-servers',$servers);
+        return $servers;
+    }
+
     public function videoVod(): array
     {
         return $this->load(0, 'video-vod') + ['movies'=>[], 'series'=>[], 'channels'=>[], 'links'=>[], 'ignored'=>0, 'source'=>'', 'updated'=>null];

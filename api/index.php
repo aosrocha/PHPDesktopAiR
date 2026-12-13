@@ -363,6 +363,31 @@ try {
             break;
         }
 
+        case 'videoXtreamServers': {
+            needAdmin();
+            $desktop = new DesktopSettings(Database::connect($DB));
+            $servers = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' ? $desktop->xtreamServers()
+                : $desktop->saveXtreamServers(adminJson()['servers'] ?? null);
+            echo json_encode(['ok'=>true,'servers'=>(object)$servers],JSON_THROW_ON_ERROR);
+            break;
+        }
+
+        case 'videoXtreamImport': {
+            $data = adminJson();
+            $server = $data['server'] ?? null;
+            $username = $data['username'] ?? null;
+            $password = $data['password'] ?? null;
+            $servers = (new DesktopSettings(Database::connect($DB)))->xtreamServers();
+            if (!is_string($server) || !isset($servers[$server]) || !is_string($username) || !is_string($password) ||
+                $username === '' || $password === '' || strlen($username) > 256 || strlen($password) > 256) {
+                throw new FileManagerException('Selecione um servidor e informe o usuário e a senha.',400);
+            }
+            $query = http_build_query(['username'=>$username,'password'=>$password,'type'=>'m3u_plus','output'=>'m3u8'],'','&',PHP_QUERY_RFC3986);
+            $url = $servers[$server]['url'] . '/get.php?' . $query;
+            echo json_encode(['ok'=>true] + VideoVodImportJob::start($userId,$DB,null,$url),JSON_THROW_ON_ERROR);
+            break;
+        }
+
         case 'videoVodImportStatus': {
             $data = adminJson();
             echo json_encode(['ok'=>true] + VideoVodImportJob::status($userId,$data['job'] ?? null),JSON_THROW_ON_ERROR);

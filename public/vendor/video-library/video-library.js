@@ -72,6 +72,21 @@ async function renderVideoVodSettings(host) {
       <label>Arquivo local <input name="file" type="file" accept=".m3u,.m3u8" required></label>
       <button type="submit" class="btn primary">Importar arquivo</button>
     </form>
+    <details>
+      <summary>Servidores Xtream Codes</summary>
+      <form data-xtream-servers>
+        <label>Um servidor por linha, no formato Nome | URL com porta
+          <textarea name="servers" rows="4" placeholder="Provedor | https://tv.exemplo.com:8443"></textarea>
+        </label>
+        <button type="submit" class="btn">Salvar servidores</button>
+      </form>
+    </details>
+    <form data-xtream-import>
+      <label>Servidor Xtream Codes <select name="server" required></select></label>
+      <label>Usuário <input name="username" autocomplete="off" maxlength="256" required></label>
+      <label>Senha <input name="password" type="password" autocomplete="new-password" maxlength="256" required></label>
+      <button type="submit" class="btn primary">Importar Xtream Codes</button>
+    </form>
     <p>Uma importação válida substitui os catálogos de VOD e TV da lista anterior.</p>
     <button type="button" class="btn danger" data-vod-clear>Limpar lista importada</button>`;
   const status = host.querySelector('[data-vod-status]');
@@ -117,6 +132,40 @@ async function renderVideoVodSettings(host) {
     if (!online.elements.intervalDays.reportValidity()) return;
     updateList(() => api('videoVodSettings',{method:'POST',data:{saveInterval:true,intervalDays:online.elements.intervalDays.valueAsNumber}}));
   };
+  const xtreamSettings = host.querySelector('[data-xtream-servers]');
+  const xtreamImport = host.querySelector('[data-xtream-import]');
+  function showServers({servers}) {
+    xtreamSettings.elements.servers.value = Object.values(servers).map(server => server.name + ' | ' + server.url).join('\n');
+    xtreamImport.elements.server.replaceChildren(new Option('Selecione um servidor',''),
+      ...Object.entries(servers).map(([id,server]) => new Option(server.name,id)));
+  }
+  api('videoXtreamServers').then(showServers).catch(error => toast(error.message,true));
+  xtreamSettings.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const button = xtreamSettings.querySelector('button');
+    button.disabled = true;
+    try {
+      const servers = xtreamSettings.elements.servers.value.split(/\r?\n/).filter(line => line.trim()).map(line => {
+        const [name,url] = line.split('|');
+        return {name:name.trim(),url:url?.trim() || ''};
+      });
+      showServers(await api('videoXtreamServers',{method:'POST',data:{servers}}));
+      toast('Servidores Xtream Codes salvos.');
+    } catch (error) { toast(error.message,true); }
+    finally { button.disabled = false; }
+  };
+  xtreamImport.onsubmit = event => {
+    event.preventDefault();
+    if (busy) return;
+    const {server,username,password} = xtreamImport.elements;
+    const data = {server:server.value,username:username.value,password:password.value};
+    password.value = '';
+    updateList(async () => {
+      const result = await api('videoXtreamImport',{method:'POST',data});
+      return waitVideoImport(result.job);
+    },'Importando e indexando lista Xtream Codes…');
+  };
   host.querySelector('[data-vod-clear]').onclick = () => {
     if (busy || !window.confirm('Apagar a lista importada? Serão removidos os canais de TV, os vídeos VOD e a fonte de atualização dessa lista.')) return;
     updateList(() => api('videoVodSettings',{method:'POST',data:{clear:true}}), 'Limpando lista importada…');
@@ -146,15 +195,19 @@ async function uploadVideoLibraryFile(file, action, onProgress) {
     const submitted = await api(action,{method:'POST',data:{upload:token}});
     if (!submitted.job) return submitted;
     onProgress('Indexando lista em segundo plano…');
-    for (;;) {
-      await new Promise(resolve => setTimeout(resolve,1500));
-      const result = await api('videoVodImportStatus',{method:'POST',data:{job:submitted.job}});
-      if (result.error) throw new Error(result.error);
-      if (!result.pending) return result;
-    }
+    return await waitVideoImport(submitted.job);
   } catch (error) {
     await api('videoVodUploadCancel',{method:'POST',data:{token}}).catch(() => {});
     throw error;
+  }
+}
+
+async function waitVideoImport(job) {
+  for (;;) {
+    await new Promise(resolve => setTimeout(resolve,1500));
+    const result = await api('videoVodImportStatus',{method:'POST',data:{job}});
+    if (result.error) throw new Error(result.error);
+    if (!result.pending) return result;
   }
 }
 
@@ -465,6 +518,9 @@ function openVideoLibrary(category = '') {
       <header><h2 id="video-track-title"></h2><div class="video-transport"><button type="button" class="btn" data-tv-fullscreen hidden>Tela cheia</button><button type="button" class="btn" data-close-player>Voltar</button></div></header>
       <video controls playsinline preload="metadata" data-primary-video></video>
       <div class="tv-videojs-host" data-tv-videojs-host hidden></div>
+      <aside class="tv-fullscreen-channels" data-tv-overlay hidden aria-label="Canais">
+        <h3>Canais</h3><div data-tv-overlay-list></div>
+      </aside>
       <p data-player-message role="status"></p>
       <p data-tv-route hidden></p>
       <div class="video-transport">
@@ -536,12 +592,33 @@ function openVideoLibrary(category = '') {
   const tvIsFullscreen = () => document.fullscreenElement === dialog || dialog.hasAttribute('data-tv-expanded');
   const tvMedia = () => vhsPlayer?.el()?.querySelector('video') || media;
 
+  const tvOverlay = find('[data-tv-overlay]');
+  const tvOverlayList = find('[data-tv-overlay-list]');
+  function hideTvOverlay() {
+    tvOverlay.hidden = true;
+    dialog.focus({preventScroll:true});
+  }
+
+  function showTvOverlay() {
+    tvOverlayList.replaceChildren(...queue.map((item,index) => {
+      const button = videoButton(item.name, () => {
+        hideTvOverlay();
+        if (index !== current) showVideo(index);
+      });
+      button.setAttribute('aria-current',String(index === current));
+      return button;
+    }));
+    tvOverlay.hidden = false;
+    (tvOverlayList.children[current] || tvOverlayList.firstElementChild)?.focus();
+  }
+
   function syncTvFullscreen() {
     if (kind !== 'tv') return;
     const full = tvIsFullscreen();
     tvFullscreen.textContent = full ? 'Sair da tela cheia' : 'Tela cheia';
-    if (full) tvFullscreen.focus();
-    else if (tvFocusBeforeFullscreen) {
+    if (full) dialog.focus({preventScroll:true});
+    else tvOverlay.hidden = true;
+    if (!full && tvFocusBeforeFullscreen) {
       if (tvFocusBeforeFullscreen.isConnected && tvFocusBeforeFullscreen.getClientRects().length) tvFocusBeforeFullscreen.focus();
       tvFocusBeforeFullscreen = null;
     }
@@ -620,6 +697,48 @@ function openVideoLibrary(category = '') {
     const {key,target} = event;
     const editing = target instanceof HTMLElement && target.matches('input,textarea,[contenteditable="true"]');
     const back = ['Escape','BrowserBack','GoBack','Back','NavigateBackward'].includes(key) || (!editing && key === 'Backspace');
+    if (kind === 'tv' && dialog.open && tvIsFullscreen()) {
+      if (!tvOverlay.hidden && (back || key === 'ArrowLeft')) {
+        event.preventDefault();
+        if (!event.repeat) hideTvOverlay();
+        return;
+      }
+      if (tvOverlay.hidden && key === 'ArrowUp') {
+        event.preventDefault();
+        showTvOverlay();
+        return;
+      }
+      if (tvOverlay.contains(target) && ['ArrowUp','ArrowDown','Home','End'].includes(key)) {
+        event.preventDefault();
+        const next = key === 'Home' ? tvOverlayList.firstElementChild : key === 'End' ? tvOverlayList.lastElementChild
+          : key === 'ArrowUp' ? target.previousElementSibling : target.nextElementSibling;
+        next?.focus();
+        return;
+      }
+    }
+    if (kind === 'tv' && dialog.open && !editing && (['AudioVolumeUp','AudioVolumeDown','AudioVolumeMute','+','-','m','M'].includes(key) ||
+        (tvIsFullscreen() && tvOverlay.hidden && ['ArrowLeft','ArrowRight'].includes(key)))) {
+      const video = tvMedia();
+      event.preventDefault();
+      if (['AudioVolumeMute','m','M'].includes(key)) {
+        if (!event.repeat) video.muted = !video.muted;
+      } else {
+        video.muted = false;
+        const direction = ['AudioVolumeUp','+','ArrowRight'].includes(key) ? 1 : -1;
+        video.volume = Math.max(0,Math.min(1,video.volume + direction * 0.05));
+      }
+      return;
+    }
+    if (kind === 'tv' && dialog.open && tvOverlay.hidden && [dialog,tvMedia()].includes(target) &&
+        ['Enter',' ','Select','Accept','OK'].includes(key)) {
+      event.preventDefault();
+      const video = tvMedia();
+      if (!event.repeat) {
+        if (video.paused) video.play().catch(() => {});
+        else video.pause();
+      }
+      return;
+    }
     if (back) {
       event.preventDefault();
       if (!event.repeat) {
@@ -859,7 +978,7 @@ function openVideoLibrary(category = '') {
     videoJsHost.hidden = false;
     videoJsHost.append(video);
     const player = videojs(video,{
-      controls:true, autoplay:'muted', liveui:true, preload:'auto', responsive:true, fluid:true,
+      controls:true, autoplay:true, muted:false, liveui:true, preload:'auto', responsive:true, fluid:true,
       html5:{vhs:{overrideNative:true},nativeAudioTracks:false,nativeVideoTracks:false}
     });
     vhsPlayer = player;
@@ -884,6 +1003,12 @@ function openVideoLibrary(category = '') {
       else fail('O Video.js não conseguiu iniciar este canal HLS.');
     });
     player.src({src:url,type:'application/x-mpegURL'});
+    player.play()?.catch(error => {
+      if (active() && error.name === 'NotAllowedError') {
+        clearTimeout(startupTimer);
+        playerMessage.textContent = 'Pressione ▶ para iniciar com som.';
+      }
+    });
   }
 
   async function startTv(sources, version, index = 0, previous = '') {
@@ -1012,6 +1137,10 @@ function openVideoLibrary(category = '') {
     tvRoute.hidden = true;
     retry.hidden = true;
     const target = kind;
+    if (target === 'tv') {
+      media.muted = false;
+      tvOverlay.hidden = true;
+    }
     switchTvPlayer.hidden = target !== 'tv';
     vodPlayButton.hidden = target !== 'vod';
     prev.disabled = index === 0;
